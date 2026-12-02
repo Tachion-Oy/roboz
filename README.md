@@ -511,6 +511,13 @@ credential-redacted `message`. Each resource owns its failure explanation. Use
 while redacting explicitly configured credentials. The result and formatting
 utilities live with the contract in `roboz.dependencies`.
 
+`HttpServiceDependency(api_name=..., base_url=..., api_key_env=...)` is the ready
+resource for an HTTP API behind a key. It holds the service's URL and the name
+of its key variable, reads the key with `api_key()` when a request runs, and
+reports a missing key from `check()` without contacting the service. Subclass it
+for the service's client, and override `check()` when the service has a probe
+that costs nothing.
+
 This replaces the former boolean return value; callers use
 `resource.check() is None` to test availability. The shared monitor consumes each
 resource's result without choosing messages based on its category.

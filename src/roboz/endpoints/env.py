@@ -14,8 +14,9 @@ from cryptography.fernet import Fernet, InvalidToken
 from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
 from dotenv import dotenv_values
 
+from roboz.dependencies import ENCRYPTED_NAMESPACE
+
 ENCRYPTED_SUFFIX: Final[str] = "_ENCRYPTED"
-ENCRYPTED_NAMESPACE: Final[str] = "roboz:"
 DEFAULT_ENCRYPTED_ENV_PATH: Final[Path] = Path(".env.encrypt")
 
 __all__ = [
@@ -34,10 +35,6 @@ _DEFAULT_SOURCE = Path(".env")
 
 def _is_encrypted(value: str) -> bool:
     return value.startswith(ENCRYPTED_NAMESPACE)
-
-
-def _has_usable_key(value: str | None) -> bool:
-    return bool(value and value.strip() and not _is_encrypted(value))
 
 
 def _password(explicit: str | None) -> str:
