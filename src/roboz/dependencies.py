@@ -11,7 +11,14 @@ from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from urllib.parse import quote
+from typing import Final
+from urllib.parse import quote, urlsplit
+
+ENCRYPTED_NAMESPACE: Final[str] = "roboz:"
+
+
+def _has_usable_key(value: str | None) -> bool:
+    return bool(value and value.strip() and not value.startswith(ENCRYPTED_NAMESPACE))
 
 
 class DependencyReasonCode(StrEnum):
@@ -188,6 +195,63 @@ class ExecutableDependency(ExternalDependency):
                 f"required executable is unavailable: {self.executable}"
             )
         return resolved
+
+
+@dataclass(frozen=True)
+class HttpServiceDependency(ExternalDependency):
+    """An HTTP API at one URL, used with one API key read from the environment.
+
+    Subclass it for a service's client. Override ``check`` when the service has
+    a probe that costs nothing, such as a credit balance.
+    """
+
+    api_name: str
+    base_url: str
+    api_key_env: str
+
+    def __post_init__(self) -> None:
+        """Validate the names and the URL without reading the environment."""
+        if not self.api_name.strip() or not self.api_key_env.strip():
+            raise ValueError("api_name and api_key_env must be non-empty")
+        url = urlsplit(self.base_url)
+        if url.scheme not in {"http", "https"} or not url.hostname:
+            raise ValueError("base_url must be an HTTP(S) URL")
+
+    @property
+    def dependency_id(self) -> str:
+        """Return the service's namespace-qualified identity."""
+        return f"network:{self.api_name}"
+
+    @property
+    def kind(self) -> ExternalDependencyKind:
+        """Return the network-service category."""
+        return ExternalDependencyKind.NETWORK_SERVICE
+
+    def redacted_metadata(self) -> Mapping[str, str]:
+        """Return the service's name and host, without credentials."""
+        return {
+            "provider": self.api_name,
+            "host": urlsplit(self.base_url).hostname or "",
+        }
+
+    def check(self) -> DependencyFailure | None:
+        """Report a missing key without contacting the service."""
+        try:
+            self.api_key()
+        except ValueError as error:
+            return DependencyFailure(
+                DependencyReasonCode.MISSING_CREDENTIALS, str(error)
+            )
+        return None
+
+    def api_key(self) -> str:
+        """Read the key from the environment now, or fail before any request."""
+        key = os.environ.get(self.api_key_env, "")
+        if not _has_usable_key(key):
+            raise ValueError(
+                f"Missing API key: set {self.api_key_env} to a decrypted value."
+            )
+        return key.strip()
 
 
 def dedupe_external_dependencies(

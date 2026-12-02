@@ -7,7 +7,8 @@ from threading import Lock
 from typing import TYPE_CHECKING, Literal, Self
 from urllib.parse import urlsplit
 
-from roboz.endpoints.env import _has_usable_key, load_secrets
+from roboz.dependencies import _has_usable_key
+from roboz.endpoints.env import load_secrets
 from roboz.llm import (
     LLMEndpoint,
     LLMPricing,
