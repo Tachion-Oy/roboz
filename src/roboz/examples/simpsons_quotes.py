@@ -136,4 +136,6 @@ QUOTES: Final[list[str]] = [
     "Stupid like a fox!",
     "Can I borrow a feeling?",
     "Bake him away, toys.",
+    "Bed goes up, bed goes down.",
+    "Aurora borealis? At this time of year?",
 ]

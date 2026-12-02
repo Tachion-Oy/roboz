@@ -2,10 +2,13 @@
 
 ## Unreleased
 
+## 0.24.0 - 2026-12-02
+
 - `HttpServiceDependency` in `roboz.dependencies` is the ready resource for an
   HTTP API behind a key. It holds `api_name`, `base_url` and `api_key_env`,
   reads the key with `api_key()` when a request runs, and reports a missing key
   from `check()` without contacting the service.
+- Update locked OpenAI, Pydantic, PyYAML, and Ruff dependencies.
 
 ## 0.23.0 - 2026-11-24
 
