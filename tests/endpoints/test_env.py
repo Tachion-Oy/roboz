@@ -150,7 +150,7 @@ def test_endpoint_loads_encrypted_file_lazily(tmp_path, monkeypatch):
     endpoint = chat_endpoint(model="test", max_context_tokens=1024, api_key_env="RBZ_ODD")
     assert endpoint.client._client is None
     endpoint.client.materialize()
-    assert endpoint.client._client.api_key == "secret"
+    assert os.environ["RBZ_ODD"] == "secret"
     endpoint.client.close()
 
 

@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- `EnvironmentVariable` in `roboz.dependencies` names a setting the host
+  supplies in the process environment. `read()` and `require()` read it at the
+  moment of the call, so a value changed while the process runs applies from
+  the next use.
+- Breaking: `HttpServiceDependency` takes `api_key=EnvironmentVariable(...)`
+  in place of `api_key_env`, and its `api_key()` method is gone. A client calls
+  `self.api_key.require()` where it sends a request.
+- An OpenAI-compatible endpoint without an explicit key reads its key variable
+  before each request. A key changed while the process runs is used by the
+  next request; before, the first key stayed until the process ended.
+- Breaking: `roboz.runtime.load_key` is removed. Read a setting with
+  `EnvironmentVariable(name).require()`.
+
 ## 0.24.0 - 2026-12-02
 
 - `HttpServiceDependency` in `roboz.dependencies` is the ready resource for an

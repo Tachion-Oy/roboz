@@ -16,6 +16,7 @@ from roboz import factory, tool
 from roboz.dependencies import (
     DependencyFailure,
     DependencyReasonCode,
+    EnvironmentVariable,
     ExecutableDependency,
     ExternalDependency,
     ExternalDependencyKind,
@@ -172,11 +173,24 @@ def test_executable_identity_metadata_and_explicit_resolution(monkeypatch):
         ExecutableDependency(" ")
 
 
-def search_service(api_key_env: str = "SEARCH_API_KEY") -> HttpServiceDependency:
+def test_environment_variable_is_read_each_time_it_is_used(monkeypatch):
+    monkeypatch.delenv("SEARCH_REGION", raising=False)
+    region = EnvironmentVariable("SEARCH_REGION")
+    assert region.read() is None
+    monkeypatch.setenv("SEARCH_REGION", " eu\n")
+    assert region.read() == "eu"
+    # A host changes the value while the process runs.
+    monkeypatch.setenv("SEARCH_REGION", "us")
+    assert region.require() == "us"
+    with pytest.raises(ValueError, match="non-empty"):
+        EnvironmentVariable(" ")
+
+
+def search_service() -> HttpServiceDependency:
     return HttpServiceDependency(
         api_name="search",
         base_url="https://api.search.example/v1",
-        api_key_env=api_key_env,
+        api_key=EnvironmentVariable("SEARCH_API_KEY"),
     )
 
 
@@ -193,7 +207,7 @@ def test_http_service_identity_metadata_and_key_read_when_asked(monkeypatch):
     assert service.external_dependencies() == (service,)
     # The key arrives after construction, as it does when a user saves it later.
     monkeypatch.setenv("SEARCH_API_KEY", " secret-key\n")
-    assert service.api_key() == "secret-key"
+    assert service.api_key.require() == "secret-key"
     assert service.check() is None
 
 
@@ -205,9 +219,10 @@ def test_http_service_without_a_usable_key_fails_before_any_request(
         monkeypatch.delenv("SEARCH_API_KEY", raising=False)
     else:
         monkeypatch.setenv("SEARCH_API_KEY", stored)
-    message = "Missing API key: set SEARCH_API_KEY to a decrypted value."
+    message = "SEARCH_API_KEY is not configured: set it to a decrypted value."
+    assert search_service().api_key.read() is None
     with pytest.raises(ValueError, match=message):
-        search_service().api_key()
+        search_service().api_key.require()
     assert search_service().check() == DependencyFailure(
         DependencyReasonCode.MISSING_CREDENTIALS, message
     )
@@ -217,7 +232,7 @@ def test_http_service_probe_in_a_subclass_still_reports_a_missing_key(monkeypatc
     class ProbedService(HttpServiceDependency):
         def check(self) -> DependencyFailure | None:
             try:
-                self.api_key()  # A client sends it with a request that costs nothing.
+                self.api_key.require()  # A client sends it with a request that costs nothing.
                 return None
             except Exception as error:
                 return DependencyFailure.from_exception(error)
@@ -226,7 +241,7 @@ def test_http_service_probe_in_a_subclass_still_reports_a_missing_key(monkeypatc
     service = ProbedService(
         api_name="search",
         base_url="https://api.search.example",
-        api_key_env="SEARCH_TOKEN",
+        api_key=EnvironmentVariable("SEARCH_TOKEN"),
     )
     failure = service.check()
     assert failure is not None
@@ -237,16 +252,15 @@ def test_http_service_probe_in_a_subclass_still_reports_a_missing_key(monkeypatc
     "settings",
     [
         {"api_name": " "},
-        {"api_key_env": ""},
         {"base_url": "api.search.example"},
         {"base_url": "ftp://api.search.example"},
     ],
 )
-def test_http_service_rejects_blank_names_and_urls_that_are_not_http(settings):
+def test_http_service_rejects_a_blank_name_and_urls_that_are_not_http(settings):
     valid = {
         "api_name": "search",
         "base_url": "https://api.search.example",
-        "api_key_env": "SEARCH_API_KEY",
+        "api_key": EnvironmentVariable("SEARCH_API_KEY"),
     }
     with pytest.raises(ValueError, match="non-empty|HTTP"):
         HttpServiceDependency(**(valid | settings))

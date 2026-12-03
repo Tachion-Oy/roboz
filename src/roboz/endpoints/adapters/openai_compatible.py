@@ -1,13 +1,12 @@
 """Concrete endpoints with deferred clients for the synchronous OpenAI SDK."""
 
 import math
-import os
 from collections.abc import Callable
 from threading import Lock
 from typing import TYPE_CHECKING, Literal, Self
 from urllib.parse import urlsplit
 
-from roboz.dependencies import _has_usable_key
+from roboz.dependencies import EnvironmentVariable, _has_usable_key
 from roboz.endpoints.env import load_secrets
 from roboz.llm import (
     LLMEndpoint,
@@ -91,9 +90,10 @@ class OpenAICompatibleAdapter:
     ) -> None:
         """Store service settings without validation, SDK imports, or I/O.
 
-        Settings are validated when describing an endpoint. Credentials are
-        resolved when that endpoint first uses its client, using the explicit
-        key when provided or the named environment variable otherwise.
+        Settings are validated when describing an endpoint. An explicit key
+        is used as given. Without one, the named environment variable is read
+        before each request, so a key changed while the process runs is the
+        one sent.
         Use a distinct ``api_name`` for each service's dependency identity.
         """
         self._api_name = api_name
@@ -139,21 +139,28 @@ class OpenAICompatibleAdapter:
                 "base_url must not contain credentials, query, or fragment"
             )
 
+    def _key(self) -> str:
+        """Return the explicit key, or the named variable's value now."""
+        key = self._api_key
+        if key is None:
+            variable = EnvironmentVariable(self._api_key_env)
+            key = variable.read()
+            if key is None:
+                load_secrets()
+                key = variable.read()
+        if key is None or not _has_usable_key(key):
+            raise ValueError(f"Set {self._api_key_env} or pass api_key explicitly")
+        return key
+
     def _create_client(self) -> "OpenAI":
-        """Load the SDK and credentials when an endpoint first uses its client."""
+        """Load the SDK when an endpoint first uses its client; fail now without a key."""
         from openai import OpenAI
 
+        key: str | Callable[[], str] = self._key()
         if self._api_key is None:
-            configured = os.environ.get(self._api_key_env)
-            if not _has_usable_key(configured):
-                load_secrets()
-        key = (
-            self._api_key
-            if self._api_key is not None
-            else os.environ.get(self._api_key_env)
-        )
-        if not _has_usable_key(key):
-            raise ValueError(f"Set {self._api_key_env} or pass api_key explicitly")
+            # The SDK calls this before each request, so a key the host changes
+            # while the process runs is the one sent.
+            key = self._key
         # Roboz owns retries and cancellation; avoid stacking SDK retries.
         return OpenAI(
             api_key=key, base_url=self._base_url, timeout=self._timeout_s, max_retries=0

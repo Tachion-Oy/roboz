@@ -1,4 +1,3 @@
-from enum import StrEnum
 from pathlib import Path
 
 import pytest
@@ -6,29 +5,12 @@ from pydantic import BaseModel
 
 from roboz.models._schema import get_constituent_types
 from roboz.models._serialization import camel_to_snake, reduce_escapes
-from roboz.runtime import Output, bind_output, get_bound_output, load_key, reset_output
+from roboz.runtime import Output, bind_output, get_bound_output, reset_output
 from roboz.runtime._paths import delete_agent_context, get_file_count
 
 
 class ExampleUnionModel(BaseModel):
     value: int | str
-
-
-class EnvKey(StrEnum):
-    sample = "RBZ_TEST_SAMPLE_KEY"
-
-
-def test_load_key_loads_dotenv_from_current_working_directory(
-    monkeypatch,
-    tmp_path: Path,
-) -> None:
-    monkeypatch.delenv(EnvKey.sample.value, raising=False)
-    (tmp_path / ".env").write_text(
-        f"{EnvKey.sample.value}=from-cwd\n", encoding="utf-8"
-    )
-    monkeypatch.chdir(tmp_path)
-
-    assert load_key(EnvKey.sample) == "from-cwd"
 
 
 def test_get_constituent_types_handles_union_and_single_type() -> None:

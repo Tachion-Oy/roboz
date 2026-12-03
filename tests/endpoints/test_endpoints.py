@@ -466,6 +466,23 @@ def test_failed_credentials_can_be_retried(monkeypatch, sdk_http, chat):
     assert "later-secret" not in repr(endpoint)
 
 
+def test_a_key_changed_in_the_environment_is_sent_with_the_next_request(
+    monkeypatch, sdk_http
+):
+    monkeypatch.setenv("OPENAI_API_KEY", "first-secret")
+    clients, requests = sdk_http(lambda _: httpx.Response(200, json={"data": []}))
+    endpoint = chat_endpoint(model="custom", max_context_tokens=123)
+    endpoint.client.models.list()
+    # A host replaces the key while the process runs.
+    monkeypatch.setenv("OPENAI_API_KEY", "second-secret")
+    endpoint.client.models.list()
+    assert [request.headers["authorization"] for request in requests] == [
+        "Bearer first-secret",
+        "Bearer second-secret",
+    ]
+    assert len(clients) == 1
+
+
 def test_endpoint_validation_fails_before_client_creation(sdk_http):
     clients, _ = sdk_http(lambda _: pytest.fail("unexpected request"))
     with pytest.raises(ValueError):

@@ -198,21 +198,55 @@ class ExecutableDependency(ExternalDependency):
 
 
 @dataclass(frozen=True)
+class EnvironmentVariable:
+    """A setting the host supplies in the process environment, read when it is used.
+
+    Name it where a resource is described and call ``read`` or ``require`` at
+    the point of use. Nothing is read earlier, so a value the host changes while
+    the process runs applies from the next use.
+    """
+
+    name: str
+
+    def __post_init__(self) -> None:
+        """Validate the name without reading the environment."""
+        if not self.name.strip():
+            raise ValueError("name must be non-empty")
+
+    def read(self) -> str | None:
+        """Return the value now, or None when it is unset, blank or still encrypted."""
+        value = os.environ.get(self.name)
+        if value is None or not _has_usable_key(value):
+            return None
+        return value.strip()
+
+    def require(self) -> str:
+        """Return the value now, or fail before it is used."""
+        value = self.read()
+        if value is None:
+            raise ValueError(
+                f"{self.name} is not configured: set it to a decrypted value."
+            )
+        return value
+
+
+@dataclass(frozen=True)
 class HttpServiceDependency(ExternalDependency):
     """An HTTP API at one URL, used with one API key read from the environment.
 
-    Subclass it for a service's client. Override ``check`` when the service has
-    a probe that costs nothing, such as a credit balance.
+    Subclass it for a service's client and call ``api_key.require()`` where a
+    request is sent. Override ``check`` when the service has a probe that costs
+    nothing, such as a credit balance.
     """
 
     api_name: str
     base_url: str
-    api_key_env: str
+    api_key: EnvironmentVariable
 
     def __post_init__(self) -> None:
-        """Validate the names and the URL without reading the environment."""
-        if not self.api_name.strip() or not self.api_key_env.strip():
-            raise ValueError("api_name and api_key_env must be non-empty")
+        """Validate the name and the URL without reading the environment."""
+        if not self.api_name.strip():
+            raise ValueError("api_name must be non-empty")
         url = urlsplit(self.base_url)
         if url.scheme not in {"http", "https"} or not url.hostname:
             raise ValueError("base_url must be an HTTP(S) URL")
@@ -237,21 +271,12 @@ class HttpServiceDependency(ExternalDependency):
     def check(self) -> DependencyFailure | None:
         """Report a missing key without contacting the service."""
         try:
-            self.api_key()
+            self.api_key.require()
         except ValueError as error:
             return DependencyFailure(
                 DependencyReasonCode.MISSING_CREDENTIALS, str(error)
             )
         return None
-
-    def api_key(self) -> str:
-        """Read the key from the environment now, or fail before any request."""
-        key = os.environ.get(self.api_key_env, "")
-        if not _has_usable_key(key):
-            raise ValueError(
-                f"Missing API key: set {self.api_key_env} to a decrypted value."
-            )
-        return key.strip()
 
 
 def dedupe_external_dependencies(
