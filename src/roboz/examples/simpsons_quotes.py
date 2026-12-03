@@ -139,4 +139,5 @@ QUOTES: Final[list[str]] = [
     "Bed goes up, bed goes down.",
     "Aurora borealis? At this time of year?",
     "My cat's name is Mittens.",
+    "I'm a unitard!",
 ]
