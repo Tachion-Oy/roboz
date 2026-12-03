@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.25.0 - 2026-12-03
+
 - `EnvironmentVariable` in `roboz.dependencies` names a setting the host
   supplies in the process environment. `read()` and `require()` read it at the
   moment of the call, so a value changed while the process runs applies from
