@@ -1,6 +1,5 @@
 """Runtime events, sinks, persistence, and interaction interfaces."""
 
-from roboz.runtime._environment import load_key
 from roboz.runtime._external import ControlSignal, run_cancellable_external_call
 from roboz.runtime.events import (
     EventSink,
@@ -73,7 +72,6 @@ __all__ = [
     "default_event_sinks",
     "get_bound_output",
     "interact_with_user",
-    "load_key",
     "log_with_data",
     "reset_api_user_io",
     "reset_output",

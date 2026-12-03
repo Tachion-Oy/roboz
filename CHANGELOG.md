@@ -12,6 +12,8 @@
 - An OpenAI-compatible endpoint without an explicit key reads its key variable
   before each request. A key changed while the process runs is used by the
   next request; before, the first key stayed until the process ended.
+- Breaking: `roboz.runtime.load_key` is removed. Read a setting with
+  `EnvironmentVariable(name).require()`.
 
 ## 0.24.0 - 2026-12-02
 

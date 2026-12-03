@@ -171,7 +171,6 @@ def test_domain_ownership_exports() -> None:
     assert roboz.llm.JSONValue is not None
     assert roboz.llm.RequestOptions is not None
     assert roboz.agent.get_active_agent_stack is not None
-    assert roboz.runtime.load_key is not None
     assert roboz.runtime.LOG_DATA_ATTRIBUTE == "roboz_data"
     assert roboz.runtime.LOG_FORMAT is not None
     assert roboz.runtime.LOG_DATE_FORMAT is not None
