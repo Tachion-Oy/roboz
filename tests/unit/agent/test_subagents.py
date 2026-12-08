@@ -13,8 +13,8 @@ from roboz.agent.subagents import (
     SharedNotes,
     SubagentGoals,
     SubagentsContext,
+    control_subagents,
     read_shared_notes,
-    start_subagents,
 )
 from roboz.llm import MockLLMEndpoint
 from roboz.llm.endpoints import LLMEndpointRoute
@@ -25,8 +25,10 @@ from roboz.tooling import Tool, tool
 
 STOP = {"action": "stop", "rationale": "done", "value": "result"}
 BLOCK = {"action": "block", "rationale": "wait"}
-GOALS = SubagentGoals(task="Find shows", subgoals=["true crime", "documentaries"])
-ONE_GOAL = SubagentGoals(task="Find shows", subgoals=["true crime"])
+GOALS = SubagentGoals(
+    operation="start", task="Find shows", subgoals=["true crime", "documentaries"]
+)
+ONE_GOAL = SubagentGoals(operation="start", task="Find shows", subgoals=["true crime"])
 
 
 @tool
@@ -65,11 +67,11 @@ def _delegate(
         mode=AgentMode.DETERMINISTIC,
         agent_endpoint=endpoint,
         default_tools=[give_goals, wait_for_team, read_shared_notes(team), finish],
-        tools=[start_subagents(team).copy(chained_to=give_goals)],
+        tools=[control_subagents(team).copy(chained_to=give_goals)],
         event_pipe=team.pipe,
     )
     _, messages = parent.invoke()
-    [started] = filter_messages(messages, caller="start_subagents")
+    [started] = filter_messages(messages, caller="control_subagents")
     [notes] = filter_messages(messages, caller="read_shared_notes")
     return json.loads(started.content)["items"], json.loads(notes.content)["items"]
 
@@ -225,12 +227,82 @@ def test_starting_again_cancels_the_running_team() -> None:
         mode=AgentMode.DETERMINISTIC,
         agent_endpoint=MockLLMEndpoint([BLOCK, STOP]),
         default_tools=[give_goal, give_goal_again, release_and_finish],
-        tools=[start_subagents(team).copy(chained_to=[give_goal, give_goal_again])],
+        tools=[control_subagents(team).copy(chained_to=[give_goal, give_goal_again])],
         event_pipe=team.pipe,
     ).invoke()
 
     assert first_notes[0].unread("observer")[-1] == "searcher_1: stopped (cancelled)"
     assert team.notes.unread("observer")[-1] == "searcher_1: stopped (completed)"
+
+
+def test_stopping_the_team_ends_it_after_its_step_while_the_owner_carries_on() -> None:
+    entered, release = Event(), Event()
+    owner_cancelled: list[bool] = []
+
+    @tool
+    def block(input: Empty, messages: list[Message]) -> Str:
+        entered.set()
+        release.wait(timeout=2)
+        return Str(value="")
+
+    team = _team([block])
+
+    @tool
+    def give_goal(input: Empty, messages: list[Message]) -> SubagentGoals:
+        return ONE_GOAL
+
+    @tool
+    def give_stop(input: Empty, messages: list[Message]) -> SubagentGoals:
+        assert entered.wait(timeout=2)
+        return SubagentGoals(operation="stop")
+
+    @tool
+    def let_the_step_end(input: Empty, messages: list[Message]) -> Stop:
+        release.set()
+        _join(team.team)
+        owner_cancelled.append(team.pipe.cancelled)
+        return Stop()
+
+    _, messages = Agent(
+        name="parent",
+        mode=AgentMode.DETERMINISTIC,
+        # The member's second reply would complete it, had it not been stopped.
+        agent_endpoint=MockLLMEndpoint([BLOCK, STOP]),
+        default_tools=[give_goal, give_stop, let_the_step_end],
+        tools=[control_subagents(team).copy(chained_to=[give_goal, give_stop])],
+        event_pipe=team.pipe,
+    ).invoke()
+
+    _, stopped = filter_messages(messages, caller="control_subagents")
+    assert json.loads(stopped.content)["items"] == ["searcher_1: stopping"]
+    assert owner_cancelled == [False]
+    assert team.notes.unread("observer") == ["searcher_1: stopped (cancelled)"]
+
+
+def test_stopping_with_no_team_running_says_so() -> None:
+    team = _team([])
+
+    @tool
+    def give_stop(input: Empty, messages: list[Message]) -> SubagentGoals:
+        return SubagentGoals(operation="stop")
+
+    _, messages = Agent(
+        name="parent",
+        mode=AgentMode.DETERMINISTIC,
+        agent_endpoint=None,
+        default_tools=[give_stop, finish],
+        tools=[control_subagents(team).copy(chained_to=give_stop)],
+        event_pipe=team.pipe,
+    ).invoke()
+
+    [stopped] = filter_messages(messages, caller="control_subagents")
+    assert json.loads(stopped.content)["items"] == ["No subagent is running."]
+
+
+@pytest.mark.parametrize("missing", [{"task": "Find shows"}, {"subgoals": ["true crime"]}])
+def test_a_start_without_task_or_subgoals_is_refused(missing: dict[str, object]) -> None:
+    with pytest.raises(ValueError, match="start requires task and subgoals"):
+        SubagentGoals.model_validate({"operation": "start", **missing})
 
 
 def test_cancelling_the_owner_abandons_a_subagent_call_in_flight() -> None:
@@ -266,7 +338,7 @@ def test_cancelling_the_owner_abandons_a_subagent_call_in_flight() -> None:
         mode=AgentMode.DETERMINISTIC,
         agent_endpoint=MockLLMEndpoint([BLOCK]),
         default_tools=[give_goal, cancel_owner],
-        tools=[start_subagents(team).copy(chained_to=give_goal)],
+        tools=[control_subagents(team).copy(chained_to=give_goal)],
         event_pipe=team.pipe,
     ).invoke()
     _join(team.team)
@@ -310,7 +382,7 @@ def test_a_finished_subagent_does_not_stop_its_teammate() -> None:
         mode=AgentMode.DETERMINISTIC,
         agent_endpoint=MockLLMEndpoint([STOP, BLOCK]),
         default_tools=[give_goals, watch_teammate],
-        tools=[start_subagents(team).copy(chained_to=give_goals)],
+        tools=[control_subagents(team).copy(chained_to=give_goals)],
         event_pipe=team.pipe,
     ).invoke()
     release.set()

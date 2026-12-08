@@ -1,11 +1,12 @@
-"""Start parallel subagents that share notes while pursuing a common task."""
+"""Start and stop parallel subagents that share notes while pursuing a common task."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import partial
 from threading import Lock
+from typing import Literal, Self
 
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, model_validator
 
 from roboz.agent._execution_context import (
     get_active_agent_endpoint,
@@ -88,13 +89,26 @@ class SubagentsContext(HasExternalDependencies):
 
 
 class SubagentGoals(Empty):
-    """A common task and one sub-goal for each subagent to start."""
+    """What to do with the team: the task and sub-goals to start it with, or stop."""
 
-    task: str = Field(description="The common task every subagent works toward.")
+    operation: Literal["start", "stop"] = Field(
+        description="start starts a team; stop stops the subagents still running."
+    )
+    task: str = Field(
+        default="", description="start: the common task every subagent works toward."
+    )
     subgoals: list[str] = Field(
-        description="One distinct sub-goal per subagent; one subagent starts for each."
+        default_factory=list,
+        description="start: one distinct sub-goal per subagent; one subagent starts for each.",
     )
     model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="after")
+    def require_start_fields(self) -> Self:
+        """Refuse a start that names no task or no sub-goal."""
+        if self.operation == "start" and (not self.task or not self.subgoals):
+            raise ValueError("start requires task and subgoals")
+        return self
 
 
 @factory
@@ -119,16 +133,22 @@ def read_shared_notes(
 
 
 @factory
-def start_subagents(
+def control_subagents(
     input: SubagentGoals, messages: list[Message], ctx: SubagentsContext
 ) -> Strs:
-    """Start one subagent per sub-goal to work in parallel toward a common task.
+    """Start one subagent per sub-goal to work in parallel toward a common task, or stop them.
 
-    The call returns at once and they work in the background, sharing findings
+    A start returns at once and they work in the background, sharing findings
     with each other. Read their notes, results and final status with
     `read_shared_notes`. Starting again cancels subagents that are still
     running and discards their notes, so read those first.
+
+    A stop ends the subagents still running: each finishes the step it is in,
+    starts no new one and posts a `stopped (cancelled)` note. What they shared
+    before stays readable.
     """
+    if input.operation == "stop":
+        return _stop(ctx)
     ctx.cancel()
     notes = ctx.notes = SharedNotes()
     names = [f"{ctx.name}_{number}" for number in range(1, len(input.subgoals) + 1)]
@@ -174,11 +194,24 @@ def start_subagents(
     return Strs(items=report)
 
 
+def _stop(ctx: SubagentsContext) -> Strs:
+    """Cancel the members still running and name them."""
+    running = []
+    for member in ctx.team:
+        thread = member.state.thread
+        if thread is not None and thread.is_alive():
+            running.append(member)
+    if not running:
+        return Strs(items=["No subagent is running."])
+    ctx.cancel()
+    return Strs(items=[f"{member.agent.name}: stopping" for member in running])
+
+
 __all__ = [
     "SharedNotes",
     "SubagentGoals",
     "SubagentsContext",
+    "control_subagents",
     "read_shared_notes",
     "share_note",
-    "start_subagents",
 ]

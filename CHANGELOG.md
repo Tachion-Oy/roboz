@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Breaking: `roboz.agent.start_subagents` is now `control_subagents`, and its
+  input takes `operation`. `start` starts a team as before; `stop` stops the
+  members still running while the owner carries on. A stopped member finishes
+  the step it is in, starts no new one and posts its `stopped (cancelled)`
+  note; the notes shared before stay readable. Pass `operation="start"` where
+  a host builds `SubagentGoals` itself.
+
 ## 0.25.0 - 2026-12-03
 
 - `EnvironmentVariable` in `roboz.dependencies` names a setting the host

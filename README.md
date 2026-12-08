@@ -455,17 +455,18 @@ There are no compatibility aliases, inferred names, or separate registry.
 
 ## Parallel subagents
 
-`start_subagents` starts one copy of the same agent per sub-goal, each in its
-own background thread, all working toward one common task. The call returns at
-once with the team. `SubagentsContext` holds what every member gets and the
-pipe of the agent that owns the team, usually the pipe a capability's
-`build(agent, pipe)` receives:
+`control_subagents` with `operation` `start` starts one copy of the same agent
+per sub-goal, each in its own background thread, all working toward one common
+task. The call returns at once with the team. With `operation` `stop` the same
+tool stops the members still running while the owner carries on.
+`SubagentsContext` holds what every member gets and the pipe of the agent that
+owns the team, usually the pipe a capability's `build(agent, pipe)` receives:
 
 ```python
-from roboz.agent import SubagentsContext, read_shared_notes, start_subagents
+from roboz.agent import SubagentsContext, control_subagents, read_shared_notes
 
 team = SubagentsContext(name="web_searcher", tools=[search], skills=[guide], pipe=pipe)
-owner_tools = (start_subagents(team), read_shared_notes(team))
+owner_tools = (control_subagents(team), read_shared_notes(team))
 ```
 
 - Members are named `web_searcher_1`, `web_searcher_2` and so on. Each runs
@@ -483,6 +484,8 @@ owner_tools = (start_subagents(team), read_shared_notes(team))
   cancels the previous one. Bind tools that make external calls to the owner's
   pipe, as a capability does, so cancelling the run also aborts calls in
   flight.
+- A stopped member finishes the step it is in and starts no new one. It still
+  posts its `stopped (cancelled)` note, and what it shared stays readable.
 - Each member logs its conversation in a folder of its own name next to its
   owner's.
 - A member that cannot start is reported as `did not start`, and one that fails
