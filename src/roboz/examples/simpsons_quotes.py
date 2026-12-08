@@ -140,4 +140,5 @@ QUOTES: Final[list[str]] = [
     "Aurora borealis? At this time of year?",
     "My cat's name is Mittens.",
     "I'm a unitard!",
+    "Stop! Stop! He's already dead!",
 ]
