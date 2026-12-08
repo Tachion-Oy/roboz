@@ -141,4 +141,5 @@ QUOTES: Final[list[str]] = [
     "My cat's name is Mittens.",
     "I'm a unitard!",
     "Stop! Stop! He's already dead!",
+    "Crisitunity!",
 ]
