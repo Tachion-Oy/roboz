@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.26.0 - 2026-12-08
+
 - Breaking: `roboz.agent.start_subagents` is now `control_subagents`, and its
   input takes `operation`. `start` starts a team as before; `stop` stops the
   members still running while the owner carries on. A stopped member finishes
