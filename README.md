@@ -457,21 +457,26 @@ There are no compatibility aliases, inferred names, or separate registry.
 
 `start_subagents` starts one copy of the same agent per sub-goal, each in its
 own background thread, all working toward one common task. The call returns at
-once with the team. `SubagentsContext` holds what every member gets and the
-pipe of the agent that owns the team, usually the pipe a capability's
-`build(agent, pipe)` receives:
+once with the team. `SubagentsContext` takes the pipe of the agent that owns
+the team, usually the pipe a capability's `build(agent, pipe)` receives, and a
+function that builds the skills one member loads, given that member's own pipe:
 
 ```python
 from roboz.agent import SubagentsContext, read_shared_notes, start_subagents
+from roboz.runtime import EventPipe
+from roboz.skill import Skill
 
-team = SubagentsContext(name="web_searcher", tools=[search], skills=[guide], pipe=pipe)
+def searching(pipe: EventPipe) -> list[Skill]:
+    return [guide.copy(tools=get_search_tools(pipe=pipe))]
+
+team = SubagentsContext(name="web_searcher", skills=searching, pipe=pipe)
 owner_tools = (start_subagents(team), read_shared_notes(team))
 ```
 
 - Members are named `web_searcher_1`, `web_searcher_2` and so on. Each runs
-  autonomously on its owner's model, holds the given tools and loads the given
-  skills at start. Its system prompt states the common task, its own sub-goal
-  and the whole team.
+  autonomously on its owner's model, on its own pipe, and loads the skills
+  built for that pipe at start. Its system prompt states the common task, its
+  own sub-goal and the whole team.
 - Members post findings with `share_note` and read the others' with
   `read_shared_notes`. The owner reads the same notes with its own
   `read_shared_notes`: everything shared since it last read, including each
@@ -480,9 +485,10 @@ owner_tools = (start_subagents(team), read_shared_notes(team))
 - Nothing reads the notes automatically. How often the owner should read
   depends on the team, so say it in the descriptions of the team's tools.
 - The team is cancelled when the owner's run stops, and starting a new team
-  cancels the previous one. Bind tools that make external calls to the owner's
-  pipe, as a capability does, so cancelling the run also aborts calls in
-  flight.
+  cancels the previous one. Bind tools that make external calls to the
+  member's pipe the builder receives: cancelling the member then aborts its
+  calls in flight, and the owner's interrupt, which only redirects the owner,
+  does not reach them.
 - Each member logs its conversation in a folder of its own name next to its
   owner's.
 - A member that cannot start is reported as `did not start`, and one that fails

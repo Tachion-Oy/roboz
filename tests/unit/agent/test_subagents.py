@@ -1,6 +1,7 @@
 """Tests for roboz.agent.subagents."""
 
 import json
+import time
 from pathlib import Path
 from threading import Event
 
@@ -16,6 +17,7 @@ from roboz.agent.subagents import (
     read_shared_notes,
     start_subagents,
 )
+from roboz.exceptions import ExternalCallInterruptedError
 from roboz.llm import MockLLMEndpoint
 from roboz.llm.endpoints import LLMEndpointRoute
 from roboz.models import Empty, Message, Stop, Str, filter_messages, render_content
@@ -34,9 +36,14 @@ def finish(input: Empty, messages: list[Message]) -> Stop:
     return Stop()
 
 
-def _team(tools: list[Tool], skills: list[Skill] | None = None) -> SubagentsContext:
+def _skill(*tools: Tool) -> Skill:
+    return Skill(name="working", description="Work.", instructions="", tools=list(tools))
+
+
+def _team(*tools: Tool) -> SubagentsContext:
+    working = _skill(*tools)
     return SubagentsContext(
-        name="searcher", tools=tools, skills=skills or [], pipe=EventPipe()
+        name="searcher", skills=lambda pipe: [working], pipe=EventPipe()
     )
 
 
@@ -96,9 +103,11 @@ def test_subagents_are_named_briefed_and_report_through_the_notes() -> None:
         name="reading",
         description="Read pages.",
         instructions="Cite every source.",
-        tools=[read_page],
+        tools=[web_search, read_page],
     )
-    team = _team([web_search], [reading])
+    team = SubagentsContext(
+        name="searcher", skills=lambda pipe: [reading], pipe=EventPipe()
+    )
 
     started, notes = _delegate(team, MockLLMEndpoint([STOP, STOP]))
 
@@ -127,11 +136,11 @@ def test_subagents_are_named_briefed_and_report_through_the_notes() -> None:
         assert "Common task: Find shows" in prompt
         assert f"Your sub-goal: {goal}" in prompt
         assert "searcher_1: true crime\nsearcher_2: documentaries" in prompt
-        assert "### `web_search`" in prompt
+        assert "### `share_note`" in prompt
 
 
 def test_reading_with_nothing_new_still_answers() -> None:
-    team = _team([])
+    team = _team()
 
     _, messages = Agent(
         name="parent",
@@ -146,7 +155,7 @@ def test_reading_with_nothing_new_still_answers() -> None:
 
 
 def test_failed_subagent_is_reported_while_the_other_finishes() -> None:
-    _, notes = _delegate(_team([]), MockLLMEndpoint([RuntimeError("boom"), STOP]))
+    _, notes = _delegate(_team(), MockLLMEndpoint([RuntimeError("boom"), STOP]))
 
     assert sorted(note.split(": ", 1)[1] for note in notes) == [
         "result",
@@ -164,7 +173,7 @@ def test_subagents_that_do_not_start_are_reported_to_the_parent(
     monkeypatch.setattr("roboz.agent.background_agent.BACKGROUND_START_TIMEOUT_S", 0.01)
 
     started, notes = _delegate(
-        _team([]), LLMEndpointRoute(get_endpoint=select_endpoint)
+        _team(), LLMEndpointRoute(get_endpoint=select_endpoint)
     )
 
     assert started == ["searcher_1: did not start", "searcher_2: did not start"]
@@ -178,7 +187,9 @@ def test_subagents_save_their_conversations_next_to_their_owner(
     tmp_path: Path,
 ) -> None:
     owner_sinks = default_event_sinks(data_path=tmp_path / "parent", include_cli=False)
-    team = SubagentsContext(name="searcher", pipe=EventPipe(event_sinks=owner_sinks))
+    team = SubagentsContext(
+        name="searcher", skills=lambda pipe: [], pipe=EventPipe(event_sinks=owner_sinks)
+    )
 
     _delegate(team, MockLLMEndpoint([STOP, STOP]))
 
@@ -201,7 +212,7 @@ def test_starting_again_cancels_the_running_team() -> None:
         release.wait(timeout=2)
         return Str(value="")
 
-    team = _team([block])
+    team = _team(block)
 
     @tool
     def give_goal(input: Empty, messages: list[Message]) -> SubagentGoals:
@@ -233,23 +244,34 @@ def test_starting_again_cancels_the_running_team() -> None:
     assert team.notes.unread("observer")[-1] == "searcher_1: stopped (completed)"
 
 
+def _slow_call_team(entered: Event, release: Event, outcomes: list[str]) -> SubagentsContext:
+    """A team whose one tool waits on a slow service, bound to its member's pipe."""
+
+    def skills(pipe: EventPipe) -> list[Skill]:
+        @tool
+        def block(input: Empty, messages: list[Message]) -> Str:
+            def call_a_slow_service() -> bool:
+                entered.set()
+                return release.wait(timeout=5)
+
+            try:
+                run_cancellable_external_call(
+                    call_a_slow_service, control_signals=pipe.control_signals
+                )
+            except ExternalCallInterruptedError:
+                outcomes.append("interrupted")
+                raise
+            outcomes.append("finished")
+            return Str(value="")
+
+        return [_skill(block)]
+
+    return SubagentsContext(name="searcher", skills=skills, pipe=EventPipe())
+
+
 def test_cancelling_the_owner_abandons_a_subagent_call_in_flight() -> None:
     entered, release = Event(), Event()
-    owner_pipe = EventPipe()
-
-    # Bound to the owner's pipe, as a capability binds the tools it builds.
-    @tool
-    def block(input: Empty, messages: list[Message]) -> Str:
-        def call_a_slow_service() -> bool:
-            entered.set()
-            return release.wait(timeout=5)
-
-        run_cancellable_external_call(
-            call_a_slow_service, control_signals=owner_pipe.control_signals
-        )
-        return Str(value="")
-
-    team = SubagentsContext(name="searcher", tools=[block], pipe=owner_pipe)
+    team = _slow_call_team(entered, release, [])
 
     @tool
     def give_goal(input: Empty, messages: list[Message]) -> SubagentGoals:
@@ -278,6 +300,39 @@ def test_cancelling_the_owner_abandons_a_subagent_call_in_flight() -> None:
     assert not team.team[0].state.thread.is_alive()
 
 
+def test_interrupting_the_owner_leaves_a_subagent_call_running() -> None:
+    entered, release = Event(), Event()
+    outcomes: list[str] = []
+    team = _slow_call_team(entered, release, outcomes)
+
+    @tool
+    def give_goal(input: Empty, messages: list[Message]) -> SubagentGoals:
+        return ONE_GOAL
+
+    @tool
+    def interrupt_owner(input: Empty, messages: list[Message]) -> Stop:
+        assert entered.wait(timeout=2)
+        team.pipe.interrupt()
+        # Many poll intervals of the call's wait: an interrupt reaching it would end it.
+        time.sleep(0.5)
+        team.pipe.clear_interrupt()
+        release.set()
+        _join(team.team)
+        return Stop()
+
+    Agent(
+        name="parent",
+        mode=AgentMode.DETERMINISTIC,
+        agent_endpoint=MockLLMEndpoint([BLOCK, STOP]),
+        default_tools=[give_goal, interrupt_owner],
+        tools=[start_subagents(team).copy(chained_to=give_goal)],
+        event_pipe=team.pipe,
+    ).invoke()
+
+    assert outcomes == ["finished"]
+    assert team.notes.unread("observer")[-1] == "searcher_1: stopped (completed)"
+
+
 def test_a_finished_subagent_does_not_stop_its_teammate() -> None:
     entered, release = Event(), Event()
     working: list[str] = []
@@ -290,7 +345,7 @@ def test_a_finished_subagent_does_not_stop_its_teammate() -> None:
         release.wait(timeout=2)
         return Str(value="")
 
-    team = _team([block])
+    team = _team(block)
 
     @tool
     def give_goals(input: Empty, messages: list[Message]) -> SubagentGoals:

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Breaking: each parallel subagent runs on its own pipe. `SubagentsContext`
+  takes `skills`, a function that builds the skills one member loads from
+  that member's pipe, in place of the `tools` and `skills` lists. Bind a
+  member's tools to the pipe it receives: interrupting the owner no longer
+  ends the members' calls in flight, and cancelling a member ends them at
+  once.
+
 ## 0.25.0 - 2026-12-03
 
 - `EnvironmentVariable` in `roboz.dependencies` names a setting the host

@@ -1,6 +1,6 @@
 """Start parallel subagents that share notes while pursuing a common task."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from functools import partial
 from threading import Lock
@@ -21,7 +21,6 @@ from roboz.runtime.pipe import EventPipe
 from roboz.runtime.sinks import default_event_sinks
 from roboz.skill import Skill
 from roboz.tooling.context import HasExternalDependencies
-from roboz.tooling.core import Tool
 from roboz.tooling.decorators import factory
 from roboz.tools.control import stop_after
 
@@ -52,16 +51,17 @@ class SharedNotes:
 class SubagentsContext(HasExternalDependencies):
     """One team of identical subagents, owned by the agent whose pipe this is.
 
-    Members are called ``<name>_1``, ``<name>_2`` and so on. Each holds the
-    given tools, loads the given skills when it starts, saves its conversation
-    in a folder of that name next to its owner's, and is cancelled when the
-    owner's run stops.
+    Members are called ``<name>_1``, ``<name>_2`` and so on. Each runs on its
+    own pipe and loads, when it starts, the skills ``skills`` builds for that
+    pipe, so a tool bound to it stops when the member is cancelled and the
+    owner's interrupt does not reach it. Each member saves its conversation in
+    a folder of its name next to its owner's and is cancelled when the owner's
+    run stops.
     """
 
     name: str
     pipe: EventPipe
-    tools: Sequence[Tool | Sequence[Tool]] = ()
-    skills: Sequence[Skill] = ()
+    skills: Callable[[EventPipe], Sequence[Skill]]
     team: list[BackgroundAgentContext] = field(default_factory=list)
     notes: SharedNotes = field(default_factory=SharedNotes)
 
@@ -79,9 +79,8 @@ class SubagentsContext(HasExternalDependencies):
             member.agent.pipe.cancel()
 
     def external_dependencies(self) -> tuple[ExternalDependency, ...]:
-        """Report the dependencies of the members' tools and skills without starting one."""
-        tools = [*Tool.to_tool_list(self.tools)]
-        tools += [tool for skill in self.skills for tool in skill.tools]
+        """Report the dependencies of the members' skills without starting one."""
+        tools = [tool for skill in self.skills(EventPipe()) for tool in skill.tools]
         return dedupe_external_dependencies(
             dependency for tool in tools for dependency in tool.external_dependencies()
         )
@@ -140,30 +139,31 @@ def start_subagents(
             notes.post(name, f"stopped ({event.status})")
 
     share = share_note(ctx)
-    ctx.team = [
-        BackgroundAgentContext(
-            agent=Agent(
-                name=name,
-                mode=AgentMode.AUTONOMOUS,
-                system_prompt=get_subagent_system_prompt(
-                    name=name, task=input.task, subgoal=goal, team=roster
+    ctx.team = []
+    for name, goal in zip(names, input.subgoals):
+        pipe = EventPipe(
+            event_sinks=[
+                partial(announce, name),
+                # Each member logs in its own folder next to its owner's.
+                *default_event_sinks(
+                    data_path=owner_logs and owner_logs.parent / name,
+                    include_cli=False,
                 ),
-                agent_endpoint=get_active_agent_endpoint(),
-                # The stop command posts the final result before it stops.
-                tools=[*ctx.tools, share, read_shared_notes(ctx), *stop_after(share)],
-                auto_loaded_skills=ctx.skills,
-                event_sinks=[
-                    partial(announce, name),
-                    # Each member logs in its own folder next to its owner's.
-                    *default_event_sinks(
-                        data_path=owner_logs and owner_logs.parent / name,
-                        include_cli=False,
-                    ),
-                ],
-            )
+            ]
         )
-        for name, goal in zip(names, input.subgoals)
-    ]
+        agent = Agent(
+            name=name,
+            mode=AgentMode.AUTONOMOUS,
+            system_prompt=get_subagent_system_prompt(
+                name=name, task=input.task, subgoal=goal, team=roster
+            ),
+            agent_endpoint=get_active_agent_endpoint(),
+            # The stop command posts the final result before it stops.
+            tools=[share, read_shared_notes(ctx), *stop_after(share)],
+            auto_loaded_skills=ctx.skills(pipe),
+            event_pipe=pipe,
+        )
+        ctx.team.append(BackgroundAgentContext(agent=agent))
     report = []
     for member, line in zip(ctx.team, roster):
         try:
