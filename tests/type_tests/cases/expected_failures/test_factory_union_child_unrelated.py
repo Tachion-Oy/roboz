@@ -4,7 +4,6 @@ from roboz.models import Int, Message, Str, Strs
 from roboz import factory
 
 
-# Scenario: union parent where child accepts unrelated type.
 @factory
 def factory_union_parent(input: Int, messages: list[Message], ctx: None) -> Int | Str:
     return input

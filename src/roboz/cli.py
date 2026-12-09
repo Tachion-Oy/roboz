@@ -98,7 +98,6 @@ def _advance_module_timestamp(staged: Path, output: Path) -> None:
     """Invalidate timestamp-based bytecode even for equal-length rapid updates."""
     if output.suffix != ".py" or not output.exists():
         return
-    # Timestamp-based pycs compare whole seconds and size.
     timestamp = max(int(time.time()), int(output.stat().st_mtime) + 1)
     os.utime(staged, (timestamp, timestamp))
 

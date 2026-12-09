@@ -31,8 +31,6 @@ def _delete_operations(
         check_deadline()
         current = pending.pop()
         location, entry = inspect_entry_path(current, base)
-        # Inspect repeated arguments too: suffixes can change whether the native
-        # command reaches an entry. Missing branches must not mark a tree seen.
         if location in seen:
             continue
         operations.append((Operation.DELETE, location))

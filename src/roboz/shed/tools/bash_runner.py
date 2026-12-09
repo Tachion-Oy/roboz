@@ -22,7 +22,7 @@ from roboz.dependencies import ExecutableDependency
 
 DEFAULT_TIMEOUT_S = 300.0
 DEFAULT_MAX_OUTPUT_BYTES = 65_536
-MAX_DIAGNOSTIC_CHARS = 4096  # Bounds terminal diagnostics.
+MAX_DIAGNOSTIC_CHARS = 4096
 PROCESS_CLEANUP_TIMEOUT_S = 2.0
 POLL_INTERVAL_S = 0.1
 OUTPUT_CHUNK_BYTES = 4096
@@ -111,7 +111,7 @@ def _terminate(process: subprocess.Popen[bytes]) -> None:
         os.killpg(process.pid, signal.SIGTERM)
         deadline = time.monotonic() + PROCESS_CLEANUP_TIMEOUT_S
         while time.monotonic() < deadline:
-            process.poll()  # Reap the leader before checking for remaining children.
+            process.poll()
             os.killpg(process.pid, 0)
             time.sleep(0.05)
         os.killpg(process.pid, signal.SIGKILL)

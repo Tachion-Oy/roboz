@@ -4,7 +4,6 @@ from roboz.models import Int, Message, Stop, Str
 from roboz import tool
 
 
-# Scenario: copied tool used in incompatible downstream chain.
 @tool
 def parent_for_copy(input: Int, messages: list[Message]) -> Int | Stop:
     return input

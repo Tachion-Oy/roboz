@@ -4,7 +4,6 @@ from roboz.models import Int, Message, Str
 from roboz import tool
 
 
-# Scenario: multi-step chain with one incompatible hop.
 @tool
 def parent_int(input: Int, messages: list[Message]) -> Int:
     return input

@@ -4,6 +4,5 @@ from roboz.tooling import HasExternalDependencies
 
 
 class InvalidContext(HasExternalDependencies):
-    # Expected: reportIncompatibleMethodOverride; entries must be ExternalDependency.
     def external_dependencies(self) -> tuple[str, ...]:
         return ("an endpoint name",)

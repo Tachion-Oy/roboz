@@ -2,5 +2,4 @@
 
 from roboz.llm import LLMEndpoint
 
-# Expected: reportArgumentType; object lacks the OpenAICompatibleChatClient contract.
 LLMEndpoint(client=object(), api_name="test", model_name="chat")

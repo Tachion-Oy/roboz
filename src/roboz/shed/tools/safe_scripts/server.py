@@ -50,7 +50,6 @@ from .protocol import (
 logger = logging.getLogger(__name__)
 DESCRIPTION_CHARS = 512
 
-# Unix serving is only constructed on Linux; local imports remain portable.
 if TYPE_CHECKING or hasattr(socket, "AF_UNIX"):
     from socketserver import ThreadingUnixStreamServer as _StreamServer
 else:
@@ -219,7 +218,7 @@ class _Session(socketserver.BaseRequestHandler):
         except ConnectionError:
             if reader.pending:
                 raise ValueError("incomplete script request")
-            return None  # Greeting-only health check.
+            return None
         if not isinstance(request, Request) or reader.pending:
             raise ValueError("expected one script request")
         return request
@@ -237,8 +236,6 @@ class _Session(socketserver.BaseRequestHandler):
             ) as events:
                 for event in events:
                     self._check()
-                    # A failed send closes the generator and socket; no later frame
-                    # can follow a partially delivered one.
                     self.request.sendall(encode(event))
         except ExternalCallCancelledError:
             pass
@@ -332,7 +329,7 @@ class _ScriptServer(_StreamServer):
                 self.handle_request()
         finally:
             self.stopping.set()
-            self.server_close()  # Close the listener and join connection threads.
+            self.server_close()
             for signum, old_handler in previous.items():
                 signal.signal(signum, old_handler)
             self._remove_socket()

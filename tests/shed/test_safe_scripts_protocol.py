@@ -129,8 +129,6 @@ def test_reader_retains_coalesced_frames():
 
 @pytest.mark.parametrize("terminated", [False, True])
 def test_decoder_bounds_oversized_frames(terminated):
-    # Populate the buffer directly to cover both complete and partial oversized
-    # frames without a blocking send into the socket's kernel buffer.
     with _socketpair() as (_, receiver):
         reader = FrameReader(receiver)
         reader.pending.extend(b" " * MAX_FRAME_BYTES + (b"\n" if terminated else b""))

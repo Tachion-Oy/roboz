@@ -36,16 +36,15 @@ from .summarize import conversation_text, summarize_conversation_segment
 
 DEFAULT_THRESHOLD_PERCENT: Final[float] = 80.0
 COMPACTED_CONTEXT_KIND: Final[MessageKind] = MessageKind.COMPACTED_CONTEXT
-# Match estimate_conversation_tokens; validate the serialized candidate as well.
 _ESTIMATED_CHARS_PER_TOKEN: Final[int] = 4
 
 
 class CompactifyStatus(Empty):
     """Evolving context-budget heartbeat for the compactify tool."""
 
-    status: str  # "ok" | "compacted" | "blocked"
-    context: str  # e.g. "45.2k / 128k (35%)"
-    to_compaction: str  # tokens of headroom before the next compaction
+    status: str
+    context: str
+    to_compaction: str
     compactions: int
     compaction_summary: str | None
 
@@ -166,8 +165,6 @@ def compactify_messages_when_needed(
     skill_message = ctx.skill_message.strip()
     if not skill_message:
         raise ValueError("skill_message must be a non-empty string")
-    # Measure at the replacement's length: truncation of preserved messages can
-    # depend on their distance from the end of the conversation.
     candidate = [
         *messages[:prefix_len],
         _compacted_message(
@@ -180,8 +177,6 @@ def compactify_messages_when_needed(
     ) * _ESTIMATED_CHARS_PER_TOKEN
     if max_chars <= 0:
         return blocked
-    # Summarize what the model was sent, which is what the threshold measures.
-    # Messages kept out of its context can be several times larger.
     visible = get_truncated_messages_for_context(messages[prefix_len:])
     summary = summarize_conversation_segment(
         endpoint=endpoint_like,
@@ -198,8 +193,6 @@ def compactify_messages_when_needed(
         summary, percent_used_before=percent_used, threshold_percent=threshold_percent
     )
     compacted_tokens = estimate_conversation_tokens(candidate)
-    # The summarizer returns its shortest attempt even when none meets the
-    # character limit. JSON escaping can also exhaust the remaining headroom.
     if len(summary) > max_chars or compacted_tokens > target_tokens:
         return blocked
     _check_controls(ctx.pipe)

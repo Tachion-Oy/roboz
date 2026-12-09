@@ -172,7 +172,7 @@ class _ExternalCallRunner[T]:
         worker_started = time.monotonic()
         try:
             result = self._fn()
-        except BaseException as exc:  # noqa: BLE001 - propagate worker failures
+        except BaseException as exc:  # noqa: BLE001
             ran = time.monotonic() - worker_started
             worker_data = self._base_data | {
                 _RAN_SECONDS_KEY: ran,

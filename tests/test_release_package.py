@@ -51,7 +51,6 @@ def test_release_selects_verified_bytes_without_rebuilding(tmp_path, monkeypatch
         assert (selected / filename).read_bytes() == (
             candidates / filename
         ).read_bytes()
-    # A subsequent run cannot overwrite a reviewed or user-owned output.
     with pytest.raises(SystemExit):
         release_package.main()
 

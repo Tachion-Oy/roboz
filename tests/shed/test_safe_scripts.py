@@ -305,7 +305,6 @@ def test_discovery_checks_cancellation_during_traversal_and_description(
         ("#" + "x" * 10000 + "\n") if during_description else "echo done\n",
     )
     if during_description:
-        # A very long shebang requires several bounded reads before comments.
         (tmp_path / "first.sh").write_text("#!" + "x" * 10000 + "\n# description\n")
     else:
         _script(tmp_path, "second.sh", "echo done\n")

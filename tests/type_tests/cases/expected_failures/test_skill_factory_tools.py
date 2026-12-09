@@ -13,5 +13,4 @@ def build_tools(ctx: str) -> list[Factory[Str, Str, str]]:
     return [prefix]
 
 
-# Expected: reportArgumentType; the builder returns factories instead of tools.
 Skill.factory(name="text", description="Text", instructions="Text", build_tools=build_tools)

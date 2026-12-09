@@ -137,7 +137,6 @@ def test_mkdir_existing_intermediate_directories_need_no_permission(
     )
     assert result.startswith("Overall: success")
     assert (tmp_path / "existing/new").is_dir()
-    # Explicit existing targets still need CREATE, even for an otherwise silent no-op.
     result = _invoke(
         tmp_path,
         [("mkdir", "CMD"), ("-p", "FLG"), ("existing", "PTH")],

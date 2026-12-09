@@ -231,7 +231,6 @@ class DependencyHealthMonitor:
                 running.set()
                 return await asyncio.to_thread(check_dependency, dependency)
         finally:
-            # A task cancelled while queued must not leave its observer waiting.
             running.set()
 
     def _clear_inflight(

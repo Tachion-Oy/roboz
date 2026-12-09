@@ -8,8 +8,6 @@ Each value must match the actual ``tool.name`` (guarded by a test).
 
 from typing import Final
 
-# --- Tools (``tool.name``) — imperative expressions `do` ---
-
 PROMPT_LLM_TOOL_NAME: Final[str] = "prompt_llm"
 RUN_BACKGROUND_AGENT_TOOL_NAME: Final[str] = "run_background_agent"
 RUN_NESTED_AGENT_TOOL_NAME: Final[str] = "run_nested_agent"

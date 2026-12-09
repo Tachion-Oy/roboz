@@ -207,10 +207,6 @@ class Tool[TInput: Empty, TOutput: Empty | Invoke | Stop]:
 
     def __call__(self, input: Invoke | Empty, messages: list[Message]) -> TOutput:
         """Validate a detached projected input and invoke the tool callable."""
-        # Chaining is an in-memory operation. Serializing nested models here
-        # erases concrete payload types behind generic/base-model fields.
-        # Preserve the existing field projection/exclusions, but validate a
-        # detached copy of the Python values instead of their wire encoding.
         reduced_input = self.InputModel(
             **deepcopy(
                 {

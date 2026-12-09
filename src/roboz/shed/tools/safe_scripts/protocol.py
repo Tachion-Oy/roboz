@@ -43,11 +43,11 @@ class ShellScriptResult(Empty):
 
 
 PROTOCOL_VERSION = 2
-MAX_FRAME_BYTES = 524_288  # Encoder/decoder include the newline in this limit.
-HANDSHAKE_TIMEOUT_S = 3.0  # Client/session bound greeting and request exchange.
-CLEANUP_DELIVERY_ALLOWANCE_S = 10.0  # Transport allows cleanup and delivery.
-STALLED_DELIVERY_TIMEOUT_S = 5.0  # Session bounds each socket send.
-MAX_CONNECTIONS = 16  # Service limits simultaneous sessions.
+MAX_FRAME_BYTES = 524_288
+HANDSHAKE_TIMEOUT_S = 3.0
+CLEANUP_DELIVERY_ALLOWANCE_S = 10.0
+STALLED_DELIVERY_TIMEOUT_S = 5.0
+MAX_CONNECTIONS = 16
 
 
 def require_linux_transport() -> None:

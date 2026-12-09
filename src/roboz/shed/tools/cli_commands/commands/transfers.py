@@ -112,7 +112,6 @@ def expand_transfers(transfers: list[tuple[Path, Path]]) -> list[tuple[Path, Pat
         _, children = source_entries[source]
         expanded.append((source, target))
         pending.extend((child, target / child.name) for child in children)
-    # Parents precede children: a missing parent is a directory planned above.
     for source, target in expanded:
         is_directory, _ = source_entries[source]
         _validate_transfer_target(target, source_ids, directory=is_directory)
@@ -143,7 +142,6 @@ def _transfer_arguments(
     if "-T" in parsed.options and len(source_values) != 1:
         raise ValueError("-T requires exactly one source")
 
-    # Path normalization would erase meaningful suffixes such as 'src/.'.
     destination_value = os.path.join(str(base), destination_value)
     argv: list[str] = []
     for index, value in enumerate(arguments):

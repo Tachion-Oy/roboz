@@ -76,7 +76,7 @@ def _invoke_agent(ctx: BackgroundAgentContext) -> None:
     )
     try:
         agent.invoke()
-    except Exception as error:  # noqa: BLE001 - background agents must not crash callers
+    except Exception as error:  # noqa: BLE001
         logger.error(
             "Background agent failed (name=%s, error_type=%s)",
             agent.name,
@@ -119,7 +119,6 @@ def run_background_agent(
             started_monotonic=started_monotonic,
         )
 
-    # First start, or the previous daemon thread has died and we respawn it.
     status = _RESTARTED_PHASE if thread is not None else _STARTED_PHASE
     started_monotonic = time.monotonic()
     ctx.state.started_monotonic = started_monotonic

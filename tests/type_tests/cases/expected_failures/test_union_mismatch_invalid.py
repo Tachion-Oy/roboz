@@ -4,7 +4,6 @@ from roboz.models import Int, Message, Str, Strs
 from roboz import tool
 
 
-# Scenario: union parent child accepts none of members.
 @tool
 def union_parent(input: Int, messages: list[Message]) -> Int | Str:
     return input

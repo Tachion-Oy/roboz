@@ -42,7 +42,6 @@ def test_default_tool_fires_before_calling_a_skill_only_tool():
     log: list[str] = []
 
     alpha = _recording_tool("alpha", log)
-    # `beta` is NOT a base tool; it only becomes active once the skill is loaded.
     beta = _recording_tool("beta", log)
 
     skill = Skill(
@@ -72,14 +71,8 @@ def test_default_tool_fires_before_calling_a_skill_only_tool():
     out, _ = agent.invoke()
 
     assert out.value == "done"
-    # The skill-only tool actually ran -> the master tool was rebuilt correctly.
     assert "beta" in log
-    # One default-tool firing before each of the 4 agentic (LLM) calls.
     assert log.count("dflt") == 4
-    # Exact interleaving: every recorded active-tool run is immediately preceded by
-    # a default-tool firing. The skill-load step uses the auto-generated skill tool
-    # and the final `stop` is the library tool; neither records, so they appear only
-    # as the extra leading/trailing "dflt" entries.
     assert log == ["dflt", "alpha", "dflt", "dflt", "beta", "dflt"]
 
 
@@ -126,9 +119,6 @@ def test_two_default_tools_fire_in_order_after_skill_load():
 
     assert out.value == "ok"
     assert "beta" in log
-    # 3 agentic calls -> both default tools fire 3 times each, always d1 before d2.
     assert log.count("d1") == 3
     assert log.count("d2") == 3
-    # `stop` is the library tool and does not record; it is preceded by the final
-    # d1/d2 pair.
     assert log == ["d1", "d2", "d1", "d2", "beta", "d1", "d2"]

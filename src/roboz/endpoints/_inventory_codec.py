@@ -189,7 +189,6 @@ def _parse_provider(name: str, value: object) -> Provider:
     adapter = OpenAICompatibleAdapter(api_name=name, **provider.adapter_settings())
     try:
         adapter._validate_service_settings()
-        # Reject invalid/out-of-range ports, even for empty providers.
         urlsplit(provider.base_url).port
     except ValueError as error:
         raise ValueError(f"{field}.base_url: {error}") from error

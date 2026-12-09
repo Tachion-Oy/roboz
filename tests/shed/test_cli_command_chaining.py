@@ -166,7 +166,6 @@ def test_one_continuation_reuses_guard_and_resolves_after_prior_writes(
             assert response["original_input"]["request"]["value"] == [
                 list(t) for t in tokens
             ]
-    # Reusing the same tools starts a fresh sequence.
     assert _result(_invoke(tools, _copy("source", "fresh"))).startswith(
         "Overall: success"
     )

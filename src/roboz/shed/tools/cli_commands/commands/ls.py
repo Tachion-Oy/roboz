@@ -43,7 +43,6 @@ def prepare_ls(parsed: ParsedCommand, base: Path) -> PreparedCommand:
 
 LS = CommandSpec(
     command=("ls", "CMD"),
-    # Command-local preparation keeps native interspersed/repeated/bundled flags.
     allowed=(
         PATH_TOKEN,
         TokenRule(

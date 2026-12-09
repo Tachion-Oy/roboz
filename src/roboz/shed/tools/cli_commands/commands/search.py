@@ -55,7 +55,6 @@ def search_arguments(parsed: ParsedCommand, base: Path) -> tuple[list[str], list
     flags = parsed.argv[1:first]
     if flags and flags[-1] == "--":
         flags.pop()
-    # Always use -e, so empty patterns and patterns starting with '-' are data.
     argv = [parsed.argv[0], *flags, "-e", parsed.tokens[first][0], "--"]
     paths: list[str] = []
     for index in parsed.operands[1:]:

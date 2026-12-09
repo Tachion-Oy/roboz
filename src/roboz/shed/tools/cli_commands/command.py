@@ -53,7 +53,6 @@ def guard_file_command(
     ctx: GuardContext,
 ) -> GuardFilesResult[CommandExecution, CommandReady]:
     """Check every required filesystem permission, then obtain all approvals."""
-    # Keep the CLI's concrete graph types while sharing the permission engine.
     return guard_items(
         items_to_guard=input.items, original_input=input.original_input, ctx=ctx
     )

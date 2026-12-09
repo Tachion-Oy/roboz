@@ -192,7 +192,6 @@ def test_health_handshake_runs_no_scripts_or_discovery(host):
     scripts, workspace, start = host
     _script(scripts, "not-readable.sh", "touch invoked\n")
     with start() as (path, _):
-        # Even an unreadable entrypoint cannot affect handshake health.
         (scripts / "not-readable.sh").chmod(0)
         assert ScriptSocketDependency(path).check() is None
         assert not (workspace / "invoked").exists()
@@ -263,7 +262,6 @@ def test_stalled_reader_cancels_native_execution_and_releases_gate(host):
             connection.sendall(b'{"kind":"request","script":"flood.sh"}\n')
             _wait_until(lambda: (workspace / "pid").exists())
             pid = int((workspace / "pid").read_text())
-            # Leave the socket open without consuming script output.
             _wait_until(lambda: _process_stopped(pid), timeout=8)
             _, _, tool = _remote_tool(path)
             _wait_until(
@@ -353,7 +351,6 @@ def test_health_check_times_out_when_helper_never_sends_handshake():
             started = time.monotonic()
             assert ScriptSocketDependency(path).check() is not None
             assert time.monotonic() - started < 4
-            # The peer sees no script request, even after a failed handshake.
             with listener.accept()[0] as connection:
                 assert connection.recv(1) == b""
 
@@ -395,7 +392,7 @@ def test_additional_client_input_cancels_execution_and_releases_gate(host):
             try:
                 assert connection.recv(1) == b""
             except ConnectionResetError:
-                pass  # Closing a socket with unread input may reset the peer.
+                pass
         tool = _remote_tool(path)[2]
         _wait_until(
             lambda: tool(RunShellScriptInput(script="done.sh"), []).status == "success"
@@ -415,8 +412,6 @@ def test_discovery_delivery_cancellation_joins_connection_handlers(host, action)
             assert b'"kind":"entry"' in connection.recv(4096)
             if action == "disconnect":
                 connection.close()
-                # Only the host's main thread remains after the connection closes.
-                # Inspect the real OS thread boundary.
                 _wait_until(
                     lambda: len(list(Path(f"/proc/{process.pid}/task").iterdir())) == 1
                 )

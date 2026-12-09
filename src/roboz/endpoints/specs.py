@@ -12,12 +12,9 @@ class ChatModelSpec:
     model_id: str
     max_context_tokens: int
     accepts_images: bool = False
-    # Some reasoning models reject a temperature; their requests then omit it.
     accepts_temperature: bool = True
-    # USD per 1M tokens; a model has both prices or neither.
     input_price_per_million_tokens: float | None = None
     output_price_per_million_tokens: float | None = None
-    # "json" requests JSON mode, which not every model or provider supports.
     output_format: Literal["text", "json"] = "text"
 
     def __post_init__(self) -> None:
@@ -54,6 +51,5 @@ class TranscriptionModelSpec:
 
 type ModelSpec = ChatModelSpec | TranscriptionModelSpec
 
-# Keep the public serialization identity while separating types from data.
 ChatModelSpec.__module__ = "roboz.endpoints.inventory"
 TranscriptionModelSpec.__module__ = "roboz.endpoints.inventory"

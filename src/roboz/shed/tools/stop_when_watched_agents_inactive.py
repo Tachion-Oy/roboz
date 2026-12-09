@@ -34,13 +34,10 @@ def stop_when_watched_agents_inactive(
         else None
     )
     if last_result == _FINAL_SWEEP_REQUIRED:
-        # A complete maintenance sweep has run since the previous inactive check.
         return Stop(
             value=f"{STOP_WHEN_WATCHED_AGENTS_INACTIVE_TOOL_NAME}: watched agents inactive"
         )
 
-    # The preceding sweep may have missed a run's final output. Now that the
-    # watched agents are inactive, require another sweep before allowing shutdown.
     return Str(
         value=_FINAL_SWEEP_REQUIRED,
         truncation=NO_MESSAGE,

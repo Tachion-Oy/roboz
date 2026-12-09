@@ -70,8 +70,6 @@ def prepare_find(parsed: ParsedCommand, base: Path) -> PreparedCommand:
 
 FIND = CommandSpec(
     command=("find", "CMD"),
-    # Roots precede predicates; repeated predicates and native expression syntax
-    # belong to this command, rather than the generic flags-before-operands parser.
     allowed=(
         PATH_TOKEN,
         TokenRule(tag="ARG", pattern=re.compile(r"[^\x00]*", re.DOTALL)),

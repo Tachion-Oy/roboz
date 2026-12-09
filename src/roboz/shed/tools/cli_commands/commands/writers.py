@@ -39,8 +39,6 @@ def write_operations(
     if entry is None and not no_create:
         if path_arg.endswith("/") or os.path.basename(path_arg) in {".", ".."}:
             raise ValueError(f"Directory must already exist: {path_arg}")
-        # Check the path argument, so missing/../file cannot be normalized
-        # into an otherwise valid creation target.
         parent = base / os.path.dirname(path_arg)
         if not create_parents and not parent.is_dir():
             raise ValueError(f"Target parent must exist: {parent}")

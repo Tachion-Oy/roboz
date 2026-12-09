@@ -152,7 +152,6 @@ class Agent(HasExternalDependencies):
         self._auto_loaded_skills: dict[str, Skill] = {}
         self._loaded_skills: set[Skill] = set()
 
-        # Tools
         all_tools = self._append_tools_reducer(
             [self.prompt_user_tool], "tool", self.tools
         )
@@ -160,7 +159,6 @@ class Agent(HasExternalDependencies):
         all_tools = self._append_tools_reducer(auto_loaded_skills, "skill", all_tools)
         self._init_tools(tools=all_tools, skill=None)
 
-        # Skills
         if skills is not None:
             self._skills = {skill.name: skill for skill in skills}
         if auto_loaded_skills is not None:
@@ -168,7 +166,6 @@ class Agent(HasExternalDependencies):
                 skill.name: skill for skill in auto_loaded_skills
             }
 
-        # System Prompt
         self.full_system_prompt = self._get_full_system_prompt(
             self.automatic_tool_prompt
         )
@@ -241,8 +238,6 @@ class Agent(HasExternalDependencies):
         use_generated_tool_instructions,
     ) -> str:
         if use_generated_tool_instructions and self.system_prompt:
-            # Exclude auto-loaded skill wrappers from prompt—they're redundant
-            # since those skills are already loaded at invocation start.
             auto_loaded_names = set(self._auto_loaded_skills)
             tools_for_prompt = [
                 t for t in self.active_tools.values() if t.name not in auto_loaded_names
@@ -471,8 +466,6 @@ class Agent(HasExternalDependencies):
                 )
             )
 
-        # Initial messages are attached right after the system
-        # message as user messages, before any tool calls
         for i in self.initial_messages:
             if isinstance(i, Path):
                 if msg := self._get_stored_message(i):
@@ -502,7 +495,6 @@ class Agent(HasExternalDependencies):
         self._init_tools(
             tools=current_tools + tools if tools else current_tools, skill=skill
         )
-        # Regenerate prompt to include newly added tools (e.g. subtask tools)
         if self.automatic_tool_prompt and self.system_prompt:
             self.full_system_prompt = self._get_full_system_prompt(
                 self.automatic_tool_prompt
@@ -660,8 +652,6 @@ class Agent(HasExternalDependencies):
             level=RuntimeEventLevel.ERROR,
             message=notice,
         )
-        # A host UI shows the notice. A terminal shows only prompts, so there
-        # the prompt carries it.
         if get_bound_output() == Output.CLI:
             prompt = notice
         else:

@@ -43,7 +43,6 @@ def inspect_context(ctx: HasExternalDependencies) -> tuple[ExternalDependency, .
     return ctx.external_dependencies()
 
 
-# Both implement the protocol without inheriting HasExternalDependencies.
 assert_type(inspect_context(program), tuple[ExternalDependency, ...])
 assert_type(inspect_context(configuration), tuple[ExternalDependency, ...])
 
@@ -119,7 +118,6 @@ def after_union_sequence(
     return Str(value=ctx.prefix + input.value)
 
 
-# Preserve the existing union-input inference while keeping the exact context.
 assert_type(
     after_union_tool,
     Factory[Str, Str, ExecutableDependency] | Factory[Int, Str, ExecutableDependency],
@@ -132,9 +130,6 @@ assert_type(
     after_union_sequence,
     Factory[Str, Str, ProgramContext] | Factory[Int, Str, ProgramContext],
 )
-
-
-# Direct decorator calls exercise the callable-taking overloads too.
 
 
 def describe_value(input: Str, messages: list[Message], ctx: ProgramContext) -> Str:

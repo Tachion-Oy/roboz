@@ -12,18 +12,6 @@ type LogScalar = str | int | float | bool | None
 LOG_DATA_ATTRIBUTE: Final[str] = "roboz_data"
 _LOG_CALLER_STACKLEVEL: Final[int] = 2
 
-# Format used by `reset_logging_config` only. Roboz never configures the root logger
-# internally—doing so from library code would affect every importer.
-#
-# Some third-party LLM SDKs still mutate ``logging`` at import time. Roboz pulls those
-# in for endpoint definitions, so that side effect can run even when a given endpoint
-# is never used. Host applications may call ``reset_logging_config()`` after imports
-# (or at ``main``) to impose a known layout—not something the library does for them.
-# The thread name and millisecond timestamp are deliberate: Roboz runs external
-# calls (and background agents) on separate threads, and cancellation/interrupt
-# bugs are ordering bugs. Without ``threadName`` you cannot tell the run thread
-# from the abandoned worker, and without millisecond precision you cannot tell
-# which of two near-simultaneous events (signal set vs. worker finish) came first.
 LOG_FORMAT: Final[str] = (
     "%(asctime)s.%(msecs)03d | %(levelname)-8s | %(threadName)s | "
     "%(name)s | %(message)s"

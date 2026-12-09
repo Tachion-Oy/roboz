@@ -413,8 +413,6 @@ def test_gio_arguments_delete_requirements_and_native_results_are_isolated(
 def test_native_gio_moves_files_and_directories_to_isolated_trash(
     tmp_path: Path, monkeypatch,
 ) -> None:
-    # GLib uses a filesystem-level trash outside XDG_DATA_HOME on other devices.
-    # Skip before invoking gio if the temporary directory would take that path.
     if tmp_path.stat().st_dev != Path.home().stat().st_dev:
         pytest.skip("Isolated XDG trash requires the same filesystem as the home directory")
     data_home = tmp_path / "data"
@@ -422,7 +420,6 @@ def test_native_gio_moves_files_and_directories_to_isolated_trash(
     monkeypatch.setenv("XDG_DATA_HOME", str(data_home))
     monkeypatch.setenv("GIO_USE_VFS", "local")
     monkeypatch.setenv("GIO_USE_PORTALS", "0")
-    # Keep any forced portal fallback away from the desktop session.
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", f"unix:path={tmp_path}/no-session-bus")
 
     entries = tmp_path / "entries"

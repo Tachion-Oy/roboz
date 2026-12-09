@@ -60,9 +60,6 @@ from roboz.runtime.pipe import EventPipe
 from roboz.runtime.sinks import PersistenceSink
 from roboz.tooling.core import Tool
 
-# --- decode_raw_JSON Tests ---
-
-
 class _UnusedModels:
     def list(self, **kwargs):
         raise AssertionError("Model discovery was not requested")
@@ -149,9 +146,6 @@ def test_decode_raw_JSON_trailing_non_json_no_warning(caplog):
     assert caplog.records == []
 
 
-# --- _parse_response Tests ---
-
-
 class MockInput(BaseModel):
     arg: str
 
@@ -184,7 +178,6 @@ def test_parse_response_validation_error():
     mock_tool.name = "mock_tool"
     mock_tool.InputModel = MockInput
 
-    # Missing 'arg'
     raw_response = '{"action": "mock_tool", "other": "value"}'
 
     with pytest.raises(ValidationError):
@@ -215,9 +208,6 @@ def test_parse_response_with_both_tools_and_output_model_raises():
         _parse_response('{"arg": "value"}', [mock_tool], MockInput)
 
 
-# --- _reprompt_on_error Tests ---
-
-
 def test_reprompt_on_error_nonexistent_tool():
     error = NonexistentTool()
     messages = _reprompt_on_error("raw", error)
@@ -234,7 +224,7 @@ def test_reprompt_on_error_json_error():
 
 def test_reprompt_on_error_validation_error():
     try:
-        MockInput(arg=123)  # type: ignore as this is a type error
+        MockInput(arg=123)  # type: ignore
     except ValidationError as e:
         error = e
 
@@ -246,9 +236,6 @@ def test_reprompt_on_error_unhandled():
     error = ValueError("Random error")
     with pytest.raises(ValueError):
         _reprompt_on_error("raw", error)
-
-
-# --- get_tool_call_completion Tests ---
 
 
 def test_get_tool_call_completion_success():
@@ -276,7 +263,6 @@ def test_get_tool_call_completion_retry_success():
     mock_tool.name = "mock_tool"
     mock_tool.InputModel = MockInput
 
-    # First call returns invalid JSON, second returns valid
     call_llm = Mock(
         side_effect=[
             ("invalid json", {}),
@@ -331,7 +317,6 @@ def test_get_tool_call_completion_retry_when_rationale_missing():
     mock_tool.name = "mock_tool"
     mock_tool.InputModel = MockInput
 
-    # First response misses required Invoke.rationale; second is valid.
     call_llm = Mock(
         side_effect=[
             ('{"action": "mock_tool", "arg": "val"}', {}),
@@ -354,7 +339,6 @@ def test_get_tool_call_completion_retry_when_rationale_missing():
         "rationale": "retry with rationale",
         "arg": "val",
     }
-    # Current behavior bug: this is 1 (no retry). Expected after fix: 2.
     assert call_llm.call_count == 2
 
 
@@ -551,9 +535,6 @@ def test_parse_response_with_extra_allow():
     assert _parse_response(raw_response, [mock_tool], None)
 
 
-# --- estimate_conversation_tokens ---
-
-
 def test_estimate_conversation_tokens_empty() -> None:
     assert estimate_conversation_tokens([]) == 0
 
@@ -690,7 +671,7 @@ def test_call_llm_api_interrupt_before_first_chunk_emits_no_deltas() -> None:
             )
         except LLMCallInterruptedError:
             interrupted.set()
-        except BaseException as exc:  # noqa: BLE001 - surfaced below
+        except BaseException as exc:  # noqa: BLE001
             thread_errors.append(exc)
 
     thread = Thread(target=run_call, daemon=True)
@@ -702,7 +683,6 @@ def test_call_llm_api_interrupt_before_first_chunk_emits_no_deltas() -> None:
     assert interrupted.is_set()
     assert thread_errors == []
 
-    # Mirror agent interrupt handling: flag clears before the abandoned worker exits.
     pipe.clear_interrupt()
     allow_first_chunk.set()
     assert attempted_first_chunk.wait(timeout=1.0)
@@ -1266,7 +1246,7 @@ def test_interrupted_stream_cannot_emit_late_chunks_after_next_stream_starts() -
             )
         except LLMCallInterruptedError:
             pass
-        except BaseException as exc:  # noqa: BLE001 - surfaced by assertion below
+        except BaseException as exc:  # noqa: BLE001
             call_errors.append(exc)
         finally:
             call_finished.set()
@@ -1767,9 +1747,6 @@ def test_call_transcription_api_uses_mock_transcription_endpoint() -> None:
     assert text == "first transcript"
 
 
-# --- run_with_retry Tests ---
-
-
 def test_run_with_retry_succeeds_without_logging_exception_text(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -1919,9 +1896,6 @@ def test_run_with_retry_backoff_is_cancellation_aware() -> None:
     assert time.monotonic() - started < 0.5
 
 
-# --- Scripted fakes for call_llm_api / call_transcription_api retry tests ---
-
-
 class _ScriptedChatCompletions:
     """Fake chat.completions.create; pops one scripted entry per call.
 
@@ -1989,9 +1963,6 @@ def _completion_response(content: str) -> SimpleNamespace:
 
 def _transcription_response(text: str) -> SimpleNamespace:
     return SimpleNamespace(text=text)
-
-
-# --- call_llm_api retry Tests (non-streaming) ---
 
 
 def test_call_llm_api_retries_transient_rate_limit_then_succeeds(
@@ -2244,11 +2215,7 @@ def test_call_llm_api_mock_endpoint_bypasses_retry() -> None:
             retry_max_delay_s=0.01,
         )
 
-    # Second scripted response was never consumed -- the mock path never retries.
     assert endpoint.mock_responses == [json.dumps({"arg": "ok"})]
-
-
-# --- call_llm_api retry Tests (streaming) ---
 
 
 def test_call_llm_api_streaming_retries_before_first_chunk() -> None:
@@ -2436,9 +2403,6 @@ def test_call_llm_api_streaming_retries_after_output_when_superseded() -> None:
     assert failure_events == []
 
 
-# --- call_transcription_api timeout/retry Tests ---
-
-
 def test_call_transcription_api_times_out_and_raises_llm_call_timeout_error() -> None:
     class SlowTranscriptions:
         def create(self, **kwargs: object):
@@ -2571,9 +2535,6 @@ def test_call_transcription_api_does_not_retry_non_retryable_error() -> None:
     assert len(client.audio.transcriptions.calls) == 1
 
 
-# --- classify_llm_provider_error transcription-endpoint-safety Tests ---
-
-
 def test_classify_llm_provider_error_works_for_transcription_endpoint() -> None:
     class ProviderAuthError(Exception):
         status_code = 401
@@ -2600,9 +2561,6 @@ def test_classify_llm_provider_error_works_for_mock_transcription_endpoint() -> 
     error = classify_llm_provider_error(ProviderAuthError("bad key"), endpoint)
 
     assert isinstance(error, LLMAuthError)
-
-
-# --- classify_llm_provider_error transport-error Tests ---
 
 
 def _fake_httpx_transport_error() -> Exception:

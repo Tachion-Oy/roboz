@@ -18,8 +18,6 @@ from roboz.tooling.decorators import tool
 
 logger = getLogger(__name__)
 
-# Header that every skill prompt starts with; keep this as the single source of
-# truth for prompt presentation.
 SKILL_INSTRUCTIONS_PREFIX: Final[str] = "# Instructions"
 
 

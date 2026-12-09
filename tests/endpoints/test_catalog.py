@@ -156,7 +156,6 @@ def test_catalogue_validates_settings_only_on_model_access(provider_class):
     assert catalogue.models
     assert set(catalogue.models_by_attribute) <= set(dir(catalogue))
     for attribute in catalogue.models_by_attribute:
-        # Discovery stays usable, and failed access is never cached as a value.
         for _ in range(2):
             with pytest.raises(
                 ValueError, match="timeout_s must be finite and positive"

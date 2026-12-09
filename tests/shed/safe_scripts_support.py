@@ -1,6 +1,5 @@
 """The trusted-script capability's real subprocess and agent contracts."""
 
-# Socket tests use real dedicated helper processes, with disposable private sockets.
 import json
 import os
 import shutil
@@ -108,7 +107,6 @@ def _connect(path):
     connection = socket.socket(socket.AF_UNIX)
     connection.settimeout(3)
     connection.connect(str(path))
-    # Consume exactly the greeting, leaving subsequent bytes for each test.
     greeting = bytearray()
     while not greeting.endswith(b"\n"):
         greeting.extend(connection.recv(1))
@@ -116,7 +114,6 @@ def _connect(path):
 
 
 def _remote_tool(path, sink=None):
-    # Remote execution has no dependency on the caller's filesystem policy.
     definition = DeployableAgent(
         name="remote_scripts",
         system_prompt="Use scripts.",
