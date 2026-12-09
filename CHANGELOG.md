@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.26.1 - 2026-12-09
+
 - A `control_subagents` start that replaces a team with members still running
   says so. Its result begins with one line that names the cancelled members
   and states that the previous team's unread notes are discarded; before, the
