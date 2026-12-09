@@ -222,7 +222,7 @@ def test_starting_again_cancels_the_running_team() -> None:
         _join([*first_team, *team.team])
         return Stop()
 
-    Agent(
+    _, messages = Agent(
         name="parent",
         mode=AgentMode.DETERMINISTIC,
         agent_endpoint=MockLLMEndpoint([BLOCK, STOP]),
@@ -231,6 +231,16 @@ def test_starting_again_cancels_the_running_team() -> None:
         event_pipe=team.pipe,
     ).invoke()
 
+    first, second = [
+        json.loads(started.content)["items"]
+        for started in filter_messages(messages, caller="control_subagents")
+    ]
+    assert first == ["searcher_1: true crime"]
+    assert second == [
+        "Cancelled by this start: searcher_1 of the previous team. "
+        "Notes of that team you had not read are discarded.",
+        "searcher_1: true crime",
+    ]
     assert first_notes[0].unread("observer")[-1] == "searcher_1: stopped (cancelled)"
     assert team.notes.unread("observer")[-1] == "searcher_1: stopped (completed)"
 

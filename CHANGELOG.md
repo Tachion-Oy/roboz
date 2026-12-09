@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A `control_subagents` start that replaces a team with members still running
+  says so. Its result begins with one line that names the cancelled members
+  and states that the previous team's unread notes are discarded; before, the
+  result listed only the new team.
+
 ## 0.26.0 - 2026-12-08
 
 - Breaking: `roboz.agent.start_subagents` is now `control_subagents`, and its
