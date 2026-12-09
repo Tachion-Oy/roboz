@@ -65,7 +65,6 @@ generated_tool = next_factory(ctx)
 assert_type(generated_tool, Tool[Str, Int])
 
 
-# copy() keeps Tool[TInput, TOutput] propagation.
 copied_next = next_tool.copy(name="copied_next")
 assert_type(copied_next, Tool[Str, Int])
 
@@ -78,7 +77,6 @@ def after_copied_tool(input: Int, messages: list[Message]) -> Str:
 assert_type(after_copied_tool, Tool[Int, Str])
 
 
-# Copy of a factory-produced tool also preserves chained typing.
 factory_tool = factory_from_tool_parent(ctx)
 assert_type(factory_tool, Tool[Str, Str])
 
@@ -101,7 +99,6 @@ def seq_parent_union(input: Int, messages: list[Message]) -> Str | Int:
     return input
 
 
-# Single parent with mixed output; child accepts one branch (Int), so this is valid.
 @tool(chained_to=seq_parent_union, chain_condition=lambda x: True)
 def seq_single_union_child(input: Int, messages: list[Message]) -> Str | Int:
     return input
@@ -125,7 +122,6 @@ def seq_mixed_child(input: Str, messages: list[Message]) -> Int:
 assert_type(seq_mixed_child, Tool[Str, Int])
 
 
-# Multiple parents where one has mixed output; Int branch matches child input.
 @tool(chained_to=[seq_parent_union, seq_parent_tool], chain_condition=lambda x: True)
 def seq_multi_union_child(input: Int, messages: list[Message]) -> Str | Int:
     return input

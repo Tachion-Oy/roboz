@@ -20,9 +20,6 @@ def persisted_pipe(tmp_path: Path) -> tuple[EventPipe, PersistenceSink]:
     return EventPipe(event_sinks=(sink,)), sink
 
 
-# ---------- Persistence sink constructor ----------
-
-
 def test_persistence_sink_accepts_directory_path(tmp_path: Path) -> None:
     base = tmp_path / "run_data"
     base.mkdir()
@@ -37,9 +34,6 @@ def test_persistence_sink_rejects_data_path_that_is_not_a_directory(
     file_path.write_text("{}")
     with pytest.raises(ValueError, match="data_path must be a folder"):
         PersistenceSink.for_path(file_path)
-
-
-# ---------- EventPipe.emit_message (V2) ----------
 
 
 def test_emit_message_creates_folder_and_file_if_missing(
@@ -102,11 +96,7 @@ def test_oversized_message_is_cut_in_the_log(
     assert kept == "x" * MAX_LOGGED_MESSAGE_CHARS
     assert marker == "[log entry cut: 1,000,000 of 1,000,005 characters kept]"
     assert second["content"] == "small"
-    # Only the log is bounded; the message the agent holds is whole.
     assert len(oversized.content) == MAX_LOGGED_MESSAGE_CHARS + 5
-
-
-# ---------- EventPipe.finalize_run ----------
 
 
 def test_finalize_run_writes_status_and_ended_at(
@@ -133,9 +123,6 @@ def test_finalize_run_noop_when_initialize_was_dry_run(tmp_path: Path) -> None:
     pipe.finalize_run(status=RunStatus.COMPLETED)
     assert sink.conversations_location is None
     assert not any(base.rglob("*.json"))
-
-
-# ---------- Tests for Agent integration with EventPipe ----------
 
 
 @tool

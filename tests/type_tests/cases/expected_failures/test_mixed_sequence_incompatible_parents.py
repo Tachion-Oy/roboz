@@ -14,7 +14,6 @@ def factory_parent_int(input: Int, messages: list[Message], ctx: None) -> Int:
     return input
 
 
-# Scenario: sequence chain mixes incompatible tool/factory parents.
 @tool(chained_to=[tool_parent_str, factory_parent_int(None)])
 def tool_child_bad_sequence(input: Str, messages: list[Message]) -> Str:
     return input

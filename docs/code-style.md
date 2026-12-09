@@ -31,6 +31,13 @@ When changing a public API, consider imports, signatures, typing, schemas,
 persisted data, prompts, defaults, and side effects. Breaking changes should be
 intentional and documented as described in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
+## Comments
+
+Write no comments. Names and structure carry the meaning. The only exception is
+a comment marking a patch, a workaround, or something to fix later, and it says
+what to revisit. Tool directives such as `# type: ignore[...]`, `# noqa: ...`,
+and `# pyright: ignore[...]` are allowed and carry no explanation.
+
 ## Docstrings
 
 Shipped Python uses Google-style docstrings. Explain behavior, constraints,
@@ -45,8 +52,8 @@ callable. Tests, examples, and maintenance scripts are exempt from these rules.
 
 The complete normalized docstring of a tool or factory becomes its description
 in the model prompt. Write it as a concise instruction: when to use the tool,
-what it does, and any important constraints or side effects. Keep Python
-implementation notes in comments and avoid repeating the input schema.
+what it does, and any important constraints or side effects. Avoid repeating
+the input schema.
 Pydantic model and field descriptions exposed to the model need the same care.
 
 Test design and mocking conventions live in

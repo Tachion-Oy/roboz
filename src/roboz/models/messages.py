@@ -14,7 +14,6 @@ def render_content(message: Message) -> str:
     if message.caller is None:
         return message.content
     envelope = {BaseNames.CALLER_FIELD: message.caller}
-    # Bootstrap results stay identical across runs so prompt caches hit.
     if message.message_kind not in BOOTSTRAP_MESSAGE_KINDS:
         envelope[BaseNames.TIMESTAMP_FIELD] = timestamp
     return json.dumps(envelope | json.loads(message.content), ensure_ascii=False)

@@ -50,15 +50,10 @@ class OutputContext:
     output_class: type[Empty]
 
 
-# ---------- select_truncation (unit tests) ----------
-
-
 @pytest.mark.parametrize(
     "distance,rules,expected",
     [
-        # Single rule, negative threshold -> no truncation
         (5, Truncation(threshold=-1, severity=Severity.LIGHT), None),
-        # Single rule, threshold applies
         (
             5,
             Truncation(threshold=4, severity=Severity.STUB),
@@ -68,8 +63,7 @@ class OutputContext:
             3,
             Truncation(threshold=4, severity=Severity.STUB),
             None,
-        ),  # distance < threshold
-        # Graded list: pick max applicable threshold
+        ),
         (
             7,
             [
@@ -107,9 +101,6 @@ def test_select_truncation(
     assert select_truncation(distance, rules) == expected
 
 
-# ---------- Truncation test factory (for integration tests) ----------
-
-
 @factory
 def truncation_test(
     input: Empty, messages: list[Message], ctx: OutputContext
@@ -134,9 +125,6 @@ def truncation_test(
     return Stop(value="z" * LIGHT_MAX_CHARS * 2, truncation=truncation)
 
 
-# ---------- Fixtures ----------
-
-
 @pytest.fixture
 def pipe() -> EventPipe:
     """Fresh EventPipe for each test; output is not CLI so __call__ skips Rich."""
@@ -150,9 +138,6 @@ def _long_marker(output_class: type) -> str:
     if output_class is LocationStr:
         return "y" * 100
     return "z" * 100
-
-
-# ---------- get_messages_for_context: parametrized ----------
 
 
 @pytest.mark.parametrize(
@@ -248,9 +233,6 @@ def test_get_messages_for_context_parametrized(
         pytest.fail(f"Unknown expected: {expected}")
 
 
-# ---------- get_messages_for_context: standalone ----------
-
-
 def test_get_messages_for_context_remove() -> None:
     """Mixed ctx: (1, remove) + (-1, light) x2; assert 2 msgs, m1 omitted."""
     ctx_remove = OutputContext(
@@ -344,9 +326,6 @@ def test_get_messages_for_context_defaults_remove_message() -> None:
     assert result[0].content == "keep-me"
 
 
-# ---------- EventPipe: records messages verbatim (no truncation on save) ----------
-
-
 @pytest.mark.parametrize(
     "ctx",
     [
@@ -381,9 +360,6 @@ def test_pipe_persists_full_content_regardless_of_truncation(
     assert TRUNCATED_PLACEHOLDER not in saved_content
 
 
-# ---------- Graded truncation (list) and single Truncation ----------
-
-
 def test_graded_truncation_list() -> None:
     """Graded rules [(0, LIGHT), (4, STUB), (10, REMOVE)] at distances 0,3,5,11.
 
@@ -402,13 +378,10 @@ def test_graded_truncation_list() -> None:
         for _ in range(12)
     ]
     result = get_truncated_messages_for_context(messages)
-    # Distances 10, 11 -> REMOVE -> 2 messages omitted
     assert len(result) == 10
-    # Last 4 (dist 0-3): LIGHT
     for m in result[-4:]:
         data = json.loads(m.content)
         assert "..." in data.get("value", "")
-    # Next 6 (dist 4-9): STUB
     for m in result[-10:-4]:
         assert TRUNCATED_PLACEHOLDER in m.content
         assert "z" * 100 not in m.content
@@ -426,15 +399,10 @@ def test_single_truncation() -> None:
     ]
     result = get_truncated_messages_for_context(messages)
     assert len(result) == 3
-    # Last (dist 0): full
     assert TRUNCATED_PLACEHOLDER not in result[-1].content
     assert "z" * 100 in result[-1].content
-    # First two (dist 1, 2): STUB
     for m in result[:-1]:
         assert TRUNCATED_PLACEHOLDER in m.content
-
-
-# ---------- Regression: a single fresh (distance 0) oversized message ----------
 
 
 def _huge_value_message(
@@ -469,7 +437,7 @@ def test_default_caps_fresh_oversized_message() -> None:
     ``DEFAULT`` now ``threshold=0``, LIGHT fires immediately on the newest message.
     """
     msg = _huge_value_message(DEFAULT)
-    assert msg.truncation == DEFAULT  # no explicit override -> inherits the default
+    assert msg.truncation == DEFAULT
     [out] = get_truncated_messages_for_context([msg])
     assert len(out.content) <= LIGHT_MAX_CHARS + 100
 
@@ -484,16 +452,11 @@ def test_no_truncation_is_explicit_opt_out() -> None:
 
 def test_graded_caps_fresh_then_ages_out() -> None:
     """GRADED: LIGHT while fresh, STUB from GRADED_STUB_DISTANCE, REMOVE from GRADED_REMOVE_DISTANCE."""
-    # Oldest message sits exactly at the REMOVE distance; only the freshest needs the
-    # oversized payload (to prove LIGHT capping) — keep the rest small to stay light.
     n = GRADED_REMOVE_DISTANCE + 1
     msgs = [_huge_value_message(GRADED, value_len=8) for _ in range(n - 1)]
     msgs.append(_huge_value_message(GRADED))
     result = get_truncated_messages_for_context(msgs)
-    # only messages at distance >= GRADED_REMOVE_DISTANCE drop out: here just the oldest
     assert len(result) == n - 1
-    # distance 0 (freshest): present but LIGHT-capped, not the raw payload
     assert len(result[-1].content) <= LIGHT_MAX_CHARS + 100
-    # every message in the band GRADED_STUB_DISTANCE <= distance < GRADED_REMOVE_DISTANCE is STUB'd
     stubbed = [m for m in result if TRUNCATED_PLACEHOLDER in m.content]
     assert len(stubbed) == GRADED_REMOVE_DISTANCE - GRADED_STUB_DISTANCE

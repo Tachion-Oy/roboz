@@ -18,7 +18,6 @@ WORKFLOWS = (
 def test_installed_contracts(consumer):
     _, python, root, env = consumer
     command = [str(python), "-I", "-m", "pytest", "-c", str(root / "pytest.ini")]
-    # A separate invocation checks lazy imports before adapter tests import SDKs.
     subprocess.run([*command, "test_contracts.py"], cwd=root, env=env, check=True)
     example = subprocess.run(
         [str(python), "-I", "-m", "roboz.examples.simple"],

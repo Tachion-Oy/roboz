@@ -98,7 +98,6 @@ _TEMPERATURE_FIELD: Final[str] = "temperature"
 _LANGUAGE_FIELD: Final[str] = "language"
 _PROMPT_FIELD: Final[str] = "prompt"
 _MILLISECONDS_PER_SECOND: Final[int] = 1_000
-# Hosts show that a long call is still receiving output, such as hidden reasoning.
 _PROGRESS_INTERVAL_S: Final[float] = 10.0
 _MAX_REQUEST_IMAGES: Final[int] = 8
 _IMAGE_WINDOW_OMISSION_REASON: Final[str] = (
@@ -173,7 +172,6 @@ def _image_omission_note(images: list[dict], *, reason: str) -> str:
     """Bound synthesized references, including escaping and the remaining count."""
     prefix = f"\n[{reason} "
     suffix = ". Use the conversation text; do not infer image contents.]"
-    # Reserve room for a remainder count even when the next name does not fit.
     remaining_chars = (
         _IMAGE_OMISSION_MAX_CHARS - len(prefix) - len(suffix)
         - len(f", and {len(images)} more images")
@@ -432,7 +430,6 @@ class _LLMCallRunner:
             if isinstance(self._endpoint, MockLLMEndpoint)
             else self._endpoint.message_mapper
         )
-        # Custom mappers/scrubbers receive a detached outgoing representation.
         outgoing = [
             message.model_copy(deep=True) for message in self._messages
         ]
@@ -640,7 +637,7 @@ class _LLMCallRunner:
             if callable(close):
                 try:
                     close()
-                except Exception as error:  # noqa: BLE001 - cleanup must not mask outcome
+                except Exception as error:  # noqa: BLE001
                     log_llm_call(
                         level=RuntimeEventLevel.WARNING,
                         message=(

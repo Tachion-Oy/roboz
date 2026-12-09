@@ -179,7 +179,6 @@ def test_environment_variable_is_read_each_time_it_is_used(monkeypatch):
     assert region.read() is None
     monkeypatch.setenv("SEARCH_REGION", " eu\n")
     assert region.read() == "eu"
-    # A host changes the value while the process runs.
     monkeypatch.setenv("SEARCH_REGION", "us")
     assert region.require() == "us"
     with pytest.raises(ValueError, match="non-empty"):
@@ -205,7 +204,6 @@ def test_http_service_identity_metadata_and_key_read_when_asked(monkeypatch):
     }
     assert set(service.redacted_metadata()) <= service.kind.traits.metadata_keys
     assert service.external_dependencies() == (service,)
-    # The key arrives after construction, as it does when a user saves it later.
     monkeypatch.setenv("SEARCH_API_KEY", " secret-key\n")
     assert service.api_key.require() == "secret-key"
     assert service.check() is None
@@ -232,7 +230,7 @@ def test_http_service_probe_in_a_subclass_still_reports_a_missing_key(monkeypatc
     class ProbedService(HttpServiceDependency):
         def check(self) -> DependencyFailure | None:
             try:
-                self.api_key.require()  # A client sends it with a request that costs nothing.
+                self.api_key.require()
                 return None
             except Exception as error:
                 return DependencyFailure.from_exception(error)
@@ -359,7 +357,7 @@ class InvalidInspection:
 
 @pytest.mark.parametrize("result", [None, [], {}, iter(()), (object(),), (IdentityOnly,)])
 def test_invalid_inspection_fails_only_when_inspected(result):
-    bound = describe_program(InvalidInspection(result))  # Runtime checks only the interface.
+    bound = describe_program(InvalidInspection(result))
     copied = bound.copy()
     for current in (bound, copied):
         with pytest.raises(TypeError):

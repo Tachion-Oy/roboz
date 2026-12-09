@@ -450,7 +450,6 @@ def test_timeout_keeps_worker_permit_and_a_queued_check_waits_untimed():
             first = monitor.record("network_service:first")
             second = monitor.record("network_service:second")
             assert first is not None and first.reason_code is DependencyReasonCode.TIMEOUT
-            # The queued check is neither failed nor started: it waits for the permit.
             assert second is not None and second.status is DependencyStatus.PENDING
             assert not observation.done()
             await monitor.run_once()

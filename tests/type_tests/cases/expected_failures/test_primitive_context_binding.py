@@ -13,5 +13,4 @@ def describe_program(
     return Str(value=ctx.executable)
 
 
-# Expected: reportArgumentType; ProgramContext is not ExecutableDependency.
 describe_program(ProgramContext(executable=ExecutableDependency("python")))

@@ -72,7 +72,6 @@ def test_factory_chain_valid():
     next_tool = next_factory(1)
     assert next_tool.chained_to == [root_tool]
 
-    # Should not fail according to Liskov
     @factory(chained_to=root_tool)
     def compatible_factory(
         *, input: Empty, messages: list[Message], ctx: int

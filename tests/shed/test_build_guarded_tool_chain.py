@@ -80,7 +80,6 @@ def test_returns_entry_guard_execute_in_order() -> None:
     returned_entry, guard, returned_execute = chain
     assert returned_entry is entry
     assert guard.name == "operation_guard"
-    # The execute stage is a copy wired into the chain, not the raw input tool.
     assert returned_execute is not execute
     assert returned_execute.name == execute.name
 
@@ -104,7 +103,6 @@ def test_execute_runs_only_for_allowed_guard_result() -> None:
 
     assert execute.chain_condition(_allowed_result()) is True
     assert execute.chain_condition(_denied_result()) is False
-    # A non-guard output (e.g. a resolver terminal) must not reach execute.
     assert execute.chain_condition(Str(value="parse error")) is False
 
 

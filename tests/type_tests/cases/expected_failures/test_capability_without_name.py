@@ -9,5 +9,4 @@ class Unnamed(Capability):
         return (stop,)
 
 
-# Expected: reportCallIssue; every capability needs a name.
 Unnamed()

@@ -118,7 +118,6 @@ def share_note(input: Str, messages: list[Message], ctx: SubagentsContext) -> St
     Share a useful source, a dead end, or something that belongs to another
     agent's sub-goal. Keep it short.
     """
-    # The last name on the stack is the agent making this call.
     ctx.notes.post(get_active_agent_stack()[-1], input.value)
     return Str(value="Shared.")
 
@@ -171,12 +170,10 @@ def control_subagents(
                     name=name, task=input.task, subgoal=goal, team=roster
                 ),
                 agent_endpoint=get_active_agent_endpoint(),
-                # The stop command posts the final result before it stops.
                 tools=[*ctx.tools, share, read_shared_notes(ctx), *stop_after(share)],
                 auto_loaded_skills=ctx.skills,
                 event_sinks=[
                     partial(announce, name),
-                    # Each member logs in its own folder next to its owner's.
                     *default_event_sinks(
                         data_path=owner_logs and owner_logs.parent / name,
                         include_cli=False,

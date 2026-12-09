@@ -12,7 +12,6 @@ from roboz.endpoints.adapters.openai_compatible import (
 )
 from roboz.endpoints.inventory import ChatModelSpec, TranscriptionModelSpec
 
-# All public import paths carry the same generated model types.
 from roboz.endpoints.inventory import (
     CEREBRAS_MODELS,
     GROQ_MODELS,

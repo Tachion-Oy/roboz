@@ -16,5 +16,4 @@ def describe_value(input: Str, messages: list[Message], ctx: ProgramContext) -> 
     return Str(value=ctx.prefix + input.value)
 
 
-# Expected: reportArgumentType; the child requires ProgramContext.
 describe_value(ExecutableDependency("python"))

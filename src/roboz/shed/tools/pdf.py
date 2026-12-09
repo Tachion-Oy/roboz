@@ -49,17 +49,14 @@ PAGES_TAKE_PRECEDENCE = (
     "The page images show the true layout, charts, and graphics; "
     "prefer them where the extracted text is incomplete or disagrees."
 )
-# Rendered pages fit this many pixels on the longest side, at most at double size.
 MAX_RENDER_SIDE = 1600
 MAX_RENDER_SCALE = 2.0
 PdfImages = Literal["none", "embedded", "pages"]
-# Bullets, rules, and icons below this size on both sides are not worth attaching.
 _MIN_IMAGE_SIDE = 64
 _JPEG_MODES = {"L", "RGB"}
 _PNG_MODES = {"1", "L", "LA", "P", "RGB", "RGBA"}
 _SUFFIXES = {JPEG_MEDIA_TYPE: ".jpg", PNG_MEDIA_TYPE: ".png"}
 _DECODE_ERRORS = (OSError, ValueError, KeyError, NotImplementedError, PyPdfError)
-# PDFium is not thread-safe; every document access holds this lock.
 _PDFIUM_LOCK = Lock()
 
 

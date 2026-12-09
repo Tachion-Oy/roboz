@@ -434,11 +434,6 @@ def _has_any(haystack: str, *needles: str) -> bool:
     return any(needle in haystack for needle in needles)
 
 
-# Low-level socket/HTTP-transport failure signatures. A dropped or reset
-# connection mid-stream is transient infrastructure, not a semantic failure, so
-# it maps to the retryable LLMProviderUnavailableError. Detected structurally
-# (exception module + OS errno) rather than by message so roboz core stays
-# provider-agnostic and never imports httpx/httpcore.
 _TRANSPORT_ERROR_MODULES: Final[tuple[str, ...]] = ("httpx", "httpcore")
 _TRANSPORT_ERROR_NAMES: Final[tuple[str, ...]] = (
     "TransportError",
@@ -447,12 +442,12 @@ _TRANSPORT_ERROR_NAMES: Final[tuple[str, ...]] = (
 )
 _TRANSIENT_OS_ERRNOS: Final[frozenset[int]] = frozenset(
     {
-        32,  # EPIPE (broken pipe)
-        54,  # ECONNRESET (BSD/macOS)
-        60,  # ETIMEDOUT (BSD/macOS)
-        104,  # ECONNRESET (Linux)
-        110,  # ETIMEDOUT (Linux)
-        111,  # ECONNREFUSED (Linux)
+        32,
+        54,
+        60,
+        104,
+        110,
+        111,
     }
 )
 
@@ -502,7 +497,7 @@ def _safe_attr(value: object, *names: str) -> object:
     for name in names:
         try:
             candidate = getattr(value, name, None)
-        except Exception:  # noqa: BLE001 - diagnostics must not mask provider errors
+        except Exception:  # noqa: BLE001
             candidate = None
         if candidate is not None:
             return candidate
@@ -517,7 +512,7 @@ def _response_request_id(response: object) -> object:
     for name in _REQUEST_ID_HEADERS:
         try:
             value = get_header(name)
-        except Exception:  # noqa: BLE001 - malformed headers are non-essential
+        except Exception:  # noqa: BLE001
             return None
         if value is not None:
             return value

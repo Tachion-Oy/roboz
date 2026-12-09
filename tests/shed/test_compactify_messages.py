@@ -38,7 +38,7 @@ def test_compactify_messages_skips_below_threshold() -> None:
         Message(
             role=Role.SYSTEM, content="sys", message_kind=MessageKind.SYSTEM_MESSAGE
         ),
-        Message(role=Role.USER, content="a" * 400),  # 100 tokens => 10%
+        Message(role=Role.USER, content="a" * 400),
     ]
     initial = list(messages)
     out = compactify_messages_when_needed(_ctx())(input=All(), messages=messages)
@@ -59,7 +59,7 @@ def test_compactify_messages_rewrites_list_in_place_above_threshold() -> None:
         Message(
             role=Role.SYSTEM, content="sys", message_kind=MessageKind.SYSTEM_MESSAGE
         ),
-        Message(role=Role.USER, content="u" * 3200),  # 800 tokens => 80%
+        Message(role=Role.USER, content="u" * 3200),
         Message(role=Role.ASSISTANT, content='{"action":"x","rationale":"y"}'),
     ]
     original_list_id = id(messages)
@@ -78,10 +78,6 @@ def test_compactify_messages_rewrites_list_in_place_above_threshold() -> None:
     assert "kind" not in compacted
     assert "# compact" in compacted["summary_markdown"]
 
-    # The in-place message carries the summary into agent context; the tool's
-    # returned status carries it into the persisted event pipe (see
-    # get_finalized_message + Agent.append_and_pipe), since only the return
-    # value is ever piped to disk, never in-place list mutations.
     assert out.compaction_summary == compacted["summary_markdown"]
 
 
@@ -98,8 +94,7 @@ def test_summary_request_holds_only_what_the_model_sees() -> None:
         Message(
             role=Role.SYSTEM, content="sys", message_kind=MessageKind.SYSTEM_MESSAGE
         ),
-        Message(role=Role.USER, content="seen " * 640),  # 800 tokens => 80%
-        # A chained tool's intermediate result: logged, never sent to the model.
+        Message(role=Role.USER, content="seen " * 640),
         Message(role=Role.USER, content="hidden " * 10_000, truncation=NO_MESSAGE),
     ]
 
@@ -219,7 +214,6 @@ def test_second_compaction_folds_prior_summary_and_keeps_bootstrap() -> None:
     assert len(messages) == 3
     assert messages[2].message_kind == COMPACTED_CONTEXT_KIND
 
-    # Add more dynamic tail and compact again; previous compacted summary should fold.
     messages.append(Message(role=Role.USER, content="v" * 3200))
     second = compactify_messages_when_needed(ctx)(input=All(), messages=messages)
     assert second.status == "compacted"

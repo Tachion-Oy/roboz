@@ -337,7 +337,6 @@ def test_blocked_provider_can_be_abandoned_without_mutating_history(signal, erro
         finished.set()
         return _response("late summary")
 
-    # Timeout must also work for standalone use without an owning pipe.
     pipe = None if signal == "timeout" else EventPipe()
     ctx = _ctx(_endpoint(create), pipe, 0.1 if signal == "timeout" else None)
     tool = compactify_messages_when_needed(ctx)

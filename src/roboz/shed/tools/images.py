@@ -45,8 +45,6 @@ class ReadImagesInput(Empty):
         default=None, description="Detail level for every image; omit for the model default."
     )
     model_config = ConfigDict(extra="forbid")
-    # The guard carries the concrete request through every passive step. Private
-    # results survive its detached copies without serializing image data.
     _results: list[StrImage] = PrivateAttr(default_factory=list)
     _failure: str | None = PrivateAttr(default=None)
 
@@ -162,7 +160,6 @@ def execute_read_image(
             outcome = f"Loaded as image {image_number}"
     if input.status == GuardStatus.ALLOWED and input.message:
         outcome += f"\n{input.message}"
-    # A model change during a failed read must also discard earlier batch images.
     unsupported = unsupported_image_model()
     if unsupported is not None:
         return unsupported

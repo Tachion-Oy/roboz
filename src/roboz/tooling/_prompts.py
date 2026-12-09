@@ -85,7 +85,6 @@ def example_skill_tool(input: Str, messages: list[Message]) -> Str:
 
 
 def _get_tool_call_schema(tool: Tool) -> dict:
-    # The tool name is known at runtime, but Literal still creates a type form.
     action_type = cast("TypeForm[str]", Literal[tool.name])
     ToolCallModel = create_model(
         tool.name,

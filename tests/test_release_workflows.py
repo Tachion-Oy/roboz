@@ -10,7 +10,6 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def workflow(name):
-    # BaseLoader keeps GitHub's "on" key as a string instead of YAML 1.1's boolean.
     return yaml.load(
         (ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader
     )
@@ -85,7 +84,7 @@ def test_every_release_source_checkout_uses_the_resolved_commit():
     assert checkout["with"]["fetch-depth"] == "0"
     assert (
         "ref" not in checkout["with"]
-    )  # workflow and resolver come from invocation SHA
+    )
     assert release["verify"]["uses"] == "./.github/workflows/verify.yml"
     assert (
         release["verify"]["with"]["source-sha"]

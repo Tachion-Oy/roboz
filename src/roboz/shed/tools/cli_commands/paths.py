@@ -89,7 +89,6 @@ def _source_path_stat(
         return inspect_entry_path(value, base)[1]
     try:
         resolve_literal_path(value, base)
-        # Stat the lexical path: 'missing/..' must not become a match.
         return Path(value).stat()
     except (FileNotFoundError, NotADirectoryError):
         return None
@@ -225,7 +224,6 @@ def expand_source_path(
         has_suffix = index < len(components) - 1
         matches: list[str] = []
         if component == "**" and has_suffix:
-            # Bare **/ omits the implicit current directory.
             include_root = (
                 bool(literal_prefix) or index > 0 or any(components[index + 1 :])
             )

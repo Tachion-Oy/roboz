@@ -12,7 +12,6 @@ def describe_model(input: Str, messages: list[Message], ctx: LLMEndpoint) -> Str
     return Str(value=ctx.model_name)
 
 
-# Expected: reportArgumentType; this factory requires LLMEndpoint.
 describe_model(
     TranscriptionEndpoint(
         client=OpenAI(api_key="type-test-only"), api_name="test", model_name="speech"

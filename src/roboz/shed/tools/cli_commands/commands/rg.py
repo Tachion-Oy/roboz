@@ -100,7 +100,6 @@ def prepare_rg(parsed: ParsedCommand, base: Path) -> PreparedCommand:
         files.extend(_recursive_reads(roots, base, ignore=ignore))
         options = _RG_OPTIONS
     else:
-        # Explicit files override ignores. Avoid unrelated configuration reads.
         options = ("--no-config", "--no-ignore")
     ready = search_ready([argv[0], *options, *argv[1:], *paths], base)
     operations = [(Operation.READ, path) for path in dict.fromkeys(files)]

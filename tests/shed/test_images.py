@@ -107,7 +107,6 @@ def test_reusing_tools_starts_a_fresh_batch(options, tmp_path):
     (b"GIF89a", "image/gif"),
 ])
 def test_format_uses_signature_and_keeps_original_bytes(options, tmp_path, data, media_type):
-    # Signature identification deliberately does not decode image pixels.
     (tmp_path / "unknown.bin").write_bytes(data)
     result, _ = invoke(options, ["unknown.bin"])
     assert result.images == [Image.from_bytes(data, media_type=media_type, name="unknown.bin")]

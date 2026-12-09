@@ -49,7 +49,6 @@ def default_tool(input: Empty, messages: list[Message]) -> Empty:
     return Empty()
 
 
-### Consolidation: two tools chained to one
 @tool
 def tool_a(input: Empty, messages: list[Message]) -> Int:
     call_counts["a"].append(1)
@@ -68,7 +67,6 @@ def tool_c(input: Int, messages: list[Message]) -> Int:
     return Int(value=input.value)
 
 
-### Fork: single tool splits
 @tool
 def tool_d(input: Int, messages: list[Message]) -> Int | Str:
     return Int(value=input.value)
@@ -111,9 +109,6 @@ def default_emit_integration(
         value="ping",
         truncation=ERROR_RETRY,
     )
-
-
-### skill and tool ###
 
 
 @tool
@@ -195,14 +190,12 @@ def test_get_next_tool_invoke_invalid(agent):
 
 
 def test_consolidation(agent):
-    # tool_a -> tool_c
     output_a = tool_a(input=Empty(), messages=[])
     next_tool = agent.get_next_tool(tool_a, output_a)
     assert next_tool.name == "tool_c"
     result = next_tool(input=output_a, messages=[])
     assert result.value == 1
 
-    # tool_b -> tool_c
     output_b = tool_b(input=Int(value=99), messages=[])
     next_tool_2 = agent.get_next_tool(tool_b, output_b)
     assert next_tool_2.name == "tool_c"
@@ -424,7 +417,6 @@ def test_invoke_provider_request_error_prompts_user_and_resumes(
     output, messages = agent.invoke()
 
     assert output.value == "ok"
-    # The host shows the notice; the prompt only waits for the reply.
     assert io.prompts == [""]
     assert any("retry" in message.content for message in messages)
     path = sink.conversations_location
@@ -542,7 +534,6 @@ def test_terminal_prompt_names_the_cause_of_a_failed_request(
     output, _ = agent.invoke()
 
     assert output.value == "ok"
-    # A terminal shows no runtime notices, so the prompt explains the wait.
     assert (
         "The request to mock/mock failed: the provider account does not have "
         "enough credit for it. Add credit or choose a model from another "
@@ -998,9 +989,6 @@ def test_copy_agent(agent):
     assert "test_skill" in agent_copy._skills
     assert agent_copy.system_prompt == agent.system_prompt
     assert agent_copy.description == agent.description
-    # full_system_prompt is derived from active_tools; tool order can vary, so check
-    # that both contain the same tool names rather than exact string equality.
-    # Auto-loaded skills are excluded from the prompt (redundant—they're loaded at start).
     orig_tool_names = {t.name for t in agent.active_tools.values()}
     copy_tool_names = {t.name for t in agent_copy.active_tools.values()}
     assert orig_tool_names == copy_tool_names
@@ -1020,9 +1008,6 @@ def test_copy_agent_uses_supplied_event_pipe(agent):
     agent_copy = agent.copy(event_pipe=pipe)
 
     assert agent_copy.pipe is pipe
-
-
-# --- Agent.copy(**overrides): optional kwargs replace copied fields -----------------
 
 
 def test_copy_agent_overrides_system_prompt(agent):
@@ -1108,9 +1093,6 @@ def test_default_tools_run_in_order():
 
     out, _ = a.invoke()
     assert out.value == "ok"
-    # Default tools are scheduled when there is no chained successor.
-    # With startup driven through get_next_tool(None, Empty()), they run
-    # before the first agent action and again after non-chained tool outputs.
     assert calls == ["d1", "d2", "entry", "d1", "d2"]
 
 
@@ -1258,7 +1240,6 @@ def test_auto_loaded_skills_excluded_from_system_prompt(agent):
     """Auto-loaded skills must not appear as available tools in the system prompt,
     since they are loaded automatically—reduces redundant context."""
     assert "test_auto_skill" not in agent.full_system_prompt
-    # Invocable skill should still appear
     assert "test_skill" in agent.full_system_prompt
 
 

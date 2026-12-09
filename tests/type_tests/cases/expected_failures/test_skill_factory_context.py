@@ -10,5 +10,4 @@ def build_tools(ctx: str) -> list[Tool]:
 make_skill = Skill.factory(
     name="text", description="Text", instructions="Text", build_tools=build_tools,
 )
-# Expected: reportArgumentType; the builder requires a string context.
 make_skill(42)

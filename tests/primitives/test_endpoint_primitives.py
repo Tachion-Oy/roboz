@@ -542,8 +542,6 @@ def test_model_switches_filter_and_restore_history_and_notify_only_on_change(cap
             assert "first.png" in sent and "second.jpg" in sent
             assert all(image.url not in sent for image in images)
         assert history == [original]
-        # A helper with its own image input must still filter its request without
-        # overwriting the main conversation's notification state.
         call_llm_api(other, history, pipe=pipe)
         helper_content = client.chat_requests[-1]["messages"][0]["content"]
         assert isinstance(helper_content, str) and "Images omitted" in helper_content

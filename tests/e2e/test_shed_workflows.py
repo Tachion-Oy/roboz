@@ -99,7 +99,6 @@ def test_guarded_read_edit_read_and_denied_escape(tmp_path: Path) -> None:
     assert result.value == "done"
     assert note.read_text() == "after-marker"
     assert outside.read_text() == "private-marker"
-    # Tool outputs, not model requests, prove both reads and guard denials.
     outputs = [
         json.loads(render_content(message))
         for message in messages
@@ -197,7 +196,6 @@ def _conversation_snapshot_memory_retention(
     memory_files = list(memory_root.glob("*.md"))
     assert len(memory_files) == 1
     assert "blue robot emblem" in memory_files[0].read_text()
-    # Retention happens after consolidation: the memory survives its sources.
     assert not source.exists()
     assert not list(snapshots.rglob("*.md"))
     assert not any(path.is_dir() for path in snapshots.iterdir())

@@ -362,10 +362,6 @@ class EventPipe:
 
     def interrupt(self) -> None:
         """Request interruption of the current model generation."""
-        # The message-index state is logged here because interrupt ordering is
-        # exactly where the front-end/back-end index mismatch shows up: this is
-        # the sequence/chunk the back-end believes it is at when the front-end
-        # asks to interrupt.
         log_with_data(
             logger,
             logging.INFO,
@@ -413,8 +409,4 @@ class EventPipe:
 
     def __call__(self, message: Message) -> None:
         """Emit a complete message without altering its persisted content."""
-        # The record (and every sink) gets the message verbatim. The message's
-        # `truncation` is an agent-context concern, applied only when building the
-        # LLM prompt in `get_completion` — it must not shape what is observed or
-        # persisted.
         self.emit_message(message)

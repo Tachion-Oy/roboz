@@ -4,11 +4,6 @@ from roboz.models import Int, Message, Stop, Str
 from roboz import tool
 
 
-# Known typing bug:
-# In chained_to sequences, every parent should be compatible with child input.
-# This should be rejected because seq_parent_str outputs Str, not Int.
-
-
 @tool
 def parent_for_copy(input: Int, messages: list[Message]) -> Int | Stop:
     return input

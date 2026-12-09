@@ -50,7 +50,6 @@ def _ctx(
 def test_overlapping_allow_and_deny_allow_precedence_then_prompt_yes_allows(
     tmp_path: Path,
 ) -> None:
-    # Same location matches an allow rule, a deny rule, and an ask rule.
     ctx = _ctx(
         base=tmp_path,
         takes_precedence=ActionVerdict.allow,
@@ -58,7 +57,7 @@ def test_overlapping_allow_and_deny_allow_precedence_then_prompt_yes_allows(
         deny=[PermissionRule(pattern=PATTERN, operations={CREATE})],
         ask=[PermissionRule(pattern=PATTERN, operations={CREATE})],
     )
-    location = tmp_path / "shared" / "f.md"  # not created: skip overwrite sub-check
+    location = tmp_path / "shared" / "f.md"
 
     with patch("roboz.runtime.interact_with_user", return_value=Str(value="yes")) as prompt:
         result = guard_items(
@@ -71,7 +70,6 @@ def test_overlapping_allow_and_deny_allow_precedence_then_prompt_yes_allows(
             ctx=ctx,
         )
 
-    # allow wins the overlap, then the prompt confirms -> allowed.
     assert result.status == GuardStatus.ALLOWED
     assert result.deny_reason is None
     prompt.assert_called_once()
@@ -100,15 +98,11 @@ def test_overlapping_allow_and_deny_allow_precedence_then_prompt_no_denies(
             ctx=ctx,
         )
 
-    # Allowed by policy, but the user declines the prompt -> denied (by user).
     assert result.status == GuardStatus.DENIED
     assert result.deny_reason == GuardDenyReason.USER_DECLINED
 
 
 def test_deny_is_absolute_ask_rule_never_prompts(tmp_path: Path) -> None:
-    # The asymmetry: a denied location that *also* has an ask rule is NOT
-    # promptable. The deny short-circuits before the ask step ever runs, so the
-    # user is never asked to approve it.
     ctx = _ctx(
         base=tmp_path,
         takes_precedence=ActionVerdict.allow,
@@ -135,7 +129,6 @@ def test_deny_is_absolute_ask_rule_never_prompts(tmp_path: Path) -> None:
 
 
 def test_overlap_with_deny_precedence_never_prompts(tmp_path: Path) -> None:
-    # When deny wins the overlap by precedence, the ask step is unreachable too.
     ctx = _ctx(
         base=tmp_path,
         takes_precedence=ActionVerdict.deny,

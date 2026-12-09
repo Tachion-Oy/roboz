@@ -9,5 +9,4 @@ def fixed(input: Empty, messages: list[Message], ctx: LLMEndpoint) -> Empty:
 
 
 def bind(endpoint: LLMEndpoint) -> None:
-    # A factory accepting a concrete endpoint does not implicitly accept routes.
-    fixed(LLMEndpointRoute(lambda: endpoint))  # reportArgumentType
+    fixed(LLMEndpointRoute(lambda: endpoint))

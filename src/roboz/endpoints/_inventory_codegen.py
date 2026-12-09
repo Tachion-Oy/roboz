@@ -22,8 +22,6 @@ from roboz.endpoints._inventory_codec import (
 from roboz.endpoints.specs import ModelSpec
 
 
-# The association between a record and its endpoint is explicit. Names and
-# discriminator values are supplied by the actual classes, not duplicated text.
 _ENDPOINT_TYPES = {
     specs.ChatModelSpec: llm.LLMEndpoint,
     specs.TranscriptionModelSpec: llm.TranscriptionEndpoint,

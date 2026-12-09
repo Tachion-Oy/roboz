@@ -57,8 +57,6 @@ def tool[TInput: Empty, TOutput: Empty | Invoke | Stop, TOther: Empty | Stop](
 ) -> Tool[TInput, TOutput]: ...
 
 
-# Decorator overload for seq chaining with mixed-output parents: requires an explicit
-# chain_condition so the caller acknowledges that not every parent output reaches the child.
 @overload
 def tool[TInput: Empty, TOther: Empty | Stop](
     func: None = None,
@@ -68,7 +66,6 @@ def tool[TInput: Empty, TOther: Empty | Stop](
 ) -> ChainedToolDecoratorUnion[TInput, TOther]: ...
 
 
-# Decorator overload for seq chaining with homogeneous parents (all output TInput).
 @overload
 def tool[TInput: Empty](
     func: None = None,
@@ -77,7 +74,6 @@ def tool[TInput: Empty](
 ) -> ChainedToolDecorator[TInput]: ...
 
 
-# Decorator overload for single-parent chaining (exact or fork) or no chaining.
 @overload
 def tool[TInput: Empty, TOther: Empty | Stop](
     func: None = None,

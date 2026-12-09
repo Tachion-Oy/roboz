@@ -41,26 +41,14 @@ class Truncation:
 
 TruncationSpec: TypeAlias = Truncation | list[Truncation]
 
-# Truncation applies at every distance >= threshold; the rule with the largest
-# satisfied threshold wins (see select_truncation). threshold=-1 matches nothing.
-
-# threshold=0 so LIGHT applies at every distance (incl. the freshest message):
-# no message may carry an unbounded payload into the LLM context by default.
 DEFAULT = Truncation(threshold=0, severity=Severity.LIGHT)
-# Explicit opt-out: never truncate. Use deliberately when a message must stay full.
 NO_TRUNCATION = Truncation(threshold=-1, severity=Severity.LIGHT)
 NO_MESSAGE = Truncation(threshold=0, severity=Severity.REMOVE)
-# Transient error/retry message (tracebacks can be huge): LIGHT-capped from the
-# freshest turn so it can never carry a full traceback into context, then dropped
-# entirely once it ages past ERROR_RETRY_DISTANCE and is no longer being acted on.
 ERROR_RETRY = [
     Truncation(threshold=0, severity=Severity.LIGHT),
     Truncation(threshold=ERROR_RETRY_DISTANCE, severity=Severity.REMOVE),
 ]
 
-# Graded policy for bulky-but-disposable output (e.g. CLI command output): keep it
-# LIGHT-capped while fresh, stub it once a few turns old, drop it once stale.
-# Note! This often seems to make the LLM confused...
 GRADED = [
     Truncation(threshold=0, severity=Severity.LIGHT),
     Truncation(threshold=GRADED_STUB_DISTANCE, severity=Severity.STUB),

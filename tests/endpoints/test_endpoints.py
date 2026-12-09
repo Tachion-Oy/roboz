@@ -46,7 +46,6 @@ def test_catalogue_instances_keep_independent_configuration(sdk_http, provider_c
     )
     second = provider_class(api_key="second-key", timeout_s=34)
     chat = isinstance(first.models_by_attribute[attribute], ChatModelSpec)
-    # Select both before client creation so shared catalogue state cannot hide.
     first_endpoint = getattr(first, attribute)
     second_endpoint = getattr(second, attribute)
     assert not clients
@@ -473,7 +472,6 @@ def test_a_key_changed_in_the_environment_is_sent_with_the_next_request(
     clients, requests = sdk_http(lambda _: httpx.Response(200, json={"data": []}))
     endpoint = chat_endpoint(model="custom", max_context_tokens=123)
     endpoint.client.models.list()
-    # A host replaces the key while the process runs.
     monkeypatch.setenv("OPENAI_API_KEY", "second-secret")
     endpoint.client.models.list()
     assert [request.headers["authorization"] for request in requests] == [

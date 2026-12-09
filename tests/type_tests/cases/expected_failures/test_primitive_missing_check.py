@@ -18,5 +18,4 @@ class MissingCheck(ExternalDependency):
         return {}
 
 
-# Expected: reportAbstractUsage; check is not implemented.
 MissingCheck()

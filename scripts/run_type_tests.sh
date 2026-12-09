@@ -43,9 +43,7 @@ for file in "${expected_failure_files[@]}"; do
       echo "$output"
     fi
   else
-    # Expected path: file should fail type-checking.
     echo "PASS_EXPECTED_FAIL  $name"
-    # Guard against tooling/runtime issues that don't produce type diagnostics.
     if [[ "$output" != *"error:"* ]]; then
       unexpected_fails+=("$name")
       echo "UNEXPECTED_FAIL  $name (pyright failed without diagnostics)"

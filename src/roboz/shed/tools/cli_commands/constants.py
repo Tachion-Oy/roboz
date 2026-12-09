@@ -1,6 +1,5 @@
 """Execution limits and result messages for file commands."""
 
-# Subprocess
 SUBPROCESS_TIMEOUT_SECONDS = 60
 MAX_COMMAND_OUTPUT_CHARS = 100_000
 

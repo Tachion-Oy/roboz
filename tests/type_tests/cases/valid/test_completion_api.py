@@ -62,7 +62,6 @@ def dynamic_options(
     )
 
 
-# Previously annotated lists remain accepted when text responses are added.
 def previous_mock_script(
     responses: list[dict[str, Any] | Exception],
 ) -> MockLLMEndpoint:

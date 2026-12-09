@@ -5,13 +5,10 @@ from roboz.llm.endpoints import MockLLMEndpoint
 from roboz.models import Empty, Int, Invoke, Message, Stop, Str, Strs
 from roboz.tooling.decorators import factory, tool
 
-# Default real endpoint loads API keys; tests only validate tool chains at init.
 _MOCK_AGENT_ENDPOINT = MockLLMEndpoint(
     [dict(action="stop", rationale="", value="unused")]
 )
 
-# Agentic flows require a non-empty system prompt; these tests only care about
-# tool-chain validation, so any non-empty prompt suffices.
 _SYSTEM_PROMPT = "chain validation agent"
 
 
@@ -26,7 +23,6 @@ def test_tool_chain_valid():
 
     assert next_tool.chained_to == [root_tool]
 
-    # Chain validation happens at Agent init time.
     Agent(
         name="chain_validation",
         tools=[root_tool, next_tool],
@@ -35,7 +31,6 @@ def test_tool_chain_valid():
         initial_messages=None,
     )
 
-    # Should not fail according to Liskov: upstream output `Scalar` is-a `Empty`.
     @tool(chained_to=root_tool)
     def liskov_tool(input: Empty, messages: list[Message]) -> Str:
         return Str(value="0")
@@ -54,7 +49,6 @@ def test_tool_chain_invalid_type():
     def default_tool(input: Empty, messages: list[Message]) -> Empty:
         return Empty()
 
-    # Referenced chained tool must exist in the agent tool set.
     @tool
     def root_tool(input: Str, messages: list[Message]) -> Str:
         return Str(value=input.value)
@@ -72,7 +66,6 @@ def test_tool_chain_invalid_type():
             initial_messages=None,
         )
 
-    # Chained tool may not return Invoke (must be an Empty subclass).
     @tool
     def dynamic_tool(input: Str, messages: list[Message]) -> Invoke:
         return Invoke(action="x", rationale="")
@@ -149,7 +142,6 @@ def test_factory_chain_valid():
     def root_factory(input: Str, messages: list[Message], ctx: None) -> Str:
         return Str(value=input.value)
 
-    # NOTE: `chained_to` references the Factory, not the resolved Tool.
     @factory(chained_to=root_factory)
     def next_factory(input: Str, messages: list[Message], ctx: None) -> Str:
         return Str(value=str(int(input.value) + 1))
@@ -164,7 +156,6 @@ def test_factory_chain_valid():
     def default_tool(input: Empty, messages: list[Message]) -> Empty:
         return Empty()
 
-    # Validation resolves by name at Agent init time.
     Agent(
         name="chain_validation",
         tools=[root_tool, next_tool],
@@ -320,7 +311,7 @@ def test_tool_chain_fork_valid_parent_outputs_stop():
     def tool_d(input: Int, messages: list[Message]) -> Stop:
         return Stop(value="done")
 
-    @tool(chained_to=tool_d)  # OK for Pylance to flag as this is redundant
+    @tool(chained_to=tool_d)
     def tool_e(input: Empty, messages: list[Message]) -> Str:
         return Str(value="ok")
 

@@ -11,5 +11,4 @@ def remember_value(input: Str, messages: list[Message], ctx: list[str]) -> Str:
 
 
 numbers: list[int] = [1]
-# Expected: reportArgumentType; the context must be list[str].
 remember_value(numbers)

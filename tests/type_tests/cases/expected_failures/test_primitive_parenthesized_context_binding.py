@@ -11,5 +11,4 @@ def add_prefix(input: Str, messages: list[Message], ctx: PrefixContext) -> Str:
 
 
 values: dict[str, str] = {"prefix": "> "}
-# Expected: reportArgumentType; the context must be PrefixContext.
 add_prefix(values)

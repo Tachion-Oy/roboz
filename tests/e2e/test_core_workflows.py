@@ -109,7 +109,6 @@ def test_generic_definitions_build_without_application_packages(tmp_path: Path) 
     def sinks(name):
         own_events = []
         sink_batches[name].append(own_events)
-        # Arbitrary caller-selected locations: no project layout is required.
         return (
             own_events.append,
             PersistenceSink.for_path(tmp_path / f"{name}-history"),
@@ -131,7 +130,7 @@ def test_generic_definitions_build_without_application_packages(tmp_path: Path) 
     assert root_ticks == [
         "tick",
         "tick",
-    ]  # Root capabilities must not run on the child.
+    ]
     for name, batches in sink_batches.items():
         assert batches[0] and not batches[1]
         assert all(getattr(event, "agent_name", name) == name for event in batches[0])

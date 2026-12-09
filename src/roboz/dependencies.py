@@ -311,8 +311,6 @@ def _causes(error: BaseException) -> Iterator[BaseException]:
 
 
 def _exception_message(error: BaseException) -> str:
-    # SDK status errors often stringify the entire response. Retain only its
-    # diagnostic message, not the surrounding request/response payload.
     body = getattr(error, "body", None)
     detail = body.get("error", body) if isinstance(body, Mapping) else None
     if isinstance(detail, Mapping):

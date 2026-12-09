@@ -81,7 +81,7 @@ def _events(
             reader = FrameReader(connection)
             hello = _greeting(reader, check)
             frame = encode(Request(script=request.script))
-            attempted = True  # A failed send may still deliver the whole request.
+            attempted = True
             connection.sendall(frame)
             deadline = time.monotonic() + hello.timeout_s + CLEANUP_DELIVERY_ALLOWANCE_S
             yield from _responses(
@@ -118,7 +118,7 @@ def _responses(
         match message:
             case OutputChunk() if not discovery:
                 total += len(message.output.encode())
-                if total > max_output_bytes * 3:  # UTF-8 replacement expansion.
+                if total > max_output_bytes * 3:
                     raise ValueError("script helper output exceeds advertised limit")
             case ScriptEntryMessage() if discovery:
                 pass

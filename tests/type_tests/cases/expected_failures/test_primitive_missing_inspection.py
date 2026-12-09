@@ -10,5 +10,4 @@ class IncompleteContext(HasExternalDependencies):
     label: str
 
 
-# Expected: reportAbstractUsage; external_dependencies is not implemented.
 IncompleteContext(label="example")

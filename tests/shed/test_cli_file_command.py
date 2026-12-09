@@ -97,7 +97,6 @@ def _model_context(tools: list, calls: list[dict]) -> list[dict]:
 
 
 def _call(value: list[Token]) -> dict:
-    # JSON arrays, rather than Python tuples, exercise the agent's wire input.
     return {
         "action": "run_file_command",
         "rationale": "Transfer the requested file.",
@@ -308,7 +307,6 @@ def test_agent_executes_copy_and_move_through_existing_chain(tmp_path: Path) -> 
             ]
         ),
     ]
-    # Both tool families can be installed without colliding chain names.
     responses = _invoke(tools, calls)
     callers = [response.get("caller") for response in responses]
     assert callers == [
@@ -863,7 +861,6 @@ def test_copy_merge_permissions_include_empty_directories_and_overwrites(
     (tmp_path / "src/.hidden").write_text("new")
     (tmp_path / "out").mkdir()
     (tmp_path / "out/.hidden").write_text("old")
-    # An unrelated destination link is not traversed or modified by a merge.
     (tmp_path / "out/unrelated").symlink_to(tmp_path / "missing")
     result = _resolve(
         tmp_path,
@@ -1203,13 +1200,11 @@ def test_source_patterns_match_controlled_bash_expansion(
             capture_output=True,
             check=True,
         )
-        # Bash collapses repeated trailing separators; prepared argv retains them.
         bash_matches = [
             name.rstrip("/") + "/" if pattern.endswith("/") else name
             for name in matches
         ]
         actual = bash.stdout.split(b"\0")[:-1]
-        # Older Bash versions include special dot entries in wildcard matches.
         if "*" in pattern.rsplit("/", 1)[-1]:
             actual = [
                 name for name in actual if name.rsplit(b"/", 1)[-1] not in {b".", b".."}
@@ -1536,7 +1531,6 @@ def test_pattern_transfers_match_explicit_native_expansions(
         (root / "projects/a/src/.hidden").write_text("hidden")
         (root / "projects/b/stuff").mkdir(parents=True)
         (root / "projects/b/stuff/b.py").write_text("b")
-        # File matching uses src; directory matching uses distinct output names.
         if "*.py" in pattern:
             (root / "projects/b/stuff").rename(root / "projects/b/src")
         (root / "- literal **?[].py").write_text("literal")
@@ -1721,7 +1715,6 @@ def test_recursive_transfer_conflicts_identify_paths(
     (tmp_path / "src/file.py").write_text("root")
     (tmp_path / "src/sub/file.py").write_text("child")
     (tmp_path / "out").mkdir()
-    # Keep the other cases free of a basename collision so their own check fires.
     if sources != ["src/**/file.py"]:
         (tmp_path / "src/sub/file.py").rename(tmp_path / "src/sub/child.py")
     result = _resolve(
@@ -1800,8 +1793,6 @@ def test_model_context_holds_only_the_final_result_of_a_command(tmp_path: Path) 
         ],
     )
 
-    # Resolving a recursive command lists every file it may read; only the
-    # result, which holds each step's output, is for the model.
     results = [entry for entry in context if entry.get("caller") != "stop"]
     assert [entry["caller"] for entry in results] == ["execute_file_command"]
     assert "tree/note-7.txt" in results[0]["value"]

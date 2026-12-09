@@ -276,7 +276,6 @@ def test_stopping_the_team_ends_it_after_its_step_while_the_owner_carries_on() -
     _, messages = Agent(
         name="parent",
         mode=AgentMode.DETERMINISTIC,
-        # The member's second reply would complete it, had it not been stopped.
         agent_endpoint=MockLLMEndpoint([BLOCK, STOP]),
         default_tools=[give_goal, give_stop, let_the_step_end],
         tools=[control_subagents(team).copy(chained_to=[give_goal, give_stop])],
@@ -319,7 +318,6 @@ def test_cancelling_the_owner_abandons_a_subagent_call_in_flight() -> None:
     entered, release = Event(), Event()
     owner_pipe = EventPipe()
 
-    # Bound to the owner's pipe, as a capability binds the tools it builds.
     @tool
     def block(input: Empty, messages: list[Message]) -> Str:
         def call_a_slow_service() -> bool:

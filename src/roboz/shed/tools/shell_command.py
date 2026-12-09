@@ -56,7 +56,6 @@ class ShellCommand(Empty):
 
 
 def _approval_prompt(command: str, base: Path) -> str:
-    # A fence longer than any backtick run keeps the whole command inside the block.
     fence = "`" * max(3, max(map(len, re.findall(r"`+", command)), default=0) + 1)
     return (
         f"The agent wants to run this command in `{base}`:\n\n"
@@ -176,7 +175,6 @@ def get_run_shell_command(
             f"\nTime limit: {policy.timeout_s:g} seconds"
         ),
     )
-    # Denied unless the rule matches, and a match always asks.
     rule = PermissionRule(pattern=escape(base.as_posix()), operations={Operation.EXECUTE})
     return build_guarded_tool_chain(
         entry=entry,

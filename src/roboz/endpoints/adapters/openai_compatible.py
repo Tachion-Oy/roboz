@@ -35,7 +35,6 @@ class _DeferredOpenAIClient:
             if self._closed:
                 raise RuntimeError("OpenAI endpoint client is closed")
             if self._client is None:
-                # A failed creation is not cached: credentials can be supplied later.
                 self._client = self._create()
             return self._client
 
@@ -158,10 +157,7 @@ class OpenAICompatibleAdapter:
 
         key: str | Callable[[], str] = self._key()
         if self._api_key is None:
-            # The SDK calls this before each request, so a key the host changes
-            # while the process runs is the one sent.
             key = self._key
-        # Roboz owns retries and cancellation; avoid stacking SDK retries.
         return OpenAI(
             api_key=key, base_url=self._base_url, timeout=self._timeout_s, max_retries=0
         )
