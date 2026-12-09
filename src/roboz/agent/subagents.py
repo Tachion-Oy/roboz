@@ -140,7 +140,8 @@ def control_subagents(
     A start returns at once and they work in the background, sharing findings
     with each other. Read their notes, results and final status with
     `read_shared_notes`. Starting again cancels subagents that are still
-    running and discards their notes, so read those first.
+    running, names them in its result and discards their notes, so read those
+    first.
 
     A stop ends the subagents still running: each finishes the step it is in,
     starts no new one and posts a `stopped (cancelled)` note. What they shared
@@ -148,6 +149,7 @@ def control_subagents(
     """
     if input.operation == "stop":
         return _stop(ctx)
+    replaced = [member.agent.name for member in _running(ctx)]
     ctx.cancel()
     notes = ctx.notes = SharedNotes()
     names = [f"{ctx.name}_{number}" for number in range(1, len(input.subgoals) + 1)]
@@ -182,6 +184,11 @@ def control_subagents(
         for name, goal in zip(names, input.subgoals)
     ]
     report = []
+    if replaced:
+        report.append(
+            f"Cancelled by this start: {', '.join(replaced)} of the previous team. "
+            "Notes of that team you had not read are discarded."
+        )
     for member, line in zip(ctx.team, roster):
         try:
             run_background_agent(member)(Empty(), messages)
@@ -191,13 +198,19 @@ def control_subagents(
     return Strs(items=report)
 
 
-def _stop(ctx: SubagentsContext) -> Strs:
-    """Cancel the members still running and name them."""
+def _running(ctx: SubagentsContext) -> list[BackgroundAgentContext]:
+    """Return the members of the current team whose run has not ended."""
     running = []
     for member in ctx.team:
         thread = member.state.thread
         if thread is not None and thread.is_alive():
             running.append(member)
+    return running
+
+
+def _stop(ctx: SubagentsContext) -> Strs:
+    """Cancel the members still running and name them."""
+    running = _running(ctx)
     if not running:
         return Strs(items=["No subagent is running."])
     ctx.cancel()

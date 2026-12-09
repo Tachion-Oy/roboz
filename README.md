@@ -481,9 +481,10 @@ owner_tools = (control_subagents(team), read_shared_notes(team))
 - Nothing reads the notes automatically. How often the owner should read
   depends on the team, so say it in the descriptions of the team's tools.
 - The team is cancelled when the owner's run stops, and starting a new team
-  cancels the previous one. Bind tools that make external calls to the owner's
-  pipe, as a capability does, so cancelling the run also aborts calls in
-  flight.
+  cancels the previous one. The result of that start begins with a line that
+  names the members it cancelled and says their unread notes are discarded.
+  Bind tools that make external calls to the owner's pipe, as a capability
+  does, so cancelling the run also aborts calls in flight.
 - A stopped member finishes the step it is in and starts no new one. It still
   posts its `stopped (cancelled)` note, and what it shared stays readable.
 - Each member logs its conversation in a folder of its own name next to its
