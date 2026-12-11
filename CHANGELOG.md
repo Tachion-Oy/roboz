@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.27.0 - 2026-12-11
+
 - `ContextMaintenance` in `roboz.shed.capabilities` adds the
   `context_maintenance` skill. Its `maintain_context` tool lets the model
   report context window usage, the compaction threshold and the headroom
