@@ -16,7 +16,12 @@ from roboz.shed.identifiers import (
     SNAPSHOT_CONVERSATIONS_TOOL_NAME,
     STOP_WHEN_WATCHED_AGENTS_INACTIVE_TOOL_NAME,
 )
-from roboz.shed.skills import FilesystemContext, filesystem_skill, pdf_skill
+from roboz.shed.skills import (
+    FilesystemContext,
+    context_maintenance_skill,
+    filesystem_skill,
+    pdf_skill,
+)
 from roboz.shed.tools import get_compactify_messages_when_needed_tool
 from roboz.shed.tools.compactification import (
     DEFAULT_MAX_CHARS_TOLERANCE_PERCENT,
@@ -246,6 +251,49 @@ class Compactification(Capability):
                 threshold_percent=self.threshold_percent,
                 timeout_s=self.timeout_s,
                 pipe=pipe,
+            ),
+        )
+
+
+class ContextMaintenance(Capability):
+    """Context window status and on-demand compaction as a skill.
+
+    Pass the automatic ``Compactification`` threshold so the reported headroom
+    matches it. The endpoint defaults to the owning agent's model.
+    """
+
+    def __init__(
+        self,
+        *,
+        endpoint: EndpointLike | None = None,
+        threshold_percent: float = DEFAULT_THRESHOLD_PERCENT,
+        timeout_s: float | None = None,
+        loading: SkillLoading = SkillLoading.AUTOMATIC,
+    ) -> None:
+        """Keep configuration for fresh runtime bindings on each build."""
+        super().__init__(name="context_maintenance", loading=loading)
+        self.endpoint = endpoint
+        self.threshold_percent = threshold_percent
+        self.timeout_s = timeout_s
+
+    @property
+    def required_attributes(self) -> RequiredAttributes:
+        """Require the owner's endpoint only when no override is configured."""
+        return _AGENT_ENDPOINT_REQUIRED if self.endpoint is None else {}
+
+    def build(self, agent: DeployableAgent, pipe: EventPipe) -> tuple[Skill, ...]:
+        """Use the configured endpoint, falling back to the agent's endpoint."""
+        endpoint = (
+            self.endpoint
+            if self.endpoint is not None
+            else cast(EndpointLike, agent.agent_endpoint)
+        )
+        return (
+            context_maintenance_skill(
+                endpoint=endpoint,
+                threshold_percent=self.threshold_percent,
+                pipe=pipe,
+                timeout_s=self.timeout_s,
             ),
         )
 

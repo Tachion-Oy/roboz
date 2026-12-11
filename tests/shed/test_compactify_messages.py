@@ -5,14 +5,20 @@ from typing import Any
 
 import pytest
 from roboz.shed.tools import CompactionContext
-from roboz.shed.identifiers import COMPACTIFY_MESSAGES_TOOL_NAME
+from roboz.shed.identifiers import (
+    COMPACTIFY_MESSAGES_TOOL_NAME,
+    MAINTAIN_CONTEXT_TOOL_NAME,
+)
 from roboz.shed.tools.compactification import (
     COMPACTED_CONTEXT_KIND,
     COMPACTIFICATION_CONTINUATION_SKILL_MESSAGE,
     COMPACTIFY_SYSTEM_PROMPT,
     CompactifyStatus,
+    MaintainContextInput,
     compactify_messages_when_needed,
     get_compactify_messages_when_needed_tool,
+    get_maintain_context_tool,
+    maintain_context,
 )
 
 from roboz.models import All, Message, Role
@@ -239,3 +245,55 @@ def test_compactify_prompts_do_not_reference_prior_snapshots() -> None:
         assert banned not in skill_prompt
 
     assert "response's `value` field" in COMPACTIFY_SYSTEM_PROMPT
+
+
+def test_maintain_context_reports_usage_without_compacting() -> None:
+    messages = [
+        Message(
+            role=Role.SYSTEM, content="sys", message_kind=MessageKind.SYSTEM_MESSAGE
+        ),
+        Message(role=Role.USER, content="u" * 3600),
+    ]
+    initial = list(messages)
+    out = maintain_context(_ctx())(input=MaintainContextInput(), messages=messages)
+    assert out.status == "ok"
+    assert out.context == "911 / 1.0k (91%)"
+    assert out.threshold == "80%"
+    assert out.to_compaction == "0"
+    assert messages == initial
+    assert out.truncation != NO_MESSAGE
+
+
+def test_maintain_context_compacts_below_threshold_on_request() -> None:
+    messages = [
+        Message(
+            role=Role.SYSTEM, content="sys", message_kind=MessageKind.SYSTEM_MESSAGE
+        ),
+        Message(role=Role.USER, content="u" * 400),
+        Message(role=Role.ASSISTANT, content='{"action":"x","rationale":"y"}'),
+    ]
+    tool = get_maintain_context_tool(
+        endpoint=MockLLMEndpoint([{"value": "# compact"}], max_context_tokens=1_000)
+    )
+    out = tool(input=MaintainContextInput(compact=True), messages=messages)
+    assert tool.name == MAINTAIN_CONTEXT_TOOL_NAME
+    assert out.status == "compacted"
+    assert out.compactions == 1
+    assert out.compaction_summary is None
+    assert out.truncation != NO_MESSAGE
+    assert len(messages) == 2
+    assert messages[1].message_kind == COMPACTED_CONTEXT_KIND
+    assert "# compact" in json.loads(messages[1].content)["summary_markdown"]
+
+
+def test_maintain_context_blocks_when_only_bootstrap_remains() -> None:
+    messages = [
+        Message(
+            role=Role.SYSTEM, content="sys", message_kind=MessageKind.SYSTEM_MESSAGE
+        ),
+    ]
+    out = maintain_context(_ctx())(
+        input=MaintainContextInput(compact=True), messages=messages
+    )
+    assert out.status == "blocked"
+    assert len(messages) == 1
