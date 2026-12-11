@@ -1,10 +1,16 @@
 """Compactify live agent messages when context threshold is exceeded."""
 
+import functools
 import json
 import math
-from typing import Final
+from typing import Final, Literal
 
-from roboz.shed.identifiers import COMPACTIFY_MESSAGES_TOOL_NAME
+from pydantic import Field
+
+from roboz.shed.identifiers import (
+    COMPACTIFY_MESSAGES_TOOL_NAME,
+    MAINTAIN_CONTEXT_TOOL_NAME,
+)
 from roboz.llm import (
     EndpointLike,
     estimate_conversation_tokens,
@@ -21,7 +27,7 @@ from roboz.models import (
     MessageKind,
     Role,
 )
-from roboz.models.truncation import NO_MESSAGE
+from roboz.models.truncation import DEFAULT, NO_MESSAGE, TruncationSpec
 from roboz.runtime import EventPipe
 from roboz.tooling import Tool
 from roboz.shed.tools.contexts import CompactionState, CompactionContext
@@ -39,12 +45,22 @@ COMPACTED_CONTEXT_KIND: Final[MessageKind] = MessageKind.COMPACTED_CONTEXT
 _ESTIMATED_CHARS_PER_TOKEN: Final[int] = 4
 
 
+class MaintainContextInput(Empty):
+    """Context maintenance request."""
+
+    compact: bool = Field(
+        default=False,
+        description="Compact the conversation now, before reporting the status.",
+    )
+
+
 class CompactifyStatus(Empty):
     """Evolving context-budget heartbeat for the compactify tool."""
 
     status: str
     context: str
     to_compaction: str
+    threshold: str
     compactions: int
     compaction_summary: str | None
 
@@ -96,15 +112,18 @@ def _status(
     threshold_tokens: int,
     max_tokens: int,
     compactions: int,
+    threshold_percent: float,
     compaction_summary: str | None = None,
+    truncation: TruncationSpec = NO_MESSAGE,
 ) -> CompactifyStatus:
     pct = 0.0 if max_tokens <= 0 else (consumed / max_tokens) * 100.0
     return CompactifyStatus(
         status=status,
         context=_context_summary(consumed, max_tokens, pct),
         to_compaction=_fmt_tokens(max(0, threshold_tokens - consumed)),
+        threshold=f"{threshold_percent:g}%",
         compactions=compactions,
-        truncation=NO_MESSAGE,
+        truncation=truncation,
         compaction_summary=compaction_summary,
     )
 
@@ -120,17 +139,14 @@ def _check_controls(pipe: EventPipe | None) -> None:
         pipe.raise_if_interrupted()
 
 
-@factory
-def compactify_messages_when_needed(
-    input: All, messages: list[Message], ctx: CompactionContext
+def _compactify(
+    messages: list[Message],
+    ctx: CompactionContext,
+    *,
+    when: Literal["threshold", "now", "never"],
+    truncation: TruncationSpec,
+    include_summary: bool,
 ) -> CompactifyStatus:
-    """Compact the active conversation when its context budget reaches the threshold.
-
-    Preserve startup instructions and replace the remaining history with a
-    continuation handoff. Return context usage and the number of successful
-    compactions. Report blocked without changing history when only startup
-    instructions remain or no replacement fits below the context budget.
-    """
     threshold_percent = ctx.threshold_percent
     if not math.isfinite(threshold_percent) or threshold_percent <= 0:
         raise ValueError("threshold_percent must be finite and greater than 0")
@@ -143,23 +159,18 @@ def compactify_messages_when_needed(
     percent_used = 0.0 if max_tokens <= 0 else (consumed / max_tokens) * 100.0
     threshold_tokens = int(max_tokens * threshold_percent / 100.0)
     compactions = ctx.state.count
-
-    if percent_used < threshold_percent:
-        return _status(
-            "ok",
-            consumed=consumed,
-            threshold_tokens=threshold_tokens,
-            max_tokens=max_tokens,
-            compactions=compactions,
-        )
-    prefix_len = _bootstrap_prefix_len(messages)
-    blocked = _status(
-        "blocked",
-        consumed=consumed,
+    status = functools.partial(
+        _status,
         threshold_tokens=threshold_tokens,
         max_tokens=max_tokens,
-        compactions=compactions,
+        threshold_percent=threshold_percent,
+        truncation=truncation,
     )
+
+    if when == "never" or (when == "threshold" and percent_used < threshold_percent):
+        return status("ok", consumed=consumed, compactions=compactions)
+    prefix_len = _bootstrap_prefix_len(messages)
+    blocked = status("blocked", consumed=consumed, compactions=compactions)
     if prefix_len >= len(messages):
         return blocked
     skill_message = ctx.skill_message.strip()
@@ -199,13 +210,48 @@ def compactify_messages_when_needed(
     messages[:] = candidate
     compactions += 1
     ctx.state.count = compactions
-    return _status(
+    return status(
         "compacted",
         consumed=compacted_tokens,
-        threshold_tokens=threshold_tokens,
-        max_tokens=max_tokens,
         compactions=compactions,
-        compaction_summary=summary,
+        compaction_summary=summary if include_summary else None,
+    )
+
+
+@factory
+def compactify_messages_when_needed(
+    input: All, messages: list[Message], ctx: CompactionContext
+) -> CompactifyStatus:
+    """Compact the active conversation when its context budget reaches the threshold.
+
+    Preserve startup instructions and replace the remaining history with a
+    continuation handoff. Return context usage and the number of successful
+    compactions. Report blocked without changing history when only startup
+    instructions remain or no replacement fits below the context budget.
+    """
+    return _compactify(
+        messages, ctx, when="threshold", truncation=NO_MESSAGE, include_summary=True
+    )
+
+
+@factory
+def maintain_context(
+    input: MaintainContextInput, messages: list[Message], ctx: CompactionContext
+) -> CompactifyStatus:
+    """Report context window usage, and compact the conversation on request.
+
+    The status shows tokens used out of the model's context window, the
+    automatic compaction threshold, the headroom left before it, and the
+    compactions this tool has made. With compact, replace the history after the
+    startup instructions with a continuation summary first. Blocked means
+    nothing could be compacted and the history is unchanged.
+    """
+    return _compactify(
+        messages,
+        ctx,
+        when="now" if input.compact else "never",
+        truncation=DEFAULT,
+        include_summary=False,
     )
 
 
@@ -231,11 +277,7 @@ def get_compactify_messages_when_needed_tool(
     If the preserved prefix leaves no room, or no returned replacement fits,
     return ``blocked`` with the conversation and success counter unchanged.
     """
-    if not math.isfinite(threshold_percent) or threshold_percent <= 0:
-        raise ValueError("threshold_percent must be finite and greater than 0")
-    _validate_timeout(timeout_s)
-    _validate_endpoint(endpoint)
-    ctx = CompactionContext(
+    ctx = _compaction_context(
         endpoint=endpoint,
         threshold_percent=threshold_percent,
         system_prompt=system_prompt,
@@ -246,12 +288,64 @@ def get_compactify_messages_when_needed_tool(
     return compactify_messages_when_needed(ctx).copy(name=COMPACTIFY_MESSAGES_TOOL_NAME)
 
 
+def get_maintain_context_tool(
+    *,
+    endpoint: EndpointLike,
+    threshold_percent: float = DEFAULT_THRESHOLD_PERCENT,
+    system_prompt: str = COMPACTIFY_SYSTEM_PROMPT,
+    skill_message: str = COMPACTIFICATION_CONTINUATION_SKILL_MESSAGE,
+    pipe: EventPipe | None = None,
+    timeout_s: float | None = None,
+) -> Tool[MaintainContextInput, CompactifyStatus]:
+    """Build the model-called context status and compaction tool.
+
+    Takes the same options as ``get_compactify_messages_when_needed_tool``;
+    pass the automatic compactor's ``threshold_percent`` so the reported
+    headroom matches it. Compaction keeps its own success counter.
+    """
+    ctx = _compaction_context(
+        endpoint=endpoint,
+        threshold_percent=threshold_percent,
+        system_prompt=system_prompt,
+        skill_message=skill_message,
+        pipe=pipe,
+        timeout_s=timeout_s,
+    )
+    return maintain_context(ctx).copy(name=MAINTAIN_CONTEXT_TOOL_NAME)
+
+
+def _compaction_context(
+    *,
+    endpoint: EndpointLike,
+    threshold_percent: float,
+    system_prompt: str,
+    skill_message: str,
+    pipe: EventPipe | None,
+    timeout_s: float | None,
+) -> CompactionContext:
+    if not math.isfinite(threshold_percent) or threshold_percent <= 0:
+        raise ValueError("threshold_percent must be finite and greater than 0")
+    _validate_timeout(timeout_s)
+    _validate_endpoint(endpoint)
+    return CompactionContext(
+        endpoint=endpoint,
+        threshold_percent=threshold_percent,
+        system_prompt=system_prompt,
+        skill_message=skill_message,
+        pipe=pipe,
+        timeout_s=timeout_s,
+    )
+
+
 __all__ = [
     "COMPACTED_CONTEXT_KIND",
     "CompactionContext",
     "CompactionState",
     "DEFAULT_THRESHOLD_PERCENT",
     "CompactifyStatus",
+    "MaintainContextInput",
     "compactify_messages_when_needed",
     "get_compactify_messages_when_needed_tool",
+    "get_maintain_context_tool",
+    "maintain_context",
 ]

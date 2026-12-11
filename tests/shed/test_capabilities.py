@@ -7,6 +7,7 @@ from roboz.agent import AgentMode
 from roboz.models import All, Str
 from roboz.deployment import (
     DeployableAgent,
+    SkillLoading,
 )
 from roboz.llm import MockLLMEndpoint
 
@@ -87,6 +88,30 @@ def test_compaction_follows_selection_without_initializing_idle_models():
     selected = second
     assert agent.external_dependencies() == (default, second)
     assert tool(input=All(), messages=[]).to_compaction == "2.4k"
+
+
+@pytest.mark.parametrize(
+    ("loading", "field"),
+    [(None, "auto_loaded_skills"), (SkillLoading.ON_DEMAND, "skills")],
+)
+def test_context_maintenance_is_a_skill_with_the_configured_threshold(loading, field):
+    from roboz.shed.capabilities import ContextMaintenance
+
+    capability = (
+        ContextMaintenance(threshold_percent=60.0)
+        if loading is None
+        else ContextMaintenance(threshold_percent=60.0, loading=loading)
+    )
+    definition = DeployableAgent(
+        system_prompt="Maintain the context.",
+        name="test",
+        capabilities=(capability,),
+    )
+    definition.set_agent_endpoint(MockLLMEndpoint([], max_context_tokens=1000))
+    agent, _ = definition.build()
+    (skill,) = getattr(agent, field)
+    assert skill.name == "context_maintenance"
+    assert agent.default_tools == []
 
 
 def test_filesystem_requires_a_configured_sandbox(tmp_path):

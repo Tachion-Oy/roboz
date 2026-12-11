@@ -10,6 +10,7 @@ READ_IMAGES_TOOL_NAME: Final[str] = "read_images"
 FILESYSTEM_SKILL_NAME: Final[str] = "filesystem"
 
 COMPACTIFY_MESSAGES_TOOL_NAME: Final[str] = "compactify_messages_when_needed"
+MAINTAIN_CONTEXT_TOOL_NAME: Final[str] = "maintain_context"
 
 SNAPSHOT_CONVERSATIONS_TOOL_NAME: Final[str] = "snapshot_conversations"
 CONSOLIDATE_MEMORY_TOOL_NAME: Final[str] = "consolidate_memory"

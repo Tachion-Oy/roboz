@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `ContextMaintenance` in `roboz.shed.capabilities` adds the
+  `context_maintenance` skill. Its `maintain_context` tool lets the model
+  report context window usage, the compaction threshold and the headroom
+  before it, and compact the conversation on request with `compact=true`.
+  The skill loads automatically unless `loading` says on demand.
+
 ## 0.26.1 - 2026-12-09
 
 - A `control_subagents` start that replaces a team with members still running

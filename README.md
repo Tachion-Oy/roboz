@@ -805,6 +805,22 @@ Migration: replace `get_pdf_tool(ctx)` and `pdf_skill(ctx)` with
 `get_pdf_tool(**permissions.tool_options(pipe))` and
 `pdf_skill(**permissions.tool_options(pipe))`. `PdfContext` has been removed.
 
+### Context maintenance
+
+`Compactification()` compacts the conversation automatically once context usage
+reaches `threshold_percent` (80% by default). `ContextMaintenance()` adds the
+`context_maintenance` skill so the model can act on request. Its
+`maintain_context` tool reports tokens used out of the context window, the
+threshold, and the headroom before it. With `compact` it compacts at once:
+
+```json
+{"action": "maintain_context", "rationale": "The user asked to compact", "compact": true}
+```
+
+Give both capabilities the same `threshold_percent` so the reported headroom
+matches the automatic compactor. The skill loads automatically;
+`ContextMaintenance(loading=SkillLoading.ON_DEMAND)` offers it on demand.
+
 ## Endpoints and model catalogues
 
 `roboz.endpoints` builds concrete `LLMEndpoint` and `TranscriptionEndpoint`
