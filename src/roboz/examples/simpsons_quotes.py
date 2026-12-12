@@ -150,4 +150,5 @@ QUOTES: Final[list[str]] = [
     "'Tis a fine barn, but sure 'tis no pool, English.",
     "Can't sleep, clown will eat me.",
     "I'm choking on my own rage here.",
+    "Sleep! That's where I'm a Viking!",
 ]
