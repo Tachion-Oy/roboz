@@ -5,6 +5,10 @@
 - `Agent.tool_queue` no longer fails a run when the same tool is queued as
   available more than once before the agent's next step. A tool added earlier
   in the step counts as registered for the rest of it.
+- A `tool_queue` entry may be a tool chain: `put((chain, available))`, where
+  `chain` is the sequence a chain builder returns. The agent knows a chain by
+  the name of its root. A chain it does not have is added whole; a copy of
+  one it has only switches the root on or off.
 
 ## 0.28.1 - 2026-12-12
 

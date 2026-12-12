@@ -70,8 +70,8 @@ def _recording_tool(name: str, log: list[str]):
     return recording_tool
 
 
-def _chain(log: list[str]):
-    root = _recording_tool("root", log)
+def _chain(log: list[str], root_name: str = "root"):
+    root = _recording_tool(root_name, log)
 
     @tool(chained_to=root)
     def follow(input: Str, messages: list[Message]) -> Str:
@@ -256,6 +256,52 @@ def test_tool_queued_on_off_and_on_within_one_step_is_added_once(waiting_agent):
 
     assert log == ["beta"]
     assert agent.loaded_from_queue == ["beta"]
+
+
+def test_queued_chain_entry_fires(waiting_agent):
+    log: list[str] = []
+    agent = waiting_agent(
+        [WAIT_FOR_USER, dict(action="root", rationale=""), STOP],
+        rounds=[[(_chain(log), True)]],
+    )
+
+    agent.invoke()
+
+    assert log == ["root", "follow"]
+
+
+def test_rebuilt_chain_entry_switches_the_registered_chain_off_and_on(waiting_agent):
+    log: list[str] = []
+    rebuilt_log: list[str] = []
+    root, follow = _chain(log)
+    agent = waiting_agent(
+        [WAIT_FOR_USER, dict(action="root", rationale=""), STOP],
+        rounds=[[(_chain(rebuilt_log), False), (_chain(rebuilt_log), True)]],
+        tools=(root, follow),
+    )
+
+    agent.invoke()
+
+    assert log == ["root", "follow"]
+    assert rebuilt_log == []
+    assert list(agent.passive_tools.values()) == [follow]
+
+
+def test_chain_entries_whose_followers_share_a_name_are_both_added(waiting_agent):
+    log: list[str] = []
+    agent = waiting_agent(
+        [
+            WAIT_FOR_USER,
+            dict(action="root", rationale=""),
+            dict(action="other", rationale=""),
+            STOP,
+        ],
+        rounds=[[(_chain(log), True), (_chain(log, "other"), True)]],
+    )
+
+    agent.invoke()
+
+    assert log == ["root", "follow", "other", "follow"]
 
 
 def test_copy_of_a_default_tool_is_not_added(waiting_agent):

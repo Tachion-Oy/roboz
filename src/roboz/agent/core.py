@@ -168,7 +168,9 @@ class Agent(HasExternalDependencies):
         self._skills: dict[str, Skill] = {}
         self._auto_loaded_skills: dict[str, Skill] = {}
         self._loaded_skills: set[Skill] = set()
-        self.tool_queue: SimpleQueue[tuple[Tool | Skill, bool]] = SimpleQueue()
+        self.tool_queue: SimpleQueue[tuple[Tool | Sequence[Tool] | Skill, bool]] = (
+            SimpleQueue()
+        )
         self.loaded_from_queue: list[str] = []
         self.unavailable: set[str] = set()
         self._ephemeral_default_tools: list[Tool] = []
@@ -455,10 +457,13 @@ class Agent(HasExternalDependencies):
     def _load_queued_tools(self) -> None:
         """Apply everything in the tool queue in one step.
 
-        Each entry pairs a tool or skill with whether it is available. An
-        available one the agent does not have yet is registered: tools become
-        active or passive, skills become loadable on demand, and the model
-        prompt of the running cycle is replaced so it offers them at once. An
+        Each entry pairs a tool, a tool chain or a skill with whether it is
+        available. An available one the agent does not have yet is registered:
+        tools become active or passive, skills become loadable on demand, and
+        the model prompt of the running cycle is replaced so it offers them at
+        once. The agent knows a tool by its name and a chain by the name of
+        its root, counting what was added earlier in the same step, so a copy
+        is never added and only switches the registered one on or off. An
         unavailable one stays registered and is only flagged; flagging a skill
         also flags its own active tools. A failed validation loads nothing.
         """
@@ -474,10 +479,12 @@ class Agent(HasExternalDependencies):
                     skills[item.name] = item
                     tools.append(item.get_skill_as_tool())
             else:
-                names = set() if item.chained_to else {item.name}
+                chain = [item] if isinstance(item, Tool) else list(item)
+                names = {t.name for t in chain if not t.chained_to}
                 known = self.active_tools | self.passive_tools
-                if available and item.id not in known and not names & registered:
-                    tools.append(item)
+                new = [t for t in chain if t.id not in known]
+                if available and new and not names & registered:
+                    tools.extend(new)
                     registered |= names
             if available:
                 self.unavailable -= names
