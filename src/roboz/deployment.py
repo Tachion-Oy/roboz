@@ -264,16 +264,20 @@ class DeployableAgent(HasExternalDependencies):
             for capability in self.capabilities:
                 if (capability.name in is_on) == (capability.name in was_on):
                     continue
-                if capability.default:
-                    raise ValueError(
-                        f"default tool capability {capability.name!r} cannot "
-                        "change while the agent runs"
-                    )
                 for value in capability.build(self, agent.pipe):
-                    if capability.loading is not None and isinstance(value, Tool):
-                        value = DefaultTool(value)
-                    else:
+                    beside_skill = capability.loading is not None and isinstance(
+                        value, Tool
+                    )
+                    if not beside_skill:
                         value = capability._validate_value(value)
+                    if capability.default or beside_skill:
+                        if not isinstance(value, Tool):
+                            raise ValueError(
+                                f"default tool capability {capability.name!r} has "
+                                "tools chained to it and cannot change while the "
+                                "agent runs"
+                            )
+                        value = DefaultTool(value)
                     entries.append((value, capability.name in is_on))
         except Exception:
             self._capability_selection = previous

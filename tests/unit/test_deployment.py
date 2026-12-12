@@ -709,6 +709,25 @@ def test_queued_chain_capability_changed_three_times_in_one_wait_fires_once(
     assert len(agent.passive_tools) == 1
 
 
+def test_queued_default_tool_capability_runs_uncalled_and_switches_off(changing_run):
+    log: list[str] = []
+    _, agent = changing_run(
+        [WAIT_FOR_USER, WAIT_FOR_USER, STOP],
+        _Rebuilds(
+            name="extra",
+            selectable=True,
+            default=True,
+            make=lambda: (_recording("extra", log),),
+        ),
+        [[ON], [OFF]],
+    )
+
+    agent.invoke()
+
+    assert log == ["extra"]
+    assert "extra" not in {t.name for t in agent.active_tools.values()}
+
+
 def _skill_with_a_default_tool(log: list[str]) -> Capability:
     def guided():
         guide = Skill(name="extra", description="Guide.", instructions="Help.")
@@ -765,7 +784,10 @@ def test_switched_off_skill_stops_its_default_tool(changing_run):
         ),
         (
             _Rebuilds(
-                name="extra", selectable=True, default=True, make=lambda: (stop.copy(),)
+                name="extra",
+                selectable=True,
+                default=True,
+                make=lambda: ([stop.copy(), stop.copy()],),
             ),
             ON,
             "cannot change while the agent runs",
