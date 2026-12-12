@@ -146,4 +146,5 @@ QUOTES: Final[list[str]] = [
     "In rod we trust.",
     "Trambopoline! Trambopoline!",
     "Hired goons?",
+    "Oh no, there's two of them!",
 ]
