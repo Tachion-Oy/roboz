@@ -125,6 +125,15 @@ An agent is a loop that calls tools. Everything is defined as a tool: Skills,  b
 
 The traditional agentic approach is then a special case of a RoboZ agent if one just has the `prompt_llm` as the default with no chaining. An `AgentMode.DETERMINISTIC` agent has no `prompt_llm`; its default tools perform tasks directly, allowing deterministic branching through chaining. This is useful for a background agent that performs periodic maintenance work. `AgentMode.STEERABLE` agents may ask the user for input, while `AgentMode.AUTONOMOUS` agents cannot.
 
+**Tools can be added while the agent runs.** A host puts a tool, a tool chain or a skill into `agent.tool_queue` from any thread, for example while the agent waits for the user's reply. Before the agent picks its next tool it loads everything queued in one step; queued skills load on demand. The model learns what was added by calling `inspect_self`, a tool bound to its own agent:
+
+```python
+from roboz.agent import OwnAgentContext, inspect_self
+
+agent.add(tools=[inspect_self(OwnAgentContext(agent=agent))])
+agent.tool_queue.put(new_tool)
+```
+
 ### API user input
 
 Hosts bind a `roboz.runtime.UserIO` adapter with `bind_api_user_io`. Its

@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- `Agent.tool_queue` takes tools, tool chains and skills while the agent
+  runs. A host calls `agent.tool_queue.put(...)` from any thread; the agent
+  loads everything queued in one step before it picks its next tool. Queued
+  skills load on demand.
+- `inspect_self` in `roboz.agent` is a tool for the agent to read its own
+  state. Its first operation, `tools`, lists every tool and skill the agent
+  can call and names those added from the queue. Bind it with
+  `inspect_self(OwnAgentContext(agent=agent))`.
+- A failed `Agent.add()` registers nothing; before, tools were registered
+  ahead of chain validation.
+- Removed the unused `get_skill_instructions` from `roboz.skill._prompts`.
+
 ## 0.27.0 - 2026-12-11
 
 - `ContextMaintenance` in `roboz.shed.capabilities` adds the

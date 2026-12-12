@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Final, Sequence
-
-from roboz.skill.core import Skill
+from typing import Final
 
 logger = logging.getLogger(__name__)
 
@@ -28,23 +26,3 @@ EXAMPLE_SKILL_INSTRUCTIONS = (
     "capabilities. You now have access to all tools and information presented here."
 )
 
-
-def _get_single_skill_instruction(skill: Skill) -> str:
-    skill_use_prompt = f"### `{skill.name}`\n"
-    skill_use_prompt += f"description: {skill.description}"
-    return skill_use_prompt
-
-
-def get_skill_instructions(
-    skills: Sequence[Skill | None] | Sequence[Skill],
-) -> str:
-    if not skills:
-        return ""
-    skill_use_prompt: str = (
-        f"""{AGENT_SKILL_USE_INSTRUCTIONS}\n\n## Available Skills\n\n"""
-    )
-    for s in skills:
-        if s is None:
-            continue
-        skill_use_prompt += f"{_get_single_skill_instruction(s)}\n\n"
-    return skill_use_prompt.rstrip()

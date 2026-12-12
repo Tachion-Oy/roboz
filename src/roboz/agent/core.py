@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from logging import getLogger
 from pathlib import Path
+from queue import SimpleQueue
 from typing import Any, Literal, Sequence, TypedDict, Unpack
 
 from rich.console import Console
@@ -151,6 +152,9 @@ class Agent(HasExternalDependencies):
         self._skills: dict[str, Skill] = {}
         self._auto_loaded_skills: dict[str, Skill] = {}
         self._loaded_skills: set[Skill] = set()
+        self.tool_queue: SimpleQueue[Tool | Sequence[Tool] | Skill] = SimpleQueue()
+        self.loaded_from_queue: list[str] = []
+        self._ephemeral_default_tools: list[Tool] = []
 
         all_tools = self._append_tools_reducer(
             [self.prompt_user_tool], "tool", self.tools
@@ -305,13 +309,13 @@ class Agent(HasExternalDependencies):
         if skill:
             registered_tools |= set(skill.tools)
 
+        self._validate_tool_chains(registered_tools | set(self.default_tools))
         for t in registered_tools:
             if t.chained_to:
                 self.passive_tools[t.id] = t
                 continue
             self.active_tools[t.id] = t
         self._init_prompt_llm_tool()
-        self._validate_tool_chains(registered_tools | set(self.default_tools))
 
     def external_dependencies(
         self,
@@ -404,6 +408,7 @@ class Agent(HasExternalDependencies):
         self, tool: Tool[Empty, Any] | None, output: Invoke | Empty | Stop | Stop
     ) -> Tool:
         """Resolve the unique active, chained, or default tool for an output."""
+        self._load_queued_tools()
         chained_tools = []
         if isinstance(output, Invoke):
             self._init_skill(output)
@@ -427,6 +432,29 @@ class Agent(HasExternalDependencies):
             return self.pop_ephemeral_default_tool()
         logger.error(f"Many True next links in {[c.name for c in chained_tools]}")
         raise RuntimeError
+
+    def _load_queued_tools(self) -> None:
+        """Register everything in the tool queue in one step.
+
+        Tools and chains become active and passive tools, skills become
+        loadable on demand, and the model prompt of the running cycle is
+        replaced so it offers them at once. A failed validation loads nothing.
+        """
+        tools: list[Tool] = []
+        skills: dict[str, Skill] = {}
+        while not self.tool_queue.empty():
+            item = self.tool_queue.get_nowait()
+            if isinstance(item, Skill):
+                skills[item.name] = item
+                item = item.get_skill_as_tool()
+            tools.extend(Tool.to_tool_list([item]))
+        if not tools:
+            return
+        self.add(tools=tools)
+        self._skills.update(skills)
+        self.loaded_from_queue += [t.name for t in tools if not t.chained_to]
+        if self._ephemeral_default_tools and self._prompt_llm_tool is not None:
+            self._ephemeral_default_tools[-1] = self._prompt_llm_tool
 
     def pop_ephemeral_default_tool(self):
         """Return the next default tool, starting a new scheduling cycle as needed."""
