@@ -770,3 +770,22 @@ def test_refused_selection_queues_nothing_and_keeps_the_previous_one(
 
     assert agent.tool_queue.empty()
     assert definition.resolve_capabilities()["extra"] is False
+
+
+@pytest.mark.parametrize("selectable", [False, True])
+def test_build_binds_inspect_self_only_with_a_selectable_capability(selectable):
+    definition = DeployableAgent(
+        name="inspecting",
+        system_prompt="Exercise the capabilities.",
+        capabilities=(
+            _Returns(name="stop", value=stop),
+            _Returns(name="extra", selectable=selectable, value=stop.copy(name="extra")),
+        ),
+    )
+    definition.set_agent_endpoint(MockLLMEndpoint([]))
+
+    agent, _ = definition.build()
+
+    names = {active.name for active in agent.active_tools.values()}
+    assert ("inspect_self" in names) is selectable
+    assert agent.external_dependencies() == ()

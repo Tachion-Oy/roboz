@@ -15,6 +15,10 @@
   puts what they return into `agent.tool_queue` as available or unavailable.
   An invalid selection or a failed build queues nothing and keeps the
   previous selection. A selectable default tool capability is refused.
+- `DeployableAgent.build()` binds `inspect_self` to an agent whose definition
+  has a selectable capability. Its tools can change while it runs, and the
+  system message is not rewritten, so its model reads them with that tool. An
+  agent without selectable capabilities is built as before.
 
 ## 0.28.1 - 2026-12-12
 
