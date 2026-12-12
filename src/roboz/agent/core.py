@@ -457,15 +457,8 @@ class Agent(HasExternalDependencies):
     def _load_queued_tools(self) -> None:
         """Apply everything in the tool queue in one step.
 
-        Each entry pairs a tool, a tool chain or a skill with whether it is
-        available. An available one the agent does not have yet is registered:
-        tools become active or passive, skills become loadable on demand, and
-        the model prompt of the running cycle is replaced so it offers them at
-        once. The agent knows a tool by its name and a chain by the name of
-        its root, counting what was added earlier in the same step, so a copy
-        is never added and only switches the registered one on or off. An
-        unavailable one stays registered and is only flagged; flagging a skill
-        also flags its own active tools. A failed validation loads nothing.
+        An entry the agent lacks is registered; one it has, known by its name
+        or its chain root's name, is only switched on or off.
         """
         tools: list[Tool] = []
         skills: dict[str, Skill] = {}
