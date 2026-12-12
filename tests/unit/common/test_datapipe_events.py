@@ -7,7 +7,15 @@ import pytest
 from roboz.agent.core import Agent
 from roboz.agent.nested_agent import run_nested_agent
 from roboz.llm.endpoints import MockLLMEndpoint
-from roboz.models import Empty, Message, Role, Str
+from roboz.models import (
+    Empty,
+    Message,
+    MessageDelta,
+    Role,
+    RuntimeObservation,
+    ScriptOutput,
+    Str,
+)
 from roboz.models.truncation import NO_MESSAGE
 from roboz.runtime import LOG_DATA_ATTRIBUTE, sinks
 from roboz.runtime.events import (
@@ -31,6 +39,16 @@ from roboz.tooling.decorators import tool
 from roboz.tools import stop
 
 
+def test_datapipe_rejects_an_item_that_is_not_a_pipe_input() -> None:
+    events: list[object] = []
+    pipe = EventPipe(event_sinks=[events.append])
+
+    with pytest.raises(TypeError, match="does not take str"):
+        pipe("script line")
+
+    assert events == []
+
+
 def test_datapipe_emits_lifecycle_and_message_events_in_order() -> None:
     pipe = EventPipe()
     events: list[object] = []
@@ -38,7 +56,7 @@ def test_datapipe_emits_lifecycle_and_message_events_in_order() -> None:
 
     pipe.initialize(dry_run=False, agent_name="event_agent")
     pipe(Message(role=Role.USER, content="hello"))
-    pipe.emit_script_output("script line")
+    pipe(ScriptOutput("script line"))
     pipe.finalize_run(status=RunStatus.COMPLETED)
 
     assert len(events) == 4
@@ -101,7 +119,7 @@ def test_datapipe_constructor_event_sinks_receive_events() -> None:
     pipe = EventPipe(event_sinks=[events.append])
 
     pipe.initialize(dry_run=False, agent_name="event_agent")
-    pipe.emit_message(Message(role=Role.USER, content="hello"))
+    pipe(Message(role=Role.USER, content="hello"))
     pipe.finalize_run(status=RunStatus.COMPLETED)
 
     assert len(events) == 3
@@ -118,12 +136,14 @@ def test_datapipe_emits_runtime_events_with_agent_context() -> None:
     pipe.add_sink(events.append)
 
     pipe.initialize(dry_run=False, agent_name="event_agent")
-    pipe.emit_runtime_event(
-        category=RuntimeEventCategory.LLM,
-        kind=FailureKind.FAILED,
-        level=RuntimeEventLevel.ERROR,
-        message="provider failed",
-        data={"endpoint": "fake"},
+    pipe(
+        RuntimeObservation(
+            category=RuntimeEventCategory.LLM,
+            kind=FailureKind.FAILED,
+            level=RuntimeEventLevel.ERROR,
+            message="provider failed",
+            data={"endpoint": "fake"},
+        )
     )
 
     runtime_events = [event for event in events if isinstance(event, RuntimeEvent)]
@@ -144,9 +164,9 @@ def test_datapipe_message_delta_and_final_message_share_id_with_distinct_sequenc
 
     pipe.initialize(dry_run=False, agent_name="event_agent")
     message_id = pipe.start_message()
-    pipe.emit_message_delta("hel")
-    pipe.emit_message_delta("lo")
-    pipe.emit_message(Message(role=Role.ASSISTANT, content="hello"))
+    pipe(MessageDelta("hel"))
+    pipe(MessageDelta("lo"))
+    pipe(Message(role=Role.ASSISTANT, content="hello"))
 
     deltas = [event for event in events if isinstance(event, MessageDeltaEvent)]
     messages = [event for event in events if isinstance(event, MessageEvent)]
@@ -412,7 +432,7 @@ def test_datapipe_unsubscribe_closure_stops_delivery() -> None:
 
     pipe.initialize(dry_run=False, agent_name="event_agent")
     unsubscribe()
-    pipe.emit_message(Message(role=Role.USER, content="hello"))
+    pipe(Message(role=Role.USER, content="hello"))
     pipe.finalize_run(status=RunStatus.COMPLETED)
 
     assert len(events) == 1
@@ -590,7 +610,7 @@ def test_script_output_names_the_tool_that_printed_it() -> None:
 
     @tool
     def announce(input: Empty, messages: list[Message]) -> Str:
-        pipe.emit_script_output("working")
+        pipe(ScriptOutput("working"))
         return Str(value="announced")
 
     agent = Agent(
@@ -607,7 +627,7 @@ def test_script_output_names_the_tool_that_printed_it() -> None:
     )
 
     agent.invoke()
-    pipe.emit_script_output("afterwards")
+    pipe(ScriptOutput("afterwards"))
 
     printed = [event for event in collected if isinstance(event, ScriptOutputEvent)]
     assert [(event.content, event.caller) for event in printed] == [

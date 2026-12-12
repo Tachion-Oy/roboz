@@ -208,6 +208,8 @@ def _compactify(
         return blocked
     _check_controls(ctx.pipe)
     messages[:] = candidate
+    if ctx.pipe is not None:
+        ctx.pipe(candidate[-1])
     compactions += 1
     ctx.state.count = compactions
     return status(
