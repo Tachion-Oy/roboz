@@ -15,6 +15,7 @@ from roboz.models import Empty, Message, Str
 from roboz import Skill, tool
 from roboz.tools import stop
 from roboz.llm import MockLLMEndpoint
+from roboz.runtime.io import bind_api_user_io, reset_api_user_io
 
 
 class _Returns(Capability):
@@ -601,3 +602,190 @@ def test_valid_falsey_capability_attributes_are_accepted():
     definition = _definition("falsey", capabilities=(FalseyCapability(),))
     definition.set_attributes(items=[], enabled=False, count=0)
     definition.validate()
+
+
+WAIT_FOR_USER = dict(action="prompt_user", rationale="", value="waiting")
+STOP = dict(action="stop", rationale="", value="done")
+
+
+class _Rebuilds(Capability):
+    """Test capability whose build() makes fresh values each time, as real ones do."""
+
+    def __init__(self, *, make, **settings):
+        super().__init__(**settings)
+        self.make = make
+
+    def build(self, agent, pipe):
+        return self.make()
+
+
+def _recording(name: str, log: list[str]):
+    @tool
+    def recording(input: Empty, messages: list[Message]) -> Str:
+        log.append(name)
+        return Str(value=name)
+
+    recording.name = name
+    return recording
+
+
+@pytest.fixture
+def changing_run():
+    """Factory: a built agent whose user applies one round of selections at each wait."""
+    tokens = []
+
+    def build(script: list[dict], capability: Capability, rounds: list[list[dict]]):
+        definition = DeployableAgent(
+            name="changing",
+            system_prompt="Exercise the capabilities.",
+            capabilities=(_Returns(name="stop", value=stop), capability),
+        )
+        definition.set_agent_endpoint(MockLLMEndpoint(script))
+        definition.set_capability_selection({"stop": True})
+        agent, _ = definition.build()
+
+        class User:
+            def request_input(self, message, timeout=None, *, accepts_images=False):
+                if rounds:
+                    for selection in rounds.pop(0):
+                        definition.queue_capability_selection(agent, selection)
+                return Str(value="changed")
+
+            def notify(self, message: str) -> None:
+                pass
+
+        tokens.append(bind_api_user_io(User()))
+        return definition, agent
+
+    yield build
+
+    for token in reversed(tokens):
+        reset_api_user_io(token)
+
+
+ON = {"stop": True, "extra": True}
+OFF = {"stop": True}
+
+
+def test_queued_tool_capability_is_callable_and_switches_off(changing_run):
+    log: list[str] = []
+    call = dict(action="extra", rationale="")
+    _, agent = changing_run(
+        [WAIT_FOR_USER, call, WAIT_FOR_USER, call, STOP],
+        _Rebuilds(name="extra", selectable=True, make=lambda: (_recording("extra", log),)),
+        [[ON], [OFF]],
+    )
+
+    _, messages = agent.invoke()
+
+    assert log == ["extra"]
+    assert any("`extra` is no longer available" in m.content for m in messages)
+
+
+def test_queued_chain_capability_changed_three_times_in_one_wait_fires_once(
+    changing_run,
+):
+    log: list[str] = []
+
+    def chain():
+        root = _recording("extra", log)
+
+        @tool(chained_to=root)
+        def follow(input: Str, messages: list[Message]) -> Str:
+            log.append("follow")
+            return input
+
+        return ([root, follow],)
+
+    _, agent = changing_run(
+        [WAIT_FOR_USER, dict(action="extra", rationale=""), STOP],
+        _Rebuilds(name="extra", selectable=True, make=chain),
+        [[ON, OFF, ON]],
+    )
+
+    agent.invoke()
+
+    assert log == ["extra", "follow"]
+    assert len(agent.passive_tools) == 1
+
+
+def test_queued_skill_with_a_tool_beside_it_changed_three_times_in_one_wait_loads(
+    changing_run,
+):
+    log: list[str] = []
+
+    def guided():
+        guide = Skill(name="extra", description="Guide.", instructions="Help.")
+        return (guide, _recording("notes", log))
+
+    _, agent = changing_run(
+        [
+            WAIT_FOR_USER,
+            dict(action="extra", rationale=""),
+            dict(action="notes", rationale=""),
+            STOP,
+        ],
+        _Rebuilds(
+            name="extra", selectable=True, loading=SkillLoading.ON_DEMAND, make=guided
+        ),
+        [[ON, OFF, ON]],
+    )
+
+    out, _ = agent.invoke()
+
+    assert out.value == "done"
+    assert log == ["notes"]
+    assert agent.loaded_from_queue == ["extra", "notes"]
+
+
+@pytest.mark.parametrize(
+    "capability, selection, error",
+    [
+        (
+            _Rebuilds(name="extra", selectable=True, make=lambda: (stop.copy(),)),
+            {"stop": True, "missing": True},
+            "unknown capability",
+        ),
+        (
+            _Rebuilds(name="extra", selectable=True, make=lambda: 1 / 0),
+            ON,
+            "division by zero",
+        ),
+        (
+            _Rebuilds(
+                name="extra", selectable=True, default=True, make=lambda: (stop.copy(),)
+            ),
+            ON,
+            "cannot change while the agent runs",
+        ),
+    ],
+)
+def test_refused_selection_queues_nothing_and_keeps_the_previous_one(
+    changing_run, capability, selection, error
+):
+    definition, agent = changing_run([], capability, [])
+
+    with pytest.raises((ValueError, ZeroDivisionError), match=error):
+        definition.queue_capability_selection(agent, selection)
+
+    assert agent.tool_queue.empty()
+    assert definition.resolve_capabilities()["extra"] is False
+
+
+@pytest.mark.parametrize("selectable", [False, True])
+def test_build_binds_inspect_self_only_with_a_selectable_capability(selectable):
+    definition = DeployableAgent(
+        name="inspecting",
+        system_prompt="Exercise the capabilities.",
+        capabilities=(
+            _Returns(name="stop", value=stop),
+            _Returns(name="extra", selectable=selectable, value=stop.copy(name="extra")),
+        ),
+    )
+    definition.set_agent_endpoint(MockLLMEndpoint([]))
+
+    agent, _ = definition.build()
+
+    names = {active.name for active in agent.active_tools.values()}
+    assert ("inspect_self" in names) is selectable
+    assert agent.external_dependencies() == ()

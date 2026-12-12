@@ -14,6 +14,8 @@ from roboz.agent import (
     Agent,
     AgentMode,
     BackgroundAgentContext,
+    OwnAgentContext,
+    inspect_self,
     run_background_agent,
     run_nested_agent,
 )
@@ -245,6 +247,44 @@ class DeployableAgent(HasExternalDependencies):
                 raise ValueError(f"capability {name!r} is not a skill")
         self._capability_selection = choices
 
+    def queue_capability_selection(
+        self, agent: Agent, selection: Mapping[str, bool | SkillLoading] | None
+    ) -> None:
+        """Replace the selection and queue the difference for a running agent.
+
+        The agent is one this definition built. Every capability whose choice
+        changed between off and on is built for the agent's pipe, and what it
+        returns goes into the agent's tool queue as available or unavailable;
+        the agent applies it before it picks its next tool. An invalid
+        selection or a failed build queues nothing and keeps the previous
+        selection. A default tool capability cannot change while the agent
+        runs, because the queue adds no default tools.
+        """
+        previous = self._capability_selection
+        before = self.resolve_capabilities()
+        self.set_capability_selection(selection)
+        after = self.resolve_capabilities()
+        entries: list[tuple[Tool | Sequence[Tool] | Skill, bool]] = []
+        try:
+            for capability in self.capabilities:
+                available = after[capability.name] is not False
+                if available == (before[capability.name] is not False):
+                    continue
+                if capability.default:
+                    raise ValueError(
+                        f"capability {capability.name!r} is a default tool "
+                        "capability and cannot change while the agent runs"
+                    )
+                for value in capability.build(self, agent.pipe):
+                    if capability.loading is None or not isinstance(value, Tool):
+                        value = capability._validate_value(value)
+                    entries.append((value, available))
+        except Exception:
+            self._capability_selection = previous
+            raise
+        for entry in entries:
+            agent.tool_queue.put(entry)
+
     def resolve_capabilities(self) -> dict[str, bool | SkillLoading]:
         """Return effective choices for every declared capability.
 
@@ -461,6 +501,8 @@ class DeployableAgent(HasExternalDependencies):
 
         Caller sinks reach foreground branches only. The optional factory gives
         each named agent its own fresh sinks. Construction starts no agents.
+        An agent with a selectable capability gets ``inspect_self``: its tools
+        can change while it runs, and that tool is how its model reads them.
         """
         self.validate()
         pipe = EventPipe(
@@ -517,6 +559,8 @@ class DeployableAgent(HasExternalDependencies):
             auto_loaded_skills=auto_loaded_skills,
             initial_messages=self.initial_messages,
         )
+        if any(capability.selectable for capability in self.capabilities):
+            agent.add(tools=[inspect_self(OwnAgentContext(agent=agent))])
         return agent, tuple(backgrounds)
 
 
