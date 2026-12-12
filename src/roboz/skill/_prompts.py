@@ -25,4 +25,3 @@ EXAMPLE_SKILL_INSTRUCTIONS = (
     "You are now using the Example Skill. This skill provides specialized "
     "capabilities. You now have access to all tools and information presented here."
 )
-
