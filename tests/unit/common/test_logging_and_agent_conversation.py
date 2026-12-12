@@ -43,7 +43,7 @@ def test_emit_message_creates_folder_and_file_if_missing(
     pipe.initialize(dry_run=False, agent_name="test_agent")
 
     message = Message(role=Role.USER, content="hello world")
-    pipe.emit_message(message)
+    pipe(message)
 
     path = sink.conversations_location
     assert path is not None
@@ -66,8 +66,8 @@ def test_emit_message_appends_to_same_run(
     first_message = Message(role=Role.SYSTEM, content="first")
     second_message = Message(role=Role.ASSISTANT, content="second")
 
-    pipe.emit_message(first_message)
-    pipe.emit_message(second_message)
+    pipe(first_message)
+    pipe(second_message)
 
     path = sink.conversations_location
     assert path is not None
@@ -86,8 +86,8 @@ def test_oversized_message_is_cut_in_the_log(
     pipe.initialize(dry_run=False, agent_name="test_agent")
     oversized = Message(role=Role.USER, content="x" * (MAX_LOGGED_MESSAGE_CHARS + 5))
 
-    pipe.emit_message(oversized)
-    pipe.emit_message(Message(role=Role.USER, content="small"))
+    pipe(oversized)
+    pipe(Message(role=Role.USER, content="small"))
 
     path = sink.conversations_location
     assert path is not None
