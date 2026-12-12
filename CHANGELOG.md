@@ -7,6 +7,10 @@
   one on, before the model's turn, and the model is not offered it. Queued as
   unavailable, a default tool is skipped; that also switches off one the agent
   was built with.
+- `DeployableAgent.queue_capability_selection` queues a tool that a skill
+  capability returns beside its skill as a default tool, as `build()` treats
+  it. 0.29 queued it as an ordinary tool the model had to call, and switching
+  the capability off left a default tool from the build running.
 
 ## 0.29.1 - 2026-12-12
 

@@ -709,33 +709,45 @@ def test_queued_chain_capability_changed_three_times_in_one_wait_fires_once(
     assert len(agent.passive_tools) == 1
 
 
-def test_queued_skill_with_a_tool_beside_it_changed_three_times_in_one_wait_loads(
-    changing_run,
-):
-    log: list[str] = []
-
+def _skill_with_a_default_tool(log: list[str]) -> Capability:
     def guided():
         guide = Skill(name="extra", description="Guide.", instructions="Help.")
         return (guide, _recording("notes", log))
 
+    return _Rebuilds(
+        name="extra", selectable=True, loading=SkillLoading.ON_DEMAND, make=guided
+    )
+
+
+def test_queued_skill_brings_its_default_tool_changed_three_times_in_one_wait(
+    changing_run,
+):
+    log: list[str] = []
     _, agent = changing_run(
-        [
-            WAIT_FOR_USER,
-            dict(action="extra", rationale=""),
-            dict(action="notes", rationale=""),
-            STOP,
-        ],
-        _Rebuilds(
-            name="extra", selectable=True, loading=SkillLoading.ON_DEMAND, make=guided
-        ),
+        [WAIT_FOR_USER, dict(action="extra", rationale=""), STOP],
+        _skill_with_a_default_tool(log),
         [[ON, OFF, ON]],
     )
 
     out, _ = agent.invoke()
 
     assert out.value == "done"
+    assert log == ["notes", "notes"]
+    assert [t.name for t in agent.default_tools] == ["notes"]
+    assert agent.loaded_from_queue == ["extra"]
+
+
+def test_switched_off_skill_stops_its_default_tool(changing_run):
+    log: list[str] = []
+    _, agent = changing_run(
+        [WAIT_FOR_USER, WAIT_FOR_USER, STOP],
+        _skill_with_a_default_tool(log),
+        [[ON], [OFF]],
+    )
+
+    agent.invoke()
+
     assert log == ["notes"]
-    assert agent.loaded_from_queue == ["extra", "notes"]
 
 
 @pytest.mark.parametrize(

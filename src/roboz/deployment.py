@@ -14,6 +14,7 @@ from roboz.agent import (
     Agent,
     AgentMode,
     BackgroundAgentContext,
+    DefaultTool,
     OwnAgentContext,
     inspect_self,
     run_background_agent,
@@ -258,7 +259,7 @@ class DeployableAgent(HasExternalDependencies):
         was_on = {name for name, on in self.resolve_capabilities().items() if on}
         self.set_capability_selection(selection)
         is_on = {name for name, on in self.resolve_capabilities().items() if on}
-        entries: list[tuple[Tool | Sequence[Tool] | Skill, bool]] = []
+        entries: list[tuple[Tool | Sequence[Tool] | Skill | DefaultTool, bool]] = []
         try:
             for capability in self.capabilities:
                 if (capability.name in is_on) == (capability.name in was_on):
@@ -269,10 +270,9 @@ class DeployableAgent(HasExternalDependencies):
                         "change while the agent runs"
                     )
                 for value in capability.build(self, agent.pipe):
-                    beside_skill = capability.loading is not None and isinstance(
-                        value, Tool
-                    )
-                    if not beside_skill:
+                    if capability.loading is not None and isinstance(value, Tool):
+                        value = DefaultTool(value)
+                    else:
                         value = capability._validate_value(value)
                     entries.append((value, capability.name in is_on))
         except Exception:
