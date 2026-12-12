@@ -156,4 +156,5 @@ QUOTES: Final[list[str]] = [
     "Well, excuse me for having enormous flaws that I don't work on.",
     "The doctor said I wouldn't have so many nosebleeds if I kept my finger outta there.",
     "Homer no function beer well without.",
+    "I'm seeing double here: four Krustys!",
 ]
