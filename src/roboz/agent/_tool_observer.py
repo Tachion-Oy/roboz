@@ -20,8 +20,7 @@ from roboz.runtime.observability import (
     RuntimeEventKind,
     RuntimeEventLevel,
 )
-from roboz.runtime.events import RuntimeObservation
-from roboz.runtime.pipe import EventPipe
+from roboz.runtime.pipe import EventPipe, RuntimeObservation
 from roboz.tooling.core import Tool
 
 logger = getLogger(__name__)

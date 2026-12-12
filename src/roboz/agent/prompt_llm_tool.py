@@ -6,8 +6,7 @@ from typing import Self
 from roboz.dependencies import ExternalDependency
 from roboz.llm import EndpointLike, call_llm_api, get_completion
 from roboz.models import Empty, Invoke, Message
-from roboz.runtime.events import MessageDelta
-from roboz.runtime.pipe import EventPipe
+from roboz.runtime.pipe import EventPipe, MessageDelta
 from roboz.tooling.context import HasExternalDependencies, Materializable
 from roboz.tooling.core import Tool
 from roboz.tooling.decorators import factory

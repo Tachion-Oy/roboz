@@ -53,10 +53,10 @@ from roboz.runtime._external import (
     ControlSignal,
     run_cancellable_external_call,
 )
-from roboz.runtime.events import MessageDelta, MessageDeltaEvent, RuntimeEvent
+from roboz.runtime.events import MessageDeltaEvent, RuntimeEvent
 from roboz.runtime import LOG_DATA_ATTRIBUTE
 from roboz.runtime.observability import LifecycleKind, RuntimeEventLevel
-from roboz.runtime.pipe import EventPipe
+from roboz.runtime.pipe import EventPipe, MessageDelta
 from roboz.runtime.sinks import PersistenceSink
 from roboz.tooling.core import Tool
 
