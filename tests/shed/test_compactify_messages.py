@@ -20,13 +20,12 @@ from roboz.shed.tools.compactification import (
     get_maintain_context_tool,
     maintain_context,
 )
+from roboz.shed.tools.compactification import summarize as summarize_module
 
 from roboz.models import All, Message, Role
 from roboz.llm import MockLLMEndpoint
 from roboz.models import MessageKind
 from roboz.models.truncation import NO_MESSAGE, Severity
-from roboz.runtime import EventPipe
-from roboz.runtime.events import MessageEvent
 
 
 def _ctx(**overrides) -> CompactionContext:
@@ -87,15 +86,17 @@ def test_compactify_messages_rewrites_list_in_place_above_threshold() -> None:
     assert out.compaction_summary == compacted["summary_markdown"]
 
 
-def test_summary_request_holds_only_what_the_model_sees() -> None:
+def test_summary_request_holds_only_what_the_model_sees(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     requested: list[str] = []
+    call_llm_api = summarize_module.call_llm_api
 
-    def record(event: object) -> None:
-        if isinstance(event, MessageEvent):
-            requested.append(event.message.content)
+    def record(endpoint, messages, **kwargs):
+        requested.extend(message.content for message in messages)
+        return call_llm_api(endpoint, messages, **kwargs)
 
-    pipe = EventPipe()
-    pipe.add_sink(record)
+    monkeypatch.setattr(summarize_module, "call_llm_api", record)
     messages = [
         Message(
             role=Role.SYSTEM, content="sys", message_kind=MessageKind.SYSTEM_MESSAGE
@@ -104,9 +105,7 @@ def test_summary_request_holds_only_what_the_model_sees() -> None:
         Message(role=Role.USER, content="hidden " * 10_000, truncation=NO_MESSAGE),
     ]
 
-    out = compactify_messages_when_needed(_ctx(pipe=pipe))(
-        input=All(), messages=messages
-    )
+    out = compactify_messages_when_needed(_ctx())(input=All(), messages=messages)
 
     assert out.status == "compacted"
     request = "\n".join(requested)

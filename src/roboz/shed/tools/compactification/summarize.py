@@ -20,7 +20,15 @@ from roboz.llm import (
     get_completion,
     resolve_endpoint,
 )
-from roboz.models import NO_TRUNCATION, BaseNames, Message, Role, Str, render_content
+from roboz.models import (
+    NO_TRUNCATION,
+    BaseNames,
+    Message,
+    Role,
+    ScriptOutput,
+    Str,
+    render_content,
+)
 from roboz.runtime import EventPipe, log_with_data
 
 logger = logging.getLogger(__name__)
@@ -38,6 +46,18 @@ _ATTEMPT_KEY: Final[str] = "attempt"
 _MAX_ATTEMPTS_KEY: Final[str] = "max_attempts"
 _ATTEMPTS_KEY: Final[str] = "attempts"
 _SHORTEST_CHARS_KEY: Final[str] = "shortest_chars"
+_SHOWN_MAX_CHARS: Final[int] = 4_000
+
+
+def _show(pipe: EventPipe | None, title: str, text: str) -> None:
+    """Emit one part of the summarizer's call as script output, cut for display."""
+    if pipe is None:
+        return
+    shown = text
+    if len(text) > _SHOWN_MAX_CHARS:
+        hidden = len(text) - _SHOWN_MAX_CHARS
+        shown = f"{text[:_SHOWN_MAX_CHARS]}\n[{hidden} more characters not shown]"
+    pipe(ScriptOutput(f"--- {title} · {len(text)} characters ---\n{shown}\n\n"))
 
 
 def conversation_text(messages: list[Message]) -> str:
@@ -130,24 +150,18 @@ def _append_length_feedback(
     response: str,
     max_chars: int,
 ) -> None:
-    feedback = [
-        Message(
-            role=Role.ASSISTANT,
-            content=json.dumps(
-                {BaseNames.VALUE_FIELD: response}, ensure_ascii=False
-            ),
+    rejected = Message(
+        role=Role.ASSISTANT,
+        content=json.dumps({BaseNames.VALUE_FIELD: response}, ensure_ascii=False),
+    )
+    feedback = Message(
+        role=Role.USER,
+        content=build_summary_length_feedback(
+            response_chars=len(response), max_chars=max_chars
         ),
-        Message(
-            role=Role.USER,
-            content=build_summary_length_feedback(
-                response_chars=len(response), max_chars=max_chars
-            ),
-        ),
-    ]
-    messages.extend(feedback)
-    if pipe is not None:
-        for message in feedback:
-            pipe(message)
+    )
+    messages.extend([rejected, feedback])
+    _show(pipe, "Request", feedback.content)
 
 
 def _complete_with_length_limit(
@@ -177,6 +191,7 @@ def _complete_with_length_limit(
             pipe=pipe,
             timeout_s=timeout_s,
         )
+        _show(pipe, f"Answer {attempt} of {attempts}", response)
         if accepted_max_chars is None or len(response) <= accepted_max_chars:
             if max_chars is not None and len(response) > max_chars:
                 log_with_data(
@@ -268,12 +283,17 @@ def summarize_conversation_segment(
         conversation=conversation,
         max_chars=max_chars,
     )
-    if pipe is not None:
-        for message in llm_messages:
-            pipe(message)
+    resolved = resolve_endpoint(endpoint)
+    system, request = llm_messages
+    _show(
+        pipe,
+        f"System prompt · {resolved.api_name}/{resolved.model_name}",
+        system.content,
+    )
+    _show(pipe, "Request", request.content)
 
     return _complete_with_length_limit(
-        endpoint=resolve_endpoint(endpoint),
+        endpoint=resolved,
         messages=llm_messages,
         pipe=pipe,
         max_chars=max_chars,

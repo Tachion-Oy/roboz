@@ -11,7 +11,7 @@ from roboz.exceptions import (
     ExternalCallInterruptedError,
     LLMProviderRequestError,
 )
-from roboz.models import Empty, Invoke, Message, Stop
+from roboz.models import Empty, Invoke, Message, RuntimeObservation, Stop
 from roboz.runtime._logging import LogScalar, log_with_data
 from roboz.runtime.observability import (
     LifecycleKind,
@@ -138,12 +138,14 @@ class ToolInvocationObserver:
             f"Tool call {kind}: {tool.name} (agent={self._agent_name}{suffix})",
             log_data,
         )
-        self._pipe.emit_runtime_event(
-            category=RuntimeEventCategory.TOOL,
-            kind=kind,
-            level=level,
-            message=f"{message}: {tool.name}",
-            data=observation,
+        self._pipe(
+            RuntimeObservation(
+                category=RuntimeEventCategory.TOOL,
+                kind=kind,
+                level=level,
+                message=f"{message}: {tool.name}",
+                data=observation,
+            )
         )
 
 
