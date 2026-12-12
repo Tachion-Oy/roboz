@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- The model call that compaction, conversation snapshots and memory
+  consolidation make to write a summary is emitted as script output of the
+  tool that made it, no longer as bare conversation messages in the owning
+  agent's log. The system prompt, each request and each answer get a title
+  line with the model or attempt and the length, and show at most 4,000
+  characters.
+- A compaction emits the `compacted_context` message that replaces the
+  history, so the conversation log holds the summary the model continues from.
+
 ## 0.27.0 - 2026-12-11
 
 - `ContextMaintenance` in `roboz.shed.capabilities` adds the
