@@ -11,6 +11,11 @@ from roboz.agent.background_agent import (
 from roboz.agent.core import Agent
 from roboz.agent.prompt_llm_tool import PromptLLMContext, prompt_llm
 from roboz.agent.nested_agent import run_nested_agent
+from roboz.agent.self_inspection import (
+    OwnAgentContext,
+    SelfInspection,
+    inspect_self,
+)
 from roboz.agent.subagents import (
     SubagentsContext,
     control_subagents,
@@ -25,9 +30,12 @@ __all__ = [
     "BackgroundAgentPhase",
     "BackgroundAgentState",
     "BackgroundAgentStatus",
+    "OwnAgentContext",
+    "SelfInspection",
     "SubagentsContext",
     "control_subagents",
     "get_active_agent_stack",
+    "inspect_self",
     "PromptLLMContext",
     "prompt_llm",
     "read_shared_notes",
