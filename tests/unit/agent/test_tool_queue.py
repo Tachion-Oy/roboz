@@ -244,6 +244,20 @@ def test_copy_of_a_registered_tool_switches_it_off_and_on(waiting_agent):
     assert agent.active_tools == before
 
 
+def test_tool_queued_on_off_and_on_within_one_step_is_added_once(waiting_agent):
+    log: list[str] = []
+    beta = _recording_tool("beta", log)
+    agent = waiting_agent(
+        [WAIT_FOR_USER, dict(action="beta", rationale=""), STOP],
+        rounds=[[(beta.copy(), True), (beta.copy(), False), (beta.copy(), True)]],
+    )
+
+    agent.invoke()
+
+    assert log == ["beta"]
+    assert agent.loaded_from_queue == ["beta"]
+
+
 def test_copy_of_a_default_tool_is_not_added(waiting_agent):
     agent = waiting_agent([STOP], rounds=[], wait_by_default=True)
     agent.tool_queue.put((agent.default_tools[0].copy(), True))

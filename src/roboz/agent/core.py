@@ -478,6 +478,7 @@ class Agent(HasExternalDependencies):
                 known = self.active_tools | self.passive_tools
                 if available and item.id not in known and not names & registered:
                     tools.append(item)
+                    registered |= names
             if available:
                 self.unavailable -= names
             else:
