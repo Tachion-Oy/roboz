@@ -70,8 +70,8 @@ def _recording_tool(name: str, log: list[str]):
     return recording_tool
 
 
-def _chain(log: list[str]):
-    root = _recording_tool("root", log)
+def _chain(log: list[str], root_name: str = "root"):
+    root = _recording_tool(root_name, log)
 
     @tool(chained_to=root)
     def follow(input: Str, messages: list[Message]) -> Str:
@@ -225,6 +225,64 @@ def test_switched_off_chain_root_does_not_fire_its_chain(waiting_agent):
     agent.invoke()
 
     assert log == []
+
+
+def test_copy_of_a_registered_tool_switches_it_off_and_on(waiting_agent):
+    log: list[str] = []
+    beta = _recording_tool("beta", log)
+    call_beta = dict(action="beta", rationale="")
+    agent = waiting_agent(
+        [WAIT_FOR_USER, call_beta, WAIT_FOR_USER, call_beta, STOP],
+        rounds=[[(beta.copy(), False)], [(beta.copy(), True)]],
+        tools=(beta,),
+    )
+    before = dict(agent.active_tools)
+
+    agent.invoke()
+
+    assert log == ["beta"]
+    assert agent.active_tools == before
+
+
+def test_rebuilt_chain_of_a_registered_chain_is_not_added(waiting_agent):
+    log: list[str] = []
+    rebuilt_log: list[str] = []
+    root, follow = _chain(log)
+    agent = waiting_agent(
+        [WAIT_FOR_USER, dict(action="root", rationale=""), STOP],
+        rounds=[[(tool, True) for tool in _chain(rebuilt_log)]],
+        tools=(root, follow),
+    )
+
+    agent.invoke()
+
+    assert log == ["root", "follow"]
+    assert rebuilt_log == []
+    assert list(agent.passive_tools.values()) == [follow]
+
+
+def test_queued_chain_fires_beside_a_chain_whose_follower_has_the_same_name(
+    waiting_agent,
+):
+    log: list[str] = []
+    agent = waiting_agent(
+        [WAIT_FOR_USER, dict(action="other", rationale=""), STOP],
+        rounds=[[(tool, True) for tool in _chain(log, "other")]],
+        tools=_chain([]),
+    )
+
+    agent.invoke()
+
+    assert log == ["other", "follow"]
+
+
+def test_copy_of_a_default_tool_is_not_added(waiting_agent):
+    agent = waiting_agent([STOP], rounds=[], wait_by_default=True)
+    agent.tool_queue.put((agent.default_tools[0].copy(), True))
+
+    agent.invoke()
+
+    assert agent.loaded_from_queue == []
 
 
 def test_inspect_self_reports_added_and_switched_off_tools(waiting_agent):

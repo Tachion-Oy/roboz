@@ -458,9 +458,11 @@ class Agent(HasExternalDependencies):
         Each entry pairs a tool or skill with whether it is available. An
         available one the agent does not have yet is registered: tools become
         active or passive, skills become loadable on demand, and the model
-        prompt of the running cycle is replaced so it offers them at once. An
-        unavailable one stays registered and is only flagged; flagging a skill
-        also flags its own active tools. A failed validation loads nothing.
+        prompt of the running cycle is replaced so it offers them at once. A
+        tool or skill the agent has is known by its name, so a copy the host
+        built again only switches it on or off. An unavailable one stays
+        registered and is only flagged; flagging a skill also flags its own
+        active tools. A failed validation loads nothing.
         """
         tools: list[Tool] = []
         skills: dict[str, Skill] = {}
@@ -480,6 +482,7 @@ class Agent(HasExternalDependencies):
                 self.unavailable -= names
             else:
                 self.unavailable |= names
+        tools = self._without_copies(tools)
         if not tools:
             return
         self.add(tools=tools)
@@ -487,6 +490,29 @@ class Agent(HasExternalDependencies):
         self.loaded_from_queue += [t.name for t in tools if not t.chained_to]
         if self._ephemeral_default_tools and self._prompt_llm_tool is not None:
             self._ephemeral_default_tools[-1] = self._prompt_llm_tool
+
+    def _without_copies(self, tools: list[Tool]) -> list[Tool]:
+        """Drop queued tools the agent already has under another identity.
+
+        A tool built again has a fresh identity. Such a copy carries the name
+        of a registered active or default tool, and a chained tool that
+        follows a copy belongs to the same rebuilt chain.
+        """
+        registered = {
+            t.name for t in (*self.active_tools.values(), *self.default_tools)
+        }
+        copies = {t.id for t in tools if not t.chained_to and t.name in registered}
+        grown = True
+        while grown:
+            followers = {
+                t.id
+                for t in tools
+                if t.id not in copies
+                and any(link.id in copies for link in t.chained_to or ())
+            }
+            copies |= followers
+            grown = bool(followers)
+        return [t for t in tools if t.id not in copies]
 
     @staticmethod
     def _unavailable_tool(name: str) -> Tool[Empty, Str]:
