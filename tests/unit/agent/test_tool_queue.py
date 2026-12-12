@@ -1,6 +1,6 @@
 import pytest
 
-from roboz.agent import Agent, OwnAgentContext, inspect_self
+from roboz.agent import Agent, DefaultTool, OwnAgentContext, inspect_self
 from roboz.llm.endpoints import MockLLMEndpoint
 from roboz.models import Empty, Message, Str
 from roboz.runtime.io import bind_api_user_io, reset_api_user_io
@@ -40,6 +40,7 @@ def waiting_agent():
         rounds: list[list[tuple]],
         tools: tuple = (),
         skills: tuple = (),
+        default_tools: tuple = (),
         wait_by_default: bool = False,
     ):
         host = HostAndUser(rounds)
@@ -48,7 +49,10 @@ def waiting_agent():
             name="queue_agent",
             tools=[*tools, stop],
             skills=skills,
-            default_tools=[prompt_user_at_start("hello")] if wait_by_default else None,
+            default_tools=[
+                *default_tools,
+                *([prompt_user_at_start("hello")] if wait_by_default else []),
+            ],
             system_prompt="prompt",
             agent_endpoint=MockLLMEndpoint(script),
         )
@@ -311,6 +315,92 @@ def test_copy_of_a_default_tool_is_not_added(waiting_agent):
     agent.invoke()
 
     assert agent.loaded_from_queue == []
+
+
+def test_queued_default_tool_runs_before_the_next_turn_without_being_offered(
+    waiting_agent,
+):
+    log: list[str] = []
+    agent = waiting_agent(
+        [WAIT_FOR_USER, STOP],
+        rounds=[[(DefaultTool(_recording_tool("notes", log)), True)]],
+    )
+
+    agent.invoke()
+
+    assert log == ["notes"]
+    assert "notes" not in {t.name for t in agent.active_tools.values()}
+    assert agent.loaded_from_queue == []
+
+
+def test_queued_default_tools_run_before_the_model_prompt_in_every_cycle(
+    waiting_agent,
+):
+    log: list[str] = []
+    agent = waiting_agent(
+        [WAIT_FOR_USER, dict(action="beta", rationale=""), STOP],
+        rounds=[
+            [
+                (DefaultTool(_recording_tool("notes", log)), True),
+                (DefaultTool(_recording_tool("watch", log)), True),
+            ]
+        ],
+        tools=(_recording_tool("beta", log),),
+    )
+
+    agent.invoke()
+
+    assert sorted(log[:2]) == ["notes", "watch"]
+    assert log[2] == "beta"
+    assert sorted(log[3:]) == ["notes", "watch"]
+
+
+def test_default_tool_queued_on_off_and_on_within_one_step_is_added_once(
+    waiting_agent,
+):
+    log: list[str] = []
+    agent = waiting_agent(
+        [WAIT_FOR_USER, STOP],
+        rounds=[
+            [
+                (DefaultTool(_recording_tool("notes", log)), True),
+                (DefaultTool(_recording_tool("notes", log)), False),
+                (DefaultTool(_recording_tool("notes", log)), True),
+            ]
+        ],
+    )
+
+    agent.invoke()
+
+    assert log == ["notes"]
+    assert [t.name for t in agent.default_tools] == ["notes"]
+
+
+def test_default_tool_switched_off_stops_and_switched_on_runs_again(waiting_agent):
+    log: list[str] = []
+    notes = DefaultTool(_recording_tool("notes", log))
+    agent = waiting_agent(
+        [WAIT_FOR_USER, WAIT_FOR_USER, WAIT_FOR_USER, STOP],
+        rounds=[[(notes, True)], [(notes, False)], [(notes, True)]],
+    )
+
+    agent.invoke()
+
+    assert log == ["notes", "notes"]
+
+
+def test_copy_of_a_launch_time_default_tool_switches_it_off(waiting_agent):
+    log: list[str] = []
+    notes = _recording_tool("notes", log)
+    agent = waiting_agent(
+        [WAIT_FOR_USER, STOP],
+        rounds=[[(DefaultTool(notes.copy()), False)]],
+        default_tools=(notes,),
+    )
+
+    agent.invoke()
+
+    assert log == ["notes"]
 
 
 def test_inspect_self_reports_added_and_switched_off_tools(waiting_agent):

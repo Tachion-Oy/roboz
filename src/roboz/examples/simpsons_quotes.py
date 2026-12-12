@@ -153,4 +153,5 @@ QUOTES: Final[list[str]] = [
     "Sleep! That's where I'm a Viking!",
     "The pointy kitty took it!",
     "Well, that's the end of that chapter.",
+    "Well, excuse me for having enormous flaws that I don't work on.",
 ]

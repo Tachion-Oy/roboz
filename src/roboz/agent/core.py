@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from logging import getLogger
 from pathlib import Path
 from queue import SimpleQueue
@@ -80,6 +81,13 @@ from roboz.tooling.core import Factory, Tool
 from roboz.tools.interaction import NO_REPLY, prompt_user
 
 logger = getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class DefaultTool:
+    """A tool queue entry that runs in every cycle instead of being called."""
+
+    tool: Tool
 
 
 class AgentInputs(TypedDict, total=False):
@@ -168,9 +176,9 @@ class Agent(HasExternalDependencies):
         self._skills: dict[str, Skill] = {}
         self._auto_loaded_skills: dict[str, Skill] = {}
         self._loaded_skills: set[Skill] = set()
-        self.tool_queue: SimpleQueue[tuple[Tool | Sequence[Tool] | Skill, bool]] = (
-            SimpleQueue()
-        )
+        self.tool_queue: SimpleQueue[
+            tuple[Tool | Sequence[Tool] | Skill | DefaultTool, bool]
+        ] = SimpleQueue()
         self.loaded_from_queue: list[str] = []
         self.unavailable: set[str] = set()
         self._ephemeral_default_tools: list[Tool] = []
@@ -461,6 +469,7 @@ class Agent(HasExternalDependencies):
         or its chain root's name, is only switched on or off.
         """
         tools: list[Tool] = []
+        default_tools: list[Tool] = []
         skills: dict[str, Skill] = {}
         registered = {t.name for t in (*self.active_tools.values(), *self.default_tools)}
         while not self.tool_queue.empty():
@@ -471,6 +480,11 @@ class Agent(HasExternalDependencies):
                 if available and item.name not in known:
                     skills[item.name] = item
                     tools.append(item.get_skill_as_tool())
+            elif isinstance(item, DefaultTool):
+                names = {item.tool.name}
+                if available and not names & registered:
+                    default_tools.append(item.tool)
+                    registered |= names
             else:
                 chain = [item] if isinstance(item, Tool) else list(item)
                 names = {t.name for t in chain if not t.chained_to}
@@ -483,8 +497,9 @@ class Agent(HasExternalDependencies):
                 self.unavailable -= names
             else:
                 self.unavailable |= names
-        if not tools:
+        if not tools and not default_tools:
             return
+        self.default_tools += default_tools
         self.add(tools=tools)
         self._skills.update(skills)
         self.loaded_from_queue += [t.name for t in tools if not t.chained_to]
@@ -503,7 +518,9 @@ class Agent(HasExternalDependencies):
     def pop_ephemeral_default_tool(self):
         """Return the next default tool, starting a new scheduling cycle as needed."""
         if not self._ephemeral_default_tools:
-            self._ephemeral_default_tools = list(self.default_tools)
+            self._ephemeral_default_tools = [
+                t for t in self.default_tools if t.name not in self.unavailable
+            ]
             if self._prompt_llm_tool is not None:
                 self._ephemeral_default_tools.append(self._prompt_llm_tool)
         return self._ephemeral_default_tools.pop(0)
