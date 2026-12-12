@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.30.0 - 2026-12-12
+
 - A `tool_queue` entry may be a default tool: `put((DefaultTool(tool), available))`,
   with `DefaultTool` from `roboz.agent`. It runs in every cycle from the next
   one on, before the model's turn, and the model is not offered it. Queued as
