@@ -1,0 +1,260 @@
+import pytest
+
+from roboz.agent import Agent, OwnAgentContext, inspect_self
+from roboz.llm.endpoints import MockLLMEndpoint
+from roboz.models import Empty, Message, Str
+from roboz.runtime.io import bind_api_user_io, reset_api_user_io
+from roboz.skill.core import Skill
+from roboz.tooling.decorators import tool
+from roboz.tools import prompt_user_at_start, stop
+
+WAIT_FOR_USER = dict(action="prompt_user", rationale="", value="waiting")
+STOP = dict(action="stop", rationale="", value="done")
+
+
+class HostAndUser:
+    """Each time the agent waits for a reply, the host queues one round of entries; then the user replies."""
+
+    def __init__(self, rounds: list[list[tuple]]) -> None:
+        self.rounds = rounds
+        self.agent: Agent
+
+    def request_input(self, message, timeout=None, *, accepts_images=False):
+        if self.rounds:
+            for entry in self.rounds.pop(0):
+                self.agent.tool_queue.put(entry)
+        return Str(value="I changed your tools")
+
+    def notify(self, message: str) -> None:
+        pass
+
+
+@pytest.fixture
+def waiting_agent():
+    """Factory: an agent whose host queues one of `rounds` at each wait for the user."""
+    tokens = []
+
+    def build(
+        script: list[dict],
+        *,
+        rounds: list[list[tuple]],
+        tools: tuple = (),
+        skills: tuple = (),
+        wait_by_default: bool = False,
+    ):
+        host = HostAndUser(rounds)
+        tokens.append(bind_api_user_io(host))
+        host.agent = Agent(
+            name="queue_agent",
+            tools=[*tools, stop],
+            skills=skills,
+            default_tools=[prompt_user_at_start("hello")] if wait_by_default else None,
+            system_prompt="prompt",
+            agent_endpoint=MockLLMEndpoint(script),
+        )
+        return host.agent
+
+    yield build
+
+    for token in reversed(tokens):
+        reset_api_user_io(token)
+
+
+def _recording_tool(name: str, log: list[str]):
+    @tool
+    def recording_tool(input: Empty, messages: list[Message]) -> Str:
+        log.append(name)
+        return Str(value=name)
+
+    recording_tool.name = name
+    return recording_tool
+
+
+def _chain(log: list[str]):
+    root = _recording_tool("root", log)
+
+    @tool(chained_to=root)
+    def follow(input: Str, messages: list[Message]) -> Str:
+        log.append("follow")
+        return input
+
+    return root, follow
+
+
+def _skill(log: list[str]) -> Skill:
+    return Skill(
+        name="load_beta",
+        description="makes beta available",
+        instructions="use beta",
+        tools=[_recording_tool("beta", log)],
+    )
+
+
+def test_tool_queued_while_waiting_is_callable_after_the_reply(waiting_agent):
+    log: list[str] = []
+    agent = waiting_agent(
+        [WAIT_FOR_USER, dict(action="beta", rationale=""), STOP],
+        rounds=[[(_recording_tool("beta", log), True)]],
+    )
+
+    out, _ = agent.invoke()
+
+    assert out.value == "done"
+    assert log == ["beta"]
+
+
+def test_tool_queued_during_a_default_user_prompt_reaches_the_same_cycle(
+    waiting_agent,
+):
+    log: list[str] = []
+    agent = waiting_agent(
+        [dict(action="beta", rationale=""), STOP],
+        rounds=[[(_recording_tool("beta", log), True)]],
+        wait_by_default=True,
+    )
+
+    out, _ = agent.invoke()
+
+    assert out.value == "done"
+    assert log == ["beta"]
+
+
+def test_queued_chain_fires(waiting_agent):
+    log: list[str] = []
+    root, follow = _chain(log)
+    agent = waiting_agent(
+        [WAIT_FOR_USER, dict(action="root", rationale=""), STOP],
+        rounds=[[(root, True), (follow, True)]],
+    )
+
+    agent.invoke()
+
+    assert log == ["root", "follow"]
+
+
+def test_queued_skill_loads_on_demand(waiting_agent):
+    log: list[str] = []
+    skill = _skill(log)
+    agent = waiting_agent(
+        [
+            WAIT_FOR_USER,
+            dict(action="load_beta", rationale=""),
+            dict(action="beta", rationale=""),
+            STOP,
+        ],
+        rounds=[[(skill, True)]],
+    )
+
+    agent.invoke()
+
+    assert log == ["beta"]
+    assert skill in agent._loaded_skills
+
+
+def test_tool_switched_off_answers_with_a_notice_and_does_not_run(waiting_agent):
+    log: list[str] = []
+    beta = _recording_tool("beta", log)
+    agent = waiting_agent(
+        [WAIT_FOR_USER, dict(action="beta", rationale=""), STOP],
+        rounds=[[(beta, False)]],
+        tools=(beta,),
+    )
+
+    _, messages = agent.invoke()
+
+    assert log == []
+    assert any("`beta` is no longer available" in m.content for m in messages)
+
+
+def test_tool_switched_back_on_runs_again(waiting_agent):
+    log: list[str] = []
+    beta = _recording_tool("beta", log)
+    call_beta = dict(action="beta", rationale="")
+    agent = waiting_agent(
+        [WAIT_FOR_USER, call_beta, WAIT_FOR_USER, call_beta, STOP],
+        rounds=[[(beta, False)], [(beta, True)]],
+        tools=(beta,),
+    )
+
+    agent.invoke()
+
+    assert log == ["beta"]
+
+
+def test_switched_off_skill_does_not_load(waiting_agent):
+    skill = _skill([])
+    agent = waiting_agent(
+        [WAIT_FOR_USER, dict(action="load_beta", rationale=""), STOP],
+        rounds=[[(skill, False)]],
+        skills=(skill,),
+    )
+
+    agent.invoke()
+
+    assert skill not in agent._loaded_skills
+
+
+def test_switching_off_a_loaded_skill_stops_its_tools(waiting_agent):
+    log: list[str] = []
+    skill = _skill(log)
+    agent = waiting_agent(
+        [
+            dict(action="load_beta", rationale=""),
+            WAIT_FOR_USER,
+            dict(action="beta", rationale=""),
+            STOP,
+        ],
+        rounds=[[(skill, False)]],
+        skills=(skill,),
+    )
+
+    agent.invoke()
+
+    assert log == []
+
+
+def test_switched_off_chain_root_does_not_fire_its_chain(waiting_agent):
+    log: list[str] = []
+    root, follow = _chain(log)
+    agent = waiting_agent(
+        [WAIT_FOR_USER, dict(action="root", rationale=""), STOP],
+        rounds=[[(root, False)]],
+        tools=(root, follow),
+    )
+
+    agent.invoke()
+
+    assert log == []
+
+
+def test_inspect_self_reports_added_and_switched_off_tools(waiting_agent):
+    alpha = _recording_tool("alpha", [])
+    agent = waiting_agent(
+        [
+            WAIT_FOR_USER,
+            dict(action="inspect_self", rationale="", operation="tools"),
+            STOP,
+        ],
+        rounds=[[(_recording_tool("beta", []), True), (alpha, False)]],
+        tools=(alpha,),
+    )
+    agent.add(tools=[inspect_self(OwnAgentContext(agent=agent))])
+
+    _, messages = agent.invoke()
+
+    listing = next(m.content for m in messages if "Added during" in m.content)
+    assert "## Added during this conversation\\n\\n- `beta`" in listing
+    assert "## No longer available\\n\\n- `alpha`" in listing
+    assert "### `beta`" in listing
+    assert "### `alpha`" not in listing
+    assert agent.external_dependencies() == ()
+
+
+def test_failed_add_registers_nothing(waiting_agent):
+    agent = waiting_agent([], rounds=[])
+    before = dict(agent.active_tools)
+
+    with pytest.raises(ValueError, match="Duplicate tool name"):
+        agent.add(tools=[_recording_tool("fresh", []), _recording_tool("stop", [])])
+
+    assert agent.active_tools == before

@@ -14,6 +14,21 @@
   characters.
 - A compaction emits the `compacted_context` message that replaces the
   history, so the conversation log holds the summary the model continues from.
+- `Agent.tool_queue` changes the tools and skills of a running agent. A host
+  calls `agent.tool_queue.put((item, available))` from any thread, where
+  `item` is a tool or a skill; the agent applies everything queued in one step
+  before it picks its next tool. `(item, True)` adds it, and a queued skill
+  loads on demand. `(item, False)` switches it off: it stays registered, and
+  a call to it answers that the user switched it off. Switching a skill off
+  also switches off its tools. `(item, True)` switches it back on.
+- `inspect_self` in `roboz.agent` is a tool for the agent to read its own
+  state. Its first operation, `tools`, lists every tool and skill the agent
+  can call and names those added from the queue and those switched off. Bind
+  it with
+  `inspect_self(OwnAgentContext(agent=agent))`.
+- A failed `Agent.add()` registers nothing; before, tools were registered
+  ahead of chain validation.
+- Removed the unused `get_skill_instructions` from `roboz.skill._prompts`.
 
 ## 0.27.0 - 2026-12-11
 

@@ -64,5 +64,12 @@ def provider_failure_notice(
     return f"{request} failed: {cause}. {remedy}, then send a message to continue."
 
 
+def unavailable_notice(name: str) -> str:
+    return (
+        f"`{name}` is no longer available: the user has switched it off. "
+        "Do not call it again until the user says it is available."
+    )
+
+
 def auto_load_skill_rationale(skill_name: str) -> str:
     return f"Loading the {skill_name} skill"
