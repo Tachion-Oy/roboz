@@ -148,4 +148,5 @@ QUOTES: Final[list[str]] = [
     "Hired goons?",
     "Oh no, there's two of them!",
     "'Tis a fine barn, but sure 'tis no pool, English.",
+    "Can't sleep, clown will eat me.",
 ]
