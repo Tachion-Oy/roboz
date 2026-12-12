@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `Agent.tool_queue` adds a tool only if no tool of its name is registered.
+  A copy of a registered tool, such as one a host built again, switches that
+  tool on or off. Before, switching a copy back on failed the run with a
+  duplicate tool name.
+
 ## 0.28.0 - 2026-12-12
 
 - Breaking for hosts: an interactive agent no longer ends its run when a model

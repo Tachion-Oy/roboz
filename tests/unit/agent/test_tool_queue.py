@@ -227,6 +227,32 @@ def test_switched_off_chain_root_does_not_fire_its_chain(waiting_agent):
     assert log == []
 
 
+def test_copy_of_a_registered_tool_switches_it_off_and_on(waiting_agent):
+    log: list[str] = []
+    beta = _recording_tool("beta", log)
+    call_beta = dict(action="beta", rationale="")
+    agent = waiting_agent(
+        [WAIT_FOR_USER, call_beta, WAIT_FOR_USER, call_beta, STOP],
+        rounds=[[(beta.copy(), False)], [(beta.copy(), True)]],
+        tools=(beta,),
+    )
+    before = dict(agent.active_tools)
+
+    agent.invoke()
+
+    assert log == ["beta"]
+    assert agent.active_tools == before
+
+
+def test_copy_of_a_default_tool_is_not_added(waiting_agent):
+    agent = waiting_agent([STOP], rounds=[], wait_by_default=True)
+    agent.tool_queue.put((agent.default_tools[0].copy(), True))
+
+    agent.invoke()
+
+    assert agent.loaded_from_queue == []
+
+
 def test_inspect_self_reports_added_and_switched_off_tools(waiting_agent):
     alpha = _recording_tool("alpha", [])
     agent = waiting_agent(
