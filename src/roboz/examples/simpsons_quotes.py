@@ -145,4 +145,5 @@ QUOTES: Final[list[str]] = [
     "Monorail! Monorail! Monorail!",
     "In rod we trust.",
     "Trambopoline! Trambopoline!",
+    "Hired goons?",
 ]

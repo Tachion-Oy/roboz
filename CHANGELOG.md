@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.28.0 - 2026-12-12
+
 - Breaking for hosts: an interactive agent no longer ends its run when a model
   call fails with five invalid replies in a row, a provider outage, an
   unclassified provider error or a timeout. As for a rejected key, it emits
