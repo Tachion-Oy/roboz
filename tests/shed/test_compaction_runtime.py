@@ -24,7 +24,7 @@ from roboz.exceptions import (
 from roboz.llm import LLMEndpoint, MockLLMEndpoint, estimate_conversation_tokens
 from roboz.models import MessageKind
 from roboz.runtime import EventPipe
-from roboz.runtime.events import MessageEvent, RuntimeEvent
+from roboz.runtime.events import MessageEvent, RuntimeEvent, ScriptOutputEvent
 
 
 def _messages():
@@ -272,11 +272,16 @@ def test_prompt_overrides_and_summarization_events_use_owning_pipe():
     assert tool(input=All(), messages=_messages()).status == "compacted"
     assert "CUSTOM SYSTEM" in requests[0]["messages"][0]["content"]
     assert "CUSTOM INSTRUCTIONS" in requests[0]["messages"][1]["content"]
-    assert any(
-        isinstance(event, MessageEvent)
-        and "CUSTOM INSTRUCTIONS" in event.message.content
-        for event in events
+    shown = "".join(
+        event.content for event in events if isinstance(event, ScriptOutputEvent)
     )
+    assert "--- System prompt · test/compaction · " in shown
+    assert "CUSTOM INSTRUCTIONS" in shown
+    assert "--- Answer 1 of 3 · 8 characters ---\ncontinue" in shown
+    logged = [event.message for event in events if isinstance(event, MessageEvent)]
+    assert [message.message_kind for message in logged] == [
+        MessageKind.COMPACTED_CONTEXT
+    ]
     runtime = [event for event in events if isinstance(event, RuntimeEvent)]
     assert runtime and all(event.agent_name == "owner" for event in runtime)
 
