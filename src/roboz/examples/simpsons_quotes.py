@@ -151,4 +151,5 @@ QUOTES: Final[list[str]] = [
     "Can't sleep, clown will eat me.",
     "I'm choking on my own rage here.",
     "Sleep! That's where I'm a Viking!",
+    "The pointy kitty took it!",
 ]
