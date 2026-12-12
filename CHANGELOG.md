@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.28.0 - 2026-12-12
+
 - Breaking: `EventPipe` emits through its call only. Pass `ScriptOutput(text)`,
   `MessageDelta(text)` or `RuntimeObservation(...)` from `roboz.models` to the
   pipe where code called `emit_script_output`, `emit_message_delta` or
