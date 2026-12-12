@@ -147,4 +147,5 @@ QUOTES: Final[list[str]] = [
     "Trambopoline! Trambopoline!",
     "Hired goons?",
     "Oh no, there's two of them!",
+    "'Tis a fine barn, but sure 'tis no pool, English.",
 ]
