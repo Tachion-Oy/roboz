@@ -13,6 +13,7 @@ from roboz.exceptions import ExternalCallCancelledError
 from roboz.llm import LLMEndpoint, MockLLMEndpoint
 from roboz.models import LIGHT_MAX_CHARS, NO_TRUNCATION
 from roboz.runtime import LOG_DATA_ATTRIBUTE, EventPipe
+from roboz.runtime.events import MessageEvent, ScriptOutputEvent
 
 
 class _UnusedModels:
@@ -173,6 +174,31 @@ def test_summarize_returns_shortest_attempt_when_retries_exhaust(
         if record.getMessage().startswith("Summary length attempts exhausted")
     )
     assert getattr(record, LOG_DATA_ATTRIBUTE)["accepted_max_chars"] == 12
+
+
+def test_summarize_shows_its_call_as_cut_script_output() -> None:
+    events = []
+
+    summarize_conversation_segment(
+        endpoint=MockLLMEndpoint([{"value": "x" * 5_000}, {"value": "short"}]),
+        system_prompt="Summarize.",
+        instructions="Write a summary.",
+        conversation="Some conversation.",
+        max_chars=10,
+        pipe=EventPipe(event_sinks=(events.append,)),
+    )
+
+    shown = "".join(
+        event.content for event in events if isinstance(event, ScriptOutputEvent)
+    )
+    assert "--- System prompt · mock/mock · " in shown
+    assert "Some conversation." in shown
+    assert "--- Answer 1 of 3 · 5000 characters ---\n" in shown
+    assert "x" * 4_000 + "\n[1000 more characters not shown]" in shown
+    assert "x" * 4_001 not in shown
+    assert "Rewrite it substantially shorter" in shown
+    assert "--- Answer 2 of 3 · 5 characters ---\nshort" in shown
+    assert not [event for event in events if isinstance(event, MessageEvent)]
 
 
 def test_summarize_without_max_chars_never_retries() -> None:

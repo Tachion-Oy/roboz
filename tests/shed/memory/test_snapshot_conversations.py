@@ -22,7 +22,6 @@ from roboz.exceptions import ExternalCallCancelledError, LLMProviderRequestError
 from roboz.llm import MockLLMEndpoint
 from roboz.models import DEFAULT, NO_MESSAGE, BaseNames, Empty, Image, Message, MessageKind, Role
 from roboz.models.truncation import LIGHT_MAX_CHARS, Severity, Truncation
-from roboz.runtime.events import MessageEvent
 from roboz.runtime import LOG_DATA_ATTRIBUTE, EventPipe
 from roboz.runtime.persistence import (
     ConversationRun,
@@ -34,6 +33,9 @@ from roboz.runtime.persistence import (
 )
 
 snapshot_module = importlib.import_module("roboz.shed.tools.snapshot_conversations")
+summarize_module = importlib.import_module(
+    "roboz.shed.tools.compactification.summarize"
+)
 
 _DEFAULT_AGENT = "code_task_executor"
 _DEFAULT_CONVERSATION = "conversation-1"
@@ -110,7 +112,9 @@ def _ctx(
 
 
 @pytest.mark.parametrize("severity", [None, *Severity])
-def test_new_logs_preserve_names_for_visible_attachments(tmp_path, severity):
+def test_new_logs_preserve_names_for_visible_attachments(
+    tmp_path, monkeypatch, severity
+):
     conversation_root = tmp_path / "runs"
     image = Image.from_bytes(b"image bytes", media_type="image/png", name="budget-chart.png")
     row = message_to_logged_row(
@@ -128,17 +132,22 @@ def test_new_logs_preserve_names_for_visible_attachments(tmp_path, severity):
     path = _write_run(conversation_root, rows=[row, hidden, last])
     assert json.loads(path.read_text())["messages"][0]["image_names"] == ["budget-chart.png"]
     assert image.url not in path.read_text()
-    events = []
+    prompts = []
+    call_llm_api = summarize_module.call_llm_api
+
+    def record(endpoint, messages, **kwargs):
+        prompts.extend(messages)
+        return call_llm_api(endpoint, messages, **kwargs)
+
+    monkeypatch.setattr(summarize_module, "call_llm_api", record)
     ctx = _ctx(
         conversation_root=conversation_root, snapshot_root=tmp_path / "snapshots",
         endpoint=MockLLMEndpoint([{"value": "The budget chart was attached."}]),
-        pipe=EventPipe(event_sinks=(events.append,)),
     )
 
     result = snapshot_conversations(ctx)(Empty(), [])
 
     assert "created=1" in result.value
-    prompts = [event.message for event in events if isinstance(event, MessageEvent)]
     source = next(message.content for message in prompts if "## Source conversation" in message.content)
     assert ("[image 1: budget-chart.png]" in source) == (severity in (None, Severity.LIGHT))
     assert "x" * (LIGHT_MAX_CHARS + 100) not in source

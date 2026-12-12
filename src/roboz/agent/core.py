@@ -47,7 +47,17 @@ from roboz.llm.endpoints import (
     LLMEndpointRoute,
     MockLLMEndpoint,
 )
-from roboz.models import AgentMode, Empty, Invoke, Message, MessageKind, Role, Stop, Str
+from roboz.models import (
+    AgentMode,
+    Empty,
+    Invoke,
+    Message,
+    MessageKind,
+    Role,
+    RuntimeObservation,
+    Stop,
+    Str,
+)
 from roboz.models._schema import get_constituent_types
 from roboz.models._serialization import get_finalized_message
 from roboz.runtime.events import EventSink
@@ -700,11 +710,13 @@ class Agent(HasExternalDependencies):
         if prompt_user_tool is None:
             raise RuntimeError("user interaction tool is unavailable")
         notice = provider_failure_notice(error)
-        self.pipe.emit_runtime_event(
-            category=RuntimeEventCategory.LLM,
-            kind=FailureKind.FAILED,
-            level=RuntimeEventLevel.ERROR,
-            message=notice,
+        self.pipe(
+            RuntimeObservation(
+                category=RuntimeEventCategory.LLM,
+                kind=FailureKind.FAILED,
+                level=RuntimeEventLevel.ERROR,
+                message=notice,
+            )
         )
         if get_bound_output() == Output.CLI:
             prompt = notice
