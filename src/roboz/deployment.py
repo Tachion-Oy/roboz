@@ -501,8 +501,8 @@ class DeployableAgent(HasExternalDependencies):
 
         Caller sinks reach foreground branches only. The optional factory gives
         each named agent its own fresh sinks. Construction starts no agents.
-        An agent with a selectable capability gets ``inspect_self``: its tools
-        can change while it runs, and that tool is how its model reads them.
+        Every agent gets ``inspect_self``: its tools can change while it runs,
+        and that tool is how its model reads them.
         """
         self.validate()
         pipe = EventPipe(
@@ -559,8 +559,7 @@ class DeployableAgent(HasExternalDependencies):
             auto_loaded_skills=auto_loaded_skills,
             initial_messages=self.initial_messages,
         )
-        if any(capability.selectable for capability in self.capabilities):
-            agent.add(tools=[inspect_self(OwnAgentContext(agent=agent))])
+        agent.add(tools=[inspect_self(OwnAgentContext(agent=agent))])
         return agent, tuple(backgrounds)
 
 
