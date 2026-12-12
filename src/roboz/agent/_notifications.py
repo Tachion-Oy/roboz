@@ -8,9 +8,9 @@ from roboz.exceptions import (
     LLMAuthError,
     LLMContentFilteredError,
     LLMContextLimitExceededError,
+    LLMError,
     LLMImageInputError,
     LLMInsufficientFundsError,
-    LLMProviderRequestError,
     LLMRateLimitExceededError,
 )
 
@@ -27,9 +27,7 @@ INTERRUPTED_GENERATION_CONTEXT: Final[str] = (
 NESTED_AGENT_NO_OUTCOME_PLACEHOLDER: Final[str] = "The agent finished without a message."
 
 
-def provider_failure_notice(
-    error: LLMProviderRequestError | LLMImageInputError,
-) -> str:
+def provider_failure_notice(error: LLMError) -> str:
     """Say which request failed, why, and what the user can do before replying.
 
     The text comes from the error's type alone. It never repeats the provider's

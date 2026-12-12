@@ -17,7 +17,6 @@ from roboz.exceptions import (
     LLMCallCancelledError,
     LLMContentFilteredError,
     LLMImageInputError,
-    LLMProviderUnavailableError,
     StopAgent,
 )
 from roboz.llm.endpoints import MockLLMEndpoint, MockProviderError
@@ -541,32 +540,59 @@ def test_terminal_prompt_names_the_cause_of_a_failed_request(
     ) in " ".join(capsys.readouterr().out.split())
 
 
-def test_invoke_provider_5xx_remains_terminal_failure(tmp_path: Path) -> None:
-    sink = PersistenceSink.for_path(tmp_path)
+NOTICE_WITHOUT_A_KNOWN_CAUSE = (
+    "failed: the provider could not complete it. "
+    "Choose another model, then send a message to continue."
+)
+
+
+def test_invoke_provider_5xx_prompts_user_and_resumes(bind_user_io) -> None:
+    io = bind_user_io([Str(value="retry")])
+    events: list = []
     agent = Agent(
-        name="provider_5xx_failure_run",
+        name="provider_5xx_retry_run",
         tools=[stop],
         system_prompt="system",
         agent_endpoint=MockLLMEndpoint(
-            [MockProviderError("Provider unavailable", status_code=500)]
+            [
+                MockProviderError("Provider unavailable", status_code=500),
+                {"action": "stop", "rationale": "done", "value": "ok"},
+            ]
         ),
         initial_messages=None,
-        event_sinks=(sink,),
+        event_sinks=(events.append,),
     )
 
-    with pytest.raises(LLMProviderUnavailableError):
-        agent.invoke()
+    output, _ = agent.invoke()
 
-    path = sink.conversations_location
-    assert path is not None
-    data = json.loads(path.read_text(encoding="utf-8"))
-    assert data["status"] == "failed"
-    failure = next(
-        event
-        for event in data["runtime_events"]
-        if event["category"] == "llm" and event["kind"] == "failed"
+    assert output.value == "ok"
+    assert io.prompts == [""]
+    assert f"The request to mock/mock {NOTICE_WITHOUT_A_KNOWN_CAUSE}" in [
+        event.message for event in events if isinstance(event, RuntimeEvent)
+    ]
+
+
+def test_invoke_exhausted_format_repairs_prompt_user_and_resume(bind_user_io) -> None:
+    io = bind_user_io([Str(value="retry")])
+    events: list = []
+    agent = Agent(
+        name="format_failure_retry_run",
+        tools=[stop],
+        system_prompt="system",
+        agent_endpoint=MockLLMEndpoint(
+            [""] * 5 + [{"action": "stop", "rationale": "done", "value": "ok"}]
+        ),
+        initial_messages=None,
+        event_sinks=(events.append,),
     )
-    assert failure["level"] == "error"
+
+    output, _ = agent.invoke()
+
+    assert output.value == "ok"
+    assert io.prompts == [""]
+    assert f"The request {NOTICE_WITHOUT_A_KNOWN_CAUSE}" in [
+        event.message for event in events if isinstance(event, RuntimeEvent)
+    ]
 
 
 def test_autonomous_agent_completes_without_user_input() -> None:
