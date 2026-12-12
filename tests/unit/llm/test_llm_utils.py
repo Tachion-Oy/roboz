@@ -46,7 +46,7 @@ from roboz.llm.endpoints import (
     TranscriptionEndpoint,
 )
 from roboz.llm.prompts import ACTION_FIX_PROMPT, JSON_FIX_PROMPT, PYDANTIC_FIX_PROMPT
-from roboz.models import Empty, Message, Role, Str
+from roboz.models import Empty, Message, MessageDelta, Role, Str
 from roboz.models._schema import messages_scrubber
 from roboz.models.truncation import NO_MESSAGE
 from roboz.runtime._external import (
@@ -56,7 +56,7 @@ from roboz.runtime._external import (
 from roboz.runtime.events import MessageDeltaEvent, RuntimeEvent
 from roboz.runtime import LOG_DATA_ATTRIBUTE
 from roboz.runtime.observability import LifecycleKind, RuntimeEventLevel
-from roboz.runtime.pipe import EventPipe, MessageDelta
+from roboz.runtime.pipe import EventPipe
 from roboz.runtime.sinks import PersistenceSink
 from roboz.tooling.core import Tool
 

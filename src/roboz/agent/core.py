@@ -45,7 +45,17 @@ from roboz.llm.endpoints import (
     LLMEndpointRoute,
     MockLLMEndpoint,
 )
-from roboz.models import AgentMode, Empty, Invoke, Message, MessageKind, Role, Stop, Str
+from roboz.models import (
+    AgentMode,
+    Empty,
+    Invoke,
+    Message,
+    MessageKind,
+    Role,
+    RuntimeObservation,
+    Stop,
+    Str,
+)
 from roboz.models._schema import get_constituent_types
 from roboz.models._serialization import get_finalized_message
 from roboz.runtime.events import EventSink
@@ -56,7 +66,7 @@ from roboz.runtime.observability import (
     RuntimeEventLevel,
 )
 from roboz.runtime.persistence import RunStatus
-from roboz.runtime.pipe import EventPipe, RuntimeObservation
+from roboz.runtime.pipe import EventPipe
 from roboz.skill.core import Skill
 from roboz.tooling.context import HasExternalDependencies
 from roboz.tooling.core import Factory, Tool

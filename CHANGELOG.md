@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Breaking: `EventPipe` emits through its call only. Pass `ScriptOutput(text)`,
-  `MessageDelta(text)` or `RuntimeObservation(...)` from `roboz.runtime` to the
+  `MessageDelta(text)` or `RuntimeObservation(...)` from `roboz.models` to the
   pipe where code called `emit_script_output`, `emit_message_delta` or
   `emit_runtime_event`; `pipe(message)` replaces `emit_message`.
 - The model call that compaction, conversation snapshots and memory

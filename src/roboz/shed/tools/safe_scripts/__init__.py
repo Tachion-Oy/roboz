@@ -5,8 +5,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from roboz.dependencies import ExecutableDependency, ExternalDependency
-from roboz.models import Message
-from roboz.runtime import EventPipe, ScriptOutput
+from roboz.models import Message, ScriptOutput
+from roboz.runtime import EventPipe
 from roboz.shed.tools.bash_runner import (
     ExecutionPolicy,
     ReservedScriptEnv as ReservedScriptEnv,

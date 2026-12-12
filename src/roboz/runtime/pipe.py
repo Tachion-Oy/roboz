@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
 from pathlib import Path
 from threading import Lock, current_thread
-from typing import Any, Callable, Final, Literal, Sequence
+from typing import Callable, Final, Literal, Sequence
 from uuid import uuid4
 
 from roboz.exceptions import (
@@ -14,11 +13,16 @@ from roboz.exceptions import (
     ExternalCallInterruptedError,
 )
 from roboz.runtime._logging import LogScalar, log_with_data
-from roboz.models import Message
+from roboz.models import (
+    Message,
+    MessageDelta,
+    PipeInput,
+    RuntimeObservation,
+    ScriptOutput,
+)
 from roboz.runtime.observability import (
     CapabilityKind,
     RuntimeEventCategory,
-    RuntimeEventKind,
     RuntimeEventLevel,
 )
 from roboz.runtime.events import (
@@ -53,34 +57,6 @@ _SEQUENCE_KEY: Final[str] = "sequence"
 _THREAD_KEY: Final[str] = "thread"
 _MESSAGE_ID_KEY: Final[str] = "message_id"
 _CHUNK_KEY: Final[str] = "chunk"
-
-
-@dataclass(frozen=True)
-class ScriptOutput:
-    """Raw output a tool prints while it runs."""
-
-    content: str
-
-
-@dataclass(frozen=True)
-class MessageDelta:
-    """One streamed fragment of the assistant's answer."""
-
-    delta: str
-
-
-@dataclass(frozen=True)
-class RuntimeObservation:
-    """Structured lifecycle observation for a tool or model call."""
-
-    category: RuntimeEventCategory
-    kind: RuntimeEventKind
-    level: RuntimeEventLevel
-    message: str
-    data: dict[str, Any] | None = None
-
-
-PipeInput = Message | MessageDelta | ScriptOutput | RuntimeObservation
 
 
 class EventPipe:

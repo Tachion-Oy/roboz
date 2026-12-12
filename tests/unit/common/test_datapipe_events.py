@@ -7,7 +7,15 @@ import pytest
 from roboz.agent.core import Agent
 from roboz.agent.nested_agent import run_nested_agent
 from roboz.llm.endpoints import MockLLMEndpoint
-from roboz.models import Empty, Message, Role, Str
+from roboz.models import (
+    Empty,
+    Message,
+    MessageDelta,
+    Role,
+    RuntimeObservation,
+    ScriptOutput,
+    Str,
+)
 from roboz.models.truncation import NO_MESSAGE
 from roboz.runtime import LOG_DATA_ATTRIBUTE, sinks
 from roboz.runtime.events import (
@@ -25,12 +33,7 @@ from roboz.runtime.observability import (
     RuntimeEventLevel,
 )
 from roboz.runtime.persistence import RunStatus
-from roboz.runtime.pipe import (
-    EventPipe,
-    MessageDelta,
-    RuntimeObservation,
-    ScriptOutput,
-)
+from roboz.runtime.pipe import EventPipe
 from roboz.runtime.sinks import CliSink, PersistenceSink, default_event_sinks
 from roboz.tooling.decorators import tool
 from roboz.tools import stop

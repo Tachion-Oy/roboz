@@ -38,13 +38,7 @@ from roboz.runtime.observability import (
     RuntimeEventLevel,
 )
 from roboz.runtime.persistence import RunStatus
-from roboz.runtime.pipe import (
-    EventPipe,
-    MessageDelta,
-    PipeInput,
-    RuntimeObservation,
-    ScriptOutput,
-)
+from roboz.runtime.pipe import EventPipe
 from roboz.runtime.sinks import CliSink, PersistenceSink, default_event_sinks
 
 __all__ = [
@@ -59,22 +53,18 @@ __all__ = [
     "LOG_DATE_FORMAT",
     "LOG_FORMAT",
     "LogScalar",
-    "MessageDelta",
     "MessageDeltaEvent",
     "MessageEvent",
     "ObservedFailure",
     "Output",
     "PersistenceSink",
     "PipeEvent",
-    "PipeInput",
     "RunLifecycleEvent",
     "RunStatus",
     "RuntimeEvent",
     "RuntimeEventCategory",
     "RuntimeEventKind",
     "RuntimeEventLevel",
-    "RuntimeObservation",
-    "ScriptOutput",
     "ScriptOutputEvent",
     "UserIO",
     "bind_api_user_io",

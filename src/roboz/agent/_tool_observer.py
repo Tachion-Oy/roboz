@@ -11,7 +11,7 @@ from roboz.exceptions import (
     ExternalCallInterruptedError,
     LLMProviderRequestError,
 )
-from roboz.models import Empty, Invoke, Message, Stop
+from roboz.models import Empty, Invoke, Message, RuntimeObservation, Stop
 from roboz.runtime._logging import LogScalar, log_with_data
 from roboz.runtime.observability import (
     LifecycleKind,
@@ -20,7 +20,7 @@ from roboz.runtime.observability import (
     RuntimeEventKind,
     RuntimeEventLevel,
 )
-from roboz.runtime.pipe import EventPipe, RuntimeObservation
+from roboz.runtime.pipe import EventPipe
 from roboz.tooling.core import Tool
 
 logger = getLogger(__name__)
