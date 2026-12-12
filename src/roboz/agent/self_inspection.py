@@ -28,7 +28,8 @@ class SelfInspection(Empty):
     operation: Literal["tools"] = Field(
         description=(
             "tools lists every tool and skill you can call right now and how "
-            "to call each, naming first those added during this conversation."
+            "to call each, naming first those added during this conversation "
+            "and those switched off."
         )
     )
     model_config = ConfigDict(extra="forbid")
@@ -40,14 +41,25 @@ def inspect_self(
 ) -> Str:
     """Read your own current state.
 
-    Use it when you are told that tools or skills were added, or to check the
-    input a tool takes.
+    Use it when you are told that tools or skills were added or switched off,
+    or to check the input a tool takes.
     """
-    listing = get_tool_instructions(
-        list(ctx.agent.active_tools.values()), with_agent_tool_use_instructions=False
+    agent = ctx.agent
+    sections = {
+        "Added during this conversation": [
+            name for name in agent.loaded_from_queue if name not in agent.unavailable
+        ],
+        "No longer available": sorted(agent.unavailable),
+    }
+    parts = [
+        f"## {title}\n\n" + "\n".join(f"- `{name}`" for name in names)
+        for title, names in sections.items()
+        if names
+    ]
+    parts.append(
+        get_tool_instructions(
+            [t for t in agent.active_tools.values() if t.name not in agent.unavailable],
+            with_agent_tool_use_instructions=False,
+        )
     )
-    added = ctx.agent.loaded_from_queue
-    if not added:
-        return Str(value=listing)
-    names = "\n".join(f"- `{name}`" for name in added)
-    return Str(value=f"## Added during this conversation\n\n{names}\n\n{listing}")
+    return Str(value="\n\n".join(parts))

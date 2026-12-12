@@ -24,6 +24,7 @@ from roboz.agent._notifications import (
     INTERRUPTED_GENERATION_CONTEXT,
     auto_load_skill_rationale,
     provider_failure_notice,
+    unavailable_notice,
 )
 from roboz.agent._prompts import get_agentic_system_prompt
 from roboz.agent._tool_observer import ToolInvocationObserver
@@ -152,8 +153,9 @@ class Agent(HasExternalDependencies):
         self._skills: dict[str, Skill] = {}
         self._auto_loaded_skills: dict[str, Skill] = {}
         self._loaded_skills: set[Skill] = set()
-        self.tool_queue: SimpleQueue[Tool | Sequence[Tool] | Skill] = SimpleQueue()
+        self.tool_queue: SimpleQueue[tuple[Tool | Skill, bool]] = SimpleQueue()
         self.loaded_from_queue: list[str] = []
+        self.unavailable: set[str] = set()
         self._ephemeral_default_tools: list[Tool] = []
 
         all_tools = self._append_tools_reducer(
@@ -411,6 +413,8 @@ class Agent(HasExternalDependencies):
         self._load_queued_tools()
         chained_tools = []
         if isinstance(output, Invoke):
+            if output.action in self.unavailable:
+                return self._unavailable_tool(output.action)
             self._init_skill(output)
             for t in self.active_tools.values():
                 if t.name == output.action:
@@ -434,20 +438,33 @@ class Agent(HasExternalDependencies):
         raise RuntimeError
 
     def _load_queued_tools(self) -> None:
-        """Register everything in the tool queue in one step.
+        """Apply everything in the tool queue in one step.
 
-        Tools and chains become active and passive tools, skills become
-        loadable on demand, and the model prompt of the running cycle is
-        replaced so it offers them at once. A failed validation loads nothing.
+        Each entry pairs a tool or skill with whether it is available. An
+        available one the agent does not have yet is registered: tools become
+        active or passive, skills become loadable on demand, and the model
+        prompt of the running cycle is replaced so it offers them at once. An
+        unavailable one stays registered and is only flagged; flagging a skill
+        also flags its own active tools. A failed validation loads nothing.
         """
         tools: list[Tool] = []
         skills: dict[str, Skill] = {}
         while not self.tool_queue.empty():
-            item = self.tool_queue.get_nowait()
+            item, available = self.tool_queue.get_nowait()
             if isinstance(item, Skill):
-                skills[item.name] = item
-                item = item.get_skill_as_tool()
-            tools.extend(Tool.to_tool_list([item]))
+                names = {item.name, *(t.name for t in item.tools if not t.chained_to)}
+                known = self._skills | self._auto_loaded_skills | skills
+                if available and item.name not in known:
+                    skills[item.name] = item
+                    tools.append(item.get_skill_as_tool())
+            else:
+                names = set() if item.chained_to else {item.name}
+                if available and item.id not in self.active_tools | self.passive_tools:
+                    tools.append(item)
+            if available:
+                self.unavailable -= names
+            else:
+                self.unavailable |= names
         if not tools:
             return
         self.add(tools=tools)
@@ -455,6 +472,15 @@ class Agent(HasExternalDependencies):
         self.loaded_from_queue += [t.name for t in tools if not t.chained_to]
         if self._ephemeral_default_tools and self._prompt_llm_tool is not None:
             self._ephemeral_default_tools[-1] = self._prompt_llm_tool
+
+    @staticmethod
+    def _unavailable_tool(name: str) -> Tool[Empty, Str]:
+        def unavailable(input: Empty, messages: list[Message]) -> Str:
+            return Str(value=unavailable_notice(name))
+
+        return Tool(
+            caller=unavailable, chained_to=None, chain_condition=lambda _: True
+        ).rename(name)
 
     def pop_ephemeral_default_tool(self):
         """Return the next default tool, starting a new scheduling cycle as needed."""
