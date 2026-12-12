@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.29.0 - 2026-12-12
+
 - `Agent.tool_queue` no longer fails a run when the same tool is queued as
   available more than once before the agent's next step. A tool added earlier
   in the step counts as registered for the rest of it.
