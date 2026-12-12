@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `Agent.tool_queue` knows a tool the agent has by its name. A copy of a
+  registered tool, such as one a host built again, only switches that tool on
+  or off, and the chained tools that follow the copy are not added either.
+  Before, switching such a copy back on failed the run with a duplicate tool
+  name.
+
 ## 0.28.0 - 2026-12-12
 
 - Breaking for hosts: an interactive agent no longer ends its run when a model
