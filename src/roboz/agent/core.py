@@ -464,6 +464,7 @@ class Agent(HasExternalDependencies):
         """
         tools: list[Tool] = []
         skills: dict[str, Skill] = {}
+        registered = {t.name for t in (*self.active_tools.values(), *self.default_tools)}
         while not self.tool_queue.empty():
             item, available = self.tool_queue.get_nowait()
             if isinstance(item, Skill):
@@ -474,7 +475,8 @@ class Agent(HasExternalDependencies):
                     tools.append(item.get_skill_as_tool())
             else:
                 names = set() if item.chained_to else {item.name}
-                if available and item.id not in self.active_tools | self.passive_tools:
+                known = self.active_tools | self.passive_tools
+                if available and item.id not in known and not names & registered:
                     tools.append(item)
             if available:
                 self.unavailable -= names
