@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from roboz.dependencies import ExecutableDependency, ExternalDependency
-from roboz.models import Message
+from roboz.models import Message, ScriptOutput
 from roboz.runtime import EventPipe
 from roboz.shed.tools.bash_runner import (
     ExecutionPolicy,
@@ -72,9 +72,13 @@ def run_shell_script(
     interactive input; their output is streamed to the user.
     """
     del messages
+
+    def show(text: str) -> None:
+        ctx.pipe(ScriptOutput(text))
+
     if isinstance(ctx, RemoteScriptContext):
         return request_script(
-            input, ctx.helper, ctx.pipe.emit_script_output, ctx.pipe.raise_if_cancelled
+            input, ctx.helper, show, ctx.pipe.raise_if_cancelled
         )
     runner = Scripts(
         ctx.scripts_dir,
@@ -83,6 +87,4 @@ def run_shell_script(
         ctx.execution_lock,
         ctx.bash,
     )
-    return collect(
-        runner.events(input, ctx.pipe.raise_if_cancelled), ctx.pipe.emit_script_output
-    )
+    return collect(runner.events(input, ctx.pipe.raise_if_cancelled), show)

@@ -3,16 +3,24 @@
 from __future__ import annotations
 
 import base64
+from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum, auto
 from pathlib import Path
-from typing import Annotated, Final, Literal, Self
+from typing import TYPE_CHECKING, Annotated, Any, Final, Literal, Self
 from urllib.parse import urlsplit
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
 from roboz.models._fields import RuntimeModel, RuntimeOnly
 from roboz.models.truncation import DEFAULT, TruncationSpec
+
+if TYPE_CHECKING:
+    from roboz.runtime.observability import (
+        RuntimeEventCategory,
+        RuntimeEventKind,
+        RuntimeEventLevel,
+    )
 
 
 class AgentMode(StrEnum):
@@ -254,3 +262,31 @@ class Message(RuntimeModel):
     model: Annotated[str | None, RuntimeOnly()] = None
     token_input: Annotated[int | None, RuntimeOnly()] = None
     token_output: Annotated[int | None, RuntimeOnly()] = None
+
+
+@dataclass(frozen=True)
+class ScriptOutput:
+    """Raw output a tool prints while it runs."""
+
+    content: str
+
+
+@dataclass(frozen=True)
+class MessageDelta:
+    """One streamed fragment of the assistant's answer."""
+
+    delta: str
+
+
+@dataclass(frozen=True)
+class RuntimeObservation:
+    """Structured lifecycle observation for a tool or model call."""
+
+    category: RuntimeEventCategory
+    kind: RuntimeEventKind
+    level: RuntimeEventLevel
+    message: str
+    data: dict[str, Any] | None = None
+
+
+PipeInput = Message | MessageDelta | ScriptOutput | RuntimeObservation

@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Breaking: `EventPipe` emits through its call only. Pass `ScriptOutput(text)`,
+  `MessageDelta(text)` or `RuntimeObservation(...)` from `roboz.models` to the
+  pipe where code called `emit_script_output`, `emit_message_delta` or
+  `emit_runtime_event`; `pipe(message)` replaces `emit_message`.
+- The model call that compaction, conversation snapshots and memory
+  consolidation make to write a summary is emitted as script output of the
+  tool that made it, no longer as bare conversation messages in the owning
+  agent's log. The system prompt, each request and each answer get a title
+  line with the model or attempt and the length, and show at most 4,000
+  characters.
+- A compaction emits the `compacted_context` message that replaces the
+  history, so the conversation log holds the summary the model continues from.
 - `Agent.tool_queue` takes tools, tool chains and skills while the agent
   runs. A host calls `agent.tool_queue.put(...)` from any thread; the agent
   loads everything queued in one step before it picks its next tool. Queued
