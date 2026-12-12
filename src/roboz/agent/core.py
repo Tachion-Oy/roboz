@@ -36,8 +36,13 @@ from roboz.dependencies import (
 from roboz.exceptions import (
     ExternalCallCancelledError,
     ExternalCallInterruptedError,
+    LLMCallTimeoutError,
+    LLMError,
     LLMImageInputError,
+    LLMOutputFormatError,
     LLMProviderRequestError,
+    LLMProviderUnavailableError,
+    LLMUnknownProviderError,
     StopAgent,
 )
 from roboz.llm.binding import resolve_endpoint
@@ -645,7 +650,14 @@ class Agent(HasExternalDependencies):
             tool = self.get_next_tool(tool, output)
             self.pipe.raise_if_cancelled()
             tool_output = self._tool_invocations.invoke(tool, output, self.messages)
-        except (LLMProviderRequestError, LLMImageInputError) as error:
+        except (
+            LLMProviderRequestError,
+            LLMImageInputError,
+            LLMOutputFormatError,
+            LLMProviderUnavailableError,
+            LLMUnknownProviderError,
+            LLMCallTimeoutError,
+        ) as error:
             if not self.mode.allows_user_interaction:
                 raise
             return self._handle_provider_request_error(error)
@@ -699,7 +711,7 @@ class Agent(HasExternalDependencies):
         return None, Empty()
 
     def _handle_provider_request_error(
-        self, error: LLMProviderRequestError | LLMImageInputError
+        self, error: LLMError
     ) -> tuple[None, Empty]:
         logger.info(
             "Recoverable provider request failure in agent '%s': %s",
