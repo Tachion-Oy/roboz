@@ -135,6 +135,8 @@ agent.tool_queue.put((new_tool, True))
 agent.tool_queue.put((old_tool, False))
 ```
 
+A host that deploys with `DeployableAgent` changes the selection instead: `definition.queue_capability_selection(agent, selection)` builds the capabilities that changed between off and on and queues what they return.
+
 ### API user input
 
 Hosts bind a `roboz.runtime.UserIO` adapter with `bind_api_user_io`. Its
