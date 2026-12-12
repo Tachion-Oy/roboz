@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Breaking for hosts: an interactive agent no longer ends its run when a model
+  call fails with five invalid replies in a row, a provider outage, an
+  unclassified provider error or a timeout. As for a rejected key, it emits
+  the `llm` `failed` notice at level `error`, waits for the user's reply and
+  then asks the model again, so the user can choose another model first.
 - Breaking: `EventPipe` emits through its call only. Pass `ScriptOutput(text)`,
   `MessageDelta(text)` or `RuntimeObservation(...)` from `roboz.models` to the
   pipe where code called `emit_script_output`, `emit_message_delta` or
