@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.30.1 - 2026-12-12
+
 - `DeployableAgent.queue_capability_selection` switches a tool capability
   declared `default=True` on a running agent: its tool is queued as a default
   tool, as `build()` treats it. 0.30.0 refused every such capability. Only one
