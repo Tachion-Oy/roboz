@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.29.1 - 2026-12-12
+
 - `DeployableAgent.build()` binds `inspect_self` to every agent it builds.
   0.29.0 bound it only when the definition had a selectable capability, but
   any agent's tools can change through its tool queue.

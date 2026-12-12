@@ -152,4 +152,5 @@ QUOTES: Final[list[str]] = [
     "I'm choking on my own rage here.",
     "Sleep! That's where I'm a Viking!",
     "The pointy kitty took it!",
+    "Well, that's the end of that chapter.",
 ]
