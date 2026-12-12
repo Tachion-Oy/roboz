@@ -8,7 +8,7 @@ from roboz.agent.background_agent import (
     BackgroundAgentStatus,
     run_background_agent,
 )
-from roboz.agent.core import Agent
+from roboz.agent.core import Agent, DefaultTool
 from roboz.agent.prompt_llm_tool import PromptLLMContext, prompt_llm
 from roboz.agent.nested_agent import run_nested_agent
 from roboz.agent.self_inspection import (
@@ -30,6 +30,7 @@ __all__ = [
     "BackgroundAgentPhase",
     "BackgroundAgentState",
     "BackgroundAgentStatus",
+    "DefaultTool",
     "OwnAgentContext",
     "SelfInspection",
     "SubagentsContext",
