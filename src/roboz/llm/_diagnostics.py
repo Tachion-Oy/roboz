@@ -15,6 +15,7 @@ from roboz.runtime.observability import (
     RuntimeEventKind,
     RuntimeEventLevel,
 )
+from roboz.runtime.events import RuntimeObservation
 from roboz.runtime.pipe import EventPipe
 from roboz.llm.endpoints import (
     LLMEndpoint,
@@ -209,12 +210,14 @@ def emit_llm_runtime_event(
     """
     if pipe is None:
         return
-    pipe.emit_runtime_event(
-        category=RuntimeEventCategory.LLM,
-        kind=kind,
-        level=level,
-        message=message,
-        data=data,
+    pipe(
+        RuntimeObservation(
+            category=RuntimeEventCategory.LLM,
+            kind=kind,
+            level=level,
+            message=message,
+            data=data,
+        )
     )
 
 

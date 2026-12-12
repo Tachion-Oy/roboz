@@ -10,7 +10,7 @@ from pydantic import ConfigDict, Field
 
 from roboz.dependencies import ExecutableDependency, ExternalDependency
 from roboz.models import Empty, Message, Str
-from roboz.runtime import EventPipe
+from roboz.runtime import EventPipe, ScriptOutput
 from roboz.shed.identifiers import RUN_SHELL_COMMAND_TOOL_NAME
 from roboz.shed.models import (
     ActionVerdict,
@@ -133,7 +133,7 @@ def execute_shell_command(
             ctx.policy,
             ctx.pipe.raise_if_cancelled,
         ),
-        ctx.pipe.emit_script_output,
+        lambda text: ctx.pipe(ScriptOutput(text)),
     )
     succeeded = completion.status == "success"
     if completion.exit_code is None:

@@ -53,7 +53,7 @@ from roboz.runtime._external import (
     ControlSignal,
     run_cancellable_external_call,
 )
-from roboz.runtime.events import MessageDeltaEvent, RuntimeEvent
+from roboz.runtime.events import MessageDelta, MessageDeltaEvent, RuntimeEvent
 from roboz.runtime import LOG_DATA_ATTRIBUTE
 from roboz.runtime.observability import LifecycleKind, RuntimeEventLevel
 from roboz.runtime.pipe import EventPipe
@@ -1230,7 +1230,7 @@ def test_interrupted_stream_cannot_emit_late_chunks_after_next_stream_starts() -
     )
 
     def on_delta(delta: str) -> None:
-        pipe.emit_message_delta(delta)
+        pipe(MessageDelta(delta))
         if delta == "old-before-interrupt":
             first_old_delta_seen.set()
         if delta == "old-after-interrupt":
@@ -1262,7 +1262,7 @@ def test_interrupted_stream_cannot_emit_late_chunks_after_next_stream_starts() -
 
     pipe.clear_interrupt()
     next_message_id = pipe.start_message()
-    pipe.emit_message_delta("new-stream")
+    pipe(MessageDelta("new-stream"))
     allow_old_stream_to_continue.set()
     thread.join(timeout=1.0)
     assert not late_old_delta_seen.wait(timeout=0.5)
@@ -1465,7 +1465,7 @@ def test_emit_llm_runtime_event_does_not_write_a_python_log(
             data={"token_input": 2, "token_output": 4},
         )
 
-    pipe.emit_runtime_event.assert_called_once()
+    pipe.assert_called_once()
     assert caplog.records == []
 
 
@@ -2368,7 +2368,7 @@ def test_call_llm_api_streaming_retries_after_output_when_superseded() -> None:
     content, _ = call_llm_api(
         endpoint,
         [Message(role=Role.USER, content="hello")],
-        on_delta=pipe.emit_message_delta,
+        on_delta=lambda delta: pipe(MessageDelta(delta)),
         pipe=pipe,
         start_replacement_stream=restart_stream,
         max_attempts=3,

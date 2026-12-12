@@ -6,6 +6,7 @@ from typing import Self
 from roboz.dependencies import ExternalDependency
 from roboz.llm import EndpointLike, call_llm_api, get_completion
 from roboz.models import Empty, Invoke, Message
+from roboz.runtime.events import MessageDelta
 from roboz.runtime.pipe import EventPipe
 from roboz.tooling.context import HasExternalDependencies, Materializable
 from roboz.tooling.core import Tool
@@ -47,7 +48,7 @@ def prompt_llm(
         call_llm_api=lambda x: call_llm_api(
             endpoint,
             x,
-            on_delta=ctx.pipe.emit_message_delta,
+            on_delta=lambda delta: ctx.pipe(MessageDelta(delta)),
             pipe=ctx.pipe,
             notify_image_omission=True,
             start_replacement_stream=start_stream_attempt,

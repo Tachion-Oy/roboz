@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 from threading import Lock, current_thread
-from typing import Any, Callable, Final, Literal, Sequence
+from typing import Callable, Final, Literal, Sequence
 from uuid import uuid4
 
 from roboz.exceptions import (
@@ -17,16 +17,19 @@ from roboz.models import Message
 from roboz.runtime.observability import (
     CapabilityKind,
     RuntimeEventCategory,
-    RuntimeEventKind,
     RuntimeEventLevel,
 )
 from roboz.runtime.events import (
     EventSink,
+    MessageDelta,
     MessageDeltaEvent,
     MessageEvent,
     PipeEvent,
+    PipeInput,
     RunLifecycleEvent,
     RuntimeEvent,
+    RuntimeObservation,
+    ScriptOutput,
     ScriptOutputEvent,
 )
 from roboz.runtime._external import ControlSignal
@@ -234,12 +237,14 @@ class EventPipe:
             "Your conversation text is still available."
         )
         logger.info("%s", message)
-        self.emit_runtime_event(
-            category=RuntimeEventCategory.LLM,
-            kind=CapabilityKind.IMAGES_OMITTED,
-            level=RuntimeEventLevel.INFO,
-            message=message,
-            data={"endpoint": endpoint, "model": model},
+        self(
+            RuntimeObservation(
+                category=RuntimeEventCategory.LLM,
+                kind=CapabilityKind.IMAGES_OMITTED,
+                level=RuntimeEventLevel.INFO,
+                message=message,
+                data={"endpoint": endpoint, "model": model},
+            )
         )
 
     def start_message(self) -> str:
@@ -248,7 +253,7 @@ class EventPipe:
         self._current_message_chunk_index = 0
         return self._current_message_id
 
-    def emit_message(self, message: Message) -> None:
+    def _emit_message(self, message: Message) -> None:
         """Emit one complete conversation message in sequence order."""
         self._sequence += 1
         message_id = self._current_message_id
@@ -257,7 +262,7 @@ class EventPipe:
             self._current_message_chunk_index = 0
         self._emit(MessageEvent(message, self._sequence, message_id=message_id))
 
-    def emit_message_delta(self, delta: str) -> None:
+    def _emit_message_delta(self, delta: str) -> None:
         """Emit a nonempty streamed assistant delta for the current message."""
         if self.dry_run:
             return
@@ -280,7 +285,7 @@ class EventPipe:
             )
         )
 
-    def emit_script_output(self, content: str) -> None:
+    def _emit_script_output(self, content: str) -> None:
         """Emit raw script output in sequence order, naming the running tool."""
         self._sequence += 1
         self._emit(
@@ -289,28 +294,20 @@ class EventPipe:
             )
         )
 
-    def emit_runtime_event(
-        self,
-        *,
-        category: RuntimeEventCategory,
-        kind: RuntimeEventKind,
-        level: RuntimeEventLevel,
-        message: str,
-        data: dict[str, Any] | None = None,
-    ) -> None:
+    def _emit_runtime_event(self, observation: RuntimeObservation) -> None:
         """Emit one structured runtime observation unless this is a dry run."""
         if self.dry_run:
             return
         self._sequence += 1
         self._emit(
             RuntimeEvent(
-                category=category,
-                kind=kind,
-                level=level,
-                message=message,
+                category=observation.category,
+                kind=observation.kind,
+                level=observation.level,
+                message=observation.message,
                 sequence=self._sequence,
                 agent_name=self._current_agent_name,
-                data=data,
+                data=observation.data,
             )
         )
 
@@ -407,6 +404,16 @@ class EventPipe:
         for sink in sinks:
             sink(event)
 
-    def __call__(self, message: Message) -> None:
-        """Emit a complete message without altering its persisted content."""
-        self.emit_message(message)
+    def __call__(self, item: PipeInput) -> None:
+        """Emit one item as its event, in sequence order."""
+        match item:
+            case Message():
+                self._emit_message(item)
+            case MessageDelta():
+                self._emit_message_delta(item.delta)
+            case ScriptOutput():
+                self._emit_script_output(item.content)
+            case RuntimeObservation():
+                self._emit_runtime_event(item)
+            case _:
+                raise TypeError(f"an event pipe does not take {type(item).__name__}")

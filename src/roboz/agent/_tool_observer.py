@@ -20,6 +20,7 @@ from roboz.runtime.observability import (
     RuntimeEventKind,
     RuntimeEventLevel,
 )
+from roboz.runtime.events import RuntimeObservation
 from roboz.runtime.pipe import EventPipe
 from roboz.tooling.core import Tool
 
@@ -138,12 +139,14 @@ class ToolInvocationObserver:
             f"Tool call {kind}: {tool.name} (agent={self._agent_name}{suffix})",
             log_data,
         )
-        self._pipe.emit_runtime_event(
-            category=RuntimeEventCategory.TOOL,
-            kind=kind,
-            level=level,
-            message=f"{message}: {tool.name}",
-            data=observation,
+        self._pipe(
+            RuntimeObservation(
+                category=RuntimeEventCategory.TOOL,
+                kind=kind,
+                level=level,
+                message=f"{message}: {tool.name}",
+                data=observation,
+            )
         )
 
 

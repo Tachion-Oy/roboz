@@ -75,6 +75,32 @@ class RuntimeEvent:
     data: dict[str, Any] | None = None
 
 
+@dataclass(frozen=True)
+class ScriptOutput:
+    """Raw output a tool prints while it runs."""
+
+    content: str
+
+
+@dataclass(frozen=True)
+class MessageDelta:
+    """One streamed fragment of the assistant's answer."""
+
+    delta: str
+
+
+@dataclass(frozen=True)
+class RuntimeObservation:
+    """Structured lifecycle observation for a tool or model call."""
+
+    category: RuntimeEventCategory
+    kind: RuntimeEventKind
+    level: RuntimeEventLevel
+    message: str
+    data: dict[str, Any] | None = None
+
+
+PipeInput = Message | MessageDelta | ScriptOutput | RuntimeObservation
 PipeEvent = (
     MessageEvent
     | RunLifecycleEvent

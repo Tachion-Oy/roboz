@@ -21,7 +21,7 @@ from roboz.llm import (
     resolve_endpoint,
 )
 from roboz.models import NO_TRUNCATION, BaseNames, Message, Role, Str, render_content
-from roboz.runtime import EventPipe, log_with_data
+from roboz.runtime import EventPipe, ScriptOutput, log_with_data
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +49,7 @@ def _show(pipe: EventPipe | None, title: str, text: str) -> None:
     if len(text) > _SHOWN_MAX_CHARS:
         hidden = len(text) - _SHOWN_MAX_CHARS
         shown = f"{text[:_SHOWN_MAX_CHARS]}\n[{hidden} more characters not shown]"
-    pipe.emit_script_output(f"--- {title} · {len(text)} characters ---\n{shown}\n\n")
+    pipe(ScriptOutput(f"--- {title} · {len(text)} characters ---\n{shown}\n\n"))
 
 
 def conversation_text(messages: list[Message]) -> str:
