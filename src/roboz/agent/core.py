@@ -90,7 +90,6 @@ class AgentInputs(TypedDict, total=False):
     tools: Sequence[Tool]
     skills: Sequence[Skill]
     system_prompt: str
-    auto_loaded_skills: Sequence[Skill] | None
     automatic_tool_prompt: bool
     mode: AgentMode
     custom_prompt_user_tool: Tool | None
@@ -125,7 +124,6 @@ class Agent(HasExternalDependencies):
         tools: Sequence[Tool | Sequence[Tool]] | None = None,
         skills: Sequence[Skill] | None = None,
         system_prompt: str = "",
-        auto_loaded_skills: Sequence[Skill] | None = None,
         automatic_tool_prompt: bool = True,
         mode: AgentMode = AgentMode.STEERABLE,
         custom_prompt_user_tool: Tool | None = None,
@@ -148,7 +146,6 @@ class Agent(HasExternalDependencies):
             agent_name=self.name, pipe=self.pipe
         )
         self.skills = skills
-        self.auto_loaded_skills = auto_loaded_skills
         self.system_prompt = system_prompt
         self.automatic_tool_prompt = automatic_tool_prompt
         self._init_execution_mode(
@@ -163,7 +160,6 @@ class Agent(HasExternalDependencies):
         self.passive_tools: dict[str, Tool] = {}
         self.messages: list[Message] = []
         self._skills: dict[str, Skill] = {}
-        self._auto_loaded_skills: dict[str, Skill] = {}
         self._loaded_skills: set[Skill] = set()
         self.tool_queue: SimpleQueue[
             tuple[Tool | Sequence[Tool] | Skill, bool]
@@ -176,15 +172,10 @@ class Agent(HasExternalDependencies):
             [self.prompt_user_tool], "tool", [t for t in self.tools if not t.default]
         )
         all_tools = self._append_tools_reducer(skills, "skill", all_tools)
-        all_tools = self._append_tools_reducer(auto_loaded_skills, "skill", all_tools)
         self._init_tools(tools=all_tools, skill=None)
 
         if skills is not None:
             self._skills = {skill.name: skill for skill in skills}
-        if auto_loaded_skills is not None:
-            self._auto_loaded_skills = {
-                skill.name: skill for skill in auto_loaded_skills
-            }
 
         self.full_system_prompt = self._get_full_system_prompt(
             self.automatic_tool_prompt
@@ -257,14 +248,14 @@ class Agent(HasExternalDependencies):
         use_generated_tool_instructions,
     ) -> str:
         if use_generated_tool_instructions and self.system_prompt:
-            auto_loaded_names = set(self._auto_loaded_skills)
+            auto_loaded_names = {s.name for s in self._skills.values() if s.auto_load}
             tools_for_prompt = [
                 t for t in self.active_tools.values() if t.name not in auto_loaded_names
             ]
             return get_agentic_system_prompt(
                 system_prompt=self.system_prompt,
                 tools=tools_for_prompt,
-                skills=list(self._skills.values()),
+                skills=[s for s in self._skills.values() if not s.auto_load],
                 allow_user_input=self.mode.allows_user_interaction,
             )
         return self.system_prompt
@@ -278,7 +269,6 @@ class Agent(HasExternalDependencies):
             "tools": self.tools,
             "skills": list(self._skills.values()),
             "system_prompt": self.system_prompt,
-            "auto_loaded_skills": list(self._auto_loaded_skills.values()),
             "automatic_tool_prompt": self.automatic_tool_prompt,
             "mode": self.mode,
             "custom_prompt_user_tool": (
@@ -345,10 +335,7 @@ class Agent(HasExternalDependencies):
             *self.passive_tools.values(),
         ]
         if include_lazy_skills:
-            for skill in (
-                *tuple(self.skills or ()),
-                *tuple(self.auto_loaded_skills or ()),
-            ):
+            for skill in self.skills or ():
                 tools.extend(skill.tools)
 
         return dedupe_external_dependencies(
@@ -463,7 +450,7 @@ class Agent(HasExternalDependencies):
             item, available = self.tool_queue.get_nowait()
             if isinstance(item, Skill):
                 names = {item.name, *(t.name for t in item.tools if not t.chained_to)}
-                known = self._skills | self._auto_loaded_skills | skills
+                known = self._skills | skills
                 if available and item.name not in known:
                     skills[item.name] = item
                     tools.append(item.get_skill_as_tool())
@@ -580,9 +567,7 @@ class Agent(HasExternalDependencies):
         """
         if not isinstance(output, Invoke):
             return
-        if (
-            skill := (self._skills | self._auto_loaded_skills).get(output.action)
-        ) is not None:
+        if (skill := self._skills.get(output.action)) is not None:
             if skill in self._loaded_skills:
                 return
             if (
@@ -597,14 +582,15 @@ class Agent(HasExternalDependencies):
 
     def auto_load_skills(self):
         """Load configured automatic skills and emit their instruction messages."""
-        if self._auto_loaded_skills:
+        auto_loaded = [s for s in self._skills.values() if s.auto_load]
+        if auto_loaded:
             self.append_and_pipe(
                 get_finalized_message(
                     Str(value=AUTO_LOAD_SKILLS_BANNER),
                     message_kind=MessageKind.AUTO_LOAD_BANNER,
                 )
             )
-        for skill in self._auto_loaded_skills.values():
+        for skill in auto_loaded:
             output = Invoke.model_validate(
                 {
                     "action": skill.name,

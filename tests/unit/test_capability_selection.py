@@ -86,17 +86,16 @@ def test_selection_and_loading_belong_to_each_definition_and_future_builds():
     first.set_capability_selection({"guide": SkillLoading.ON_DEMAND})
     second.set_capability_selection({"guide": SkillLoading.AUTOMATIC})
     lazy, _ = first.build()
+    assert lazy.skills[0] is skill and not skill.auto_load
     automatic, _ = second.build()
-    assert lazy.skills == [skill] and not lazy.auto_loaded_skills
-    assert automatic.auto_loaded_skills == [skill] and not automatic.skills
-    assert lazy.skills[0] is skill and automatic.auto_loaded_skills[0] is skill
+    assert automatic.skills[0] is skill and skill.auto_load
     assert skill.tools == [embedded]
     assert shared.loading is SkillLoading.ON_DEMAND
 
     first.set_capability_selection({})
     disabled, _ = first.build()
-    assert not disabled.skills and not disabled.auto_loaded_skills
-    assert lazy.skills == [skill] and automatic.auto_loaded_skills == [skill]
+    assert not disabled.skills
+    assert lazy.skills == [skill] and automatic.skills == [skill]
     assert second.capability_selection == {"guide": SkillLoading.AUTOMATIC}
 
 

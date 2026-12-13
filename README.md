@@ -606,8 +606,8 @@ permissions = PermissionPolicy(
 file_skill = filesystem_skill(FilesystemContext(permissions=permissions, pipe=pipe))
 ```
 
-Pass `file_skill` in the agent's `auto_loaded_skills` for startup activation,
-or `skills` for on-demand activation, and pass `pipe` as its `event_pipe`. The
+Pass `file_skill` in the agent's `skills` for on-demand activation, setting
+`file_skill.auto_load = True` first for startup activation, and pass `pipe` as its `event_pipe`. The
 skill already contains all three tool chains. `Filesystem()` derives the policy and
 pipe from its owning deployment and registers the complete skill automatically.
 `Filesystem(loading=SkillLoading.ON_DEMAND)` offers the complete skill for

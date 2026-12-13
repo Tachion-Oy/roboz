@@ -107,7 +107,6 @@ class _BuiltCapabilities:
 
     tools: list[Tool] = field(default_factory=list)
     skills: list[Skill] = field(default_factory=list)
-    auto_loaded_skills: list[Skill] = field(default_factory=list)
 
 
 class DeployableAgent(HasExternalDependencies):
@@ -407,8 +406,7 @@ class DeployableAgent(HasExternalDependencies):
             built = definition._build_capabilities(
                 pipe, {capability.name: True for capability in definition.capabilities}
             )
-            skills = (*built.skills, *built.auto_loaded_skills)
-            skill_tools = [tool for skill in skills for tool in skill.tools]
+            skill_tools = [tool for skill in built.skills for tool in skill.tools]
             default_first = sorted(built.tools, key=lambda tool: not tool.default)
             for tool in (*default_first, *skill_tools):
                 resources.extend(tool.external_dependencies())
@@ -426,8 +424,8 @@ class DeployableAgent(HasExternalDependencies):
             loading = capability.loading if choice is True else choice
             for value in capability.build(self, pipe):
                 if isinstance(value, Skill):
-                    automatic = loading is SkillLoading.AUTOMATIC
-                    (built.auto_loaded_skills if automatic else built.skills).append(value)
+                    value.auto_load = loading is SkillLoading.AUTOMATIC
+                    built.skills.append(value)
                 else:
                     built.tools.extend(Tool.to_tool_list([value]))
         return built
@@ -483,7 +481,6 @@ class DeployableAgent(HasExternalDependencies):
             system_prompt=self.system_prompt,
             tools=built.tools,
             skills=built.skills,
-            auto_loaded_skills=built.auto_loaded_skills,
             initial_messages=self.initial_messages,
         )
         agent.add(tools=[inspect_self(OwnAgentContext(agent=agent))])

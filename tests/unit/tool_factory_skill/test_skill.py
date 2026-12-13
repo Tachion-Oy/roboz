@@ -274,3 +274,10 @@ def test_get_skill_as_tool_closure():
 
     assert skill_tool_2.name == "test_skill_2"
     assert "Do something 2!" in skill_tool_2(Empty(), []).value
+
+
+def test_auto_load_is_off_unless_given_and_kept_by_a_copy():
+    skill = Skill(name="guide", description="Guide", instructions="Help.")
+    assert not skill.auto_load and not skill.copy().auto_load
+    skill.auto_load = True
+    assert skill.copy().auto_load

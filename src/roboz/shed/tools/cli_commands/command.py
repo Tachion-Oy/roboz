@@ -111,7 +111,7 @@ def get_run_file_command(
     names, preserving spaces and backslashes. Only the entry tool is exposed to
     the agent; permission checks and execution are automatic chained steps.
     For a complete instruction-and-tool bundle, use
-    roboz.shed.skills.filesystem_skill(ctx) in auto_loaded_skills or skills
+    roboz.shed.skills.filesystem_skill(ctx) in the agent's skills
     instead of registering this chain separately. Filesystem binds that skill
     automatically. The retained cli_skill_name argument names the guidance
     referenced in this standalone tool's description.

@@ -99,6 +99,7 @@ def test_subagents_are_named_briefed_and_report_through_the_notes() -> None:
         description="Read pages.",
         instructions="Cite every source.",
         tools=[read_page],
+        auto_load=True,
     )
     team = _team([web_search], [reading])
 

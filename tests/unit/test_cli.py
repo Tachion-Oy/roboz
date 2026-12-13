@@ -43,7 +43,7 @@ def test_examples_import_and_execute_together_in_a_deployment(tmp_path, monkeypa
         definition.set_agent_endpoint(MockLLMEndpoint([]))
         definition.set_capability_selection({})
         agent, _ = definition.build()
-        assert not agent.skills and not agent.auto_loaded_skills
+        assert not agent.skills
         assert not any(t.name.startswith("get_simpsons") for t in agent.tools)
 
         for loading in (SkillLoading.ON_DEMAND, SkillLoading.AUTOMATIC):
@@ -58,7 +58,8 @@ def test_examples_import_and_execute_together_in_a_deployment(tmp_path, monkeypa
             })
             agent, _ = definition.build()
             assert "get_simpsons_quotes" in {t.name for t in agent.tools}
-            assert bool(agent.auto_loaded_skills) == (loading is SkillLoading.AUTOMATIC)
+            (built,) = agent.skills
+            assert built.auto_load == (loading is SkillLoading.AUTOMATIC)
             result, _ = agent.invoke()
             assert result.value in QUOTES
 

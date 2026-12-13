@@ -54,9 +54,9 @@ class SubagentsContext(HasExternalDependencies):
     """One team of identical subagents, owned by the agent whose pipe this is.
 
     Members are called ``<name>_1``, ``<name>_2`` and so on. Each holds the
-    given tools, loads the given skills when it starts, saves its conversation
-    in a folder of that name next to its owner's, and is cancelled when the
-    owner's run stops.
+    given tools and skills, saves its conversation in a folder of that name
+    next to its owner's, and is cancelled when the owner's run stops. A skill
+    whose ``auto_load`` is set loads when the member starts.
     """
 
     name: str
@@ -171,7 +171,7 @@ def control_subagents(
                 ),
                 agent_endpoint=get_active_agent_endpoint(),
                 tools=[*ctx.tools, share, read_shared_notes(ctx), *stop_after(share)],
-                auto_loaded_skills=ctx.skills,
+                skills=ctx.skills,
                 event_sinks=[
                     partial(announce, name),
                     *default_event_sinks(

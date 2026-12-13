@@ -91,10 +91,10 @@ def test_compaction_follows_selection_without_initializing_idle_models():
 
 
 @pytest.mark.parametrize(
-    ("loading", "field"),
-    [(None, "auto_loaded_skills"), (SkillLoading.ON_DEMAND, "skills")],
+    ("loading", "auto"),
+    [(None, True), (SkillLoading.ON_DEMAND, False)],
 )
-def test_context_maintenance_is_a_skill_with_the_configured_threshold(loading, field):
+def test_context_maintenance_is_a_skill_with_the_configured_threshold(loading, auto):
     from roboz.shed.capabilities import ContextMaintenance
 
     capability = (
@@ -109,8 +109,8 @@ def test_context_maintenance_is_a_skill_with_the_configured_threshold(loading, f
     )
     definition.set_agent_endpoint(MockLLMEndpoint([], max_context_tokens=1000))
     agent, _ = definition.build()
-    (skill,) = getattr(agent, field)
-    assert skill.name == "context_maintenance"
+    (skill,) = agent.skills
+    assert skill.name == "context_maintenance" and skill.auto_load is auto
     assert agent.default_tools == []
 
 

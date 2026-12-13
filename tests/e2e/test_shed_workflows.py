@@ -374,7 +374,7 @@ def test_filesystem_capability_writes_and_removes_with_its_skill(tmp_path):
         )
     )
     agent, _ = definition.build()
-    assert [skill.name for skill in agent.auto_loaded_skills] == ["filesystem"]
+    assert [(skill.name, skill.auto_load) for skill in agent.skills] == [("filesystem", True)]
     assert "run_file_command" not in {tool.name for tool in agent.active_tools.values()}
     _, messages = agent.invoke()
     active_names = {tool.name for tool in agent.active_tools.values()}
