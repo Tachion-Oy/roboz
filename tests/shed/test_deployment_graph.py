@@ -36,7 +36,7 @@ def test_child_slot_selects_invocation_behavior(background):
 
     class Work(Capability):
         def __init__(self):
-            super().__init__(name="work", default=True)
+            super().__init__(name="work")
 
         @property
         def required_attributes(self):
@@ -45,7 +45,7 @@ def test_child_slot_selects_invocation_behavior(background):
         def build(self, agent, pipe):
             pipes.append(pipe)
 
-            @tool
+            @tool(default=True)
             def work(input: Empty, messages: list[Message]) -> Stop:
                 threads.append(current_thread())
                 entered.set()

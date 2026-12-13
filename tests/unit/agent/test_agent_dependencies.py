@@ -30,6 +30,7 @@ def _agent(*, endpoint=None) -> Agent:
     active = _bound("active")
     passive = _bound("passive").copy(chained_to=active)
     default = _bound("default")
+    default.default = True
     skill = Skill(
         name="lazy_skill",
         description="lazy",
@@ -39,9 +40,8 @@ def _agent(*, endpoint=None) -> Agent:
     return Agent(
         name="dependency_agent",
         system_prompt="Use dependencies.",
-        tools=[active, passive],
+        tools=[active, passive, default],
         skills=[skill],
-        default_tools=[default],
         agent_endpoint=endpoint
         or LLMEndpoint(
             client=SimpleNamespace(models=object(), chat=object(), close=lambda: None),

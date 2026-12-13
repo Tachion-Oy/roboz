@@ -42,7 +42,7 @@ from roboz.tools import stop, stop_after
 call_counts = defaultdict(list)
 
 
-@tool
+@tool(default=True)
 def default_tool(input: Empty, messages: list[Message]) -> Empty:
     call_counts["default_tool"].append(1)
     return Empty()
@@ -92,7 +92,7 @@ def noop_entry(input: Empty, messages: list[Message]) -> Str:
     return Str(value="ok")
 
 
-@factory
+@factory(default=True)
 def default_emit_integration(
     input: Empty, messages: list[Message], ctx: list[int]
 ) -> Str:
@@ -146,11 +146,10 @@ def agent():
     return Agent(
         name="fixture_agent",
         description="Fixture agent description.",
-        tools=tools,
+        tools=[*tools, default_tool],
         system_prompt="prompt",
         agent_endpoint=MockLLMEndpoint(script),
         custom_prompt_user_tool=tool_g,
-        default_tools=[default_tool],
         skills=[skill],
         auto_loaded_skills=[auto_skill],
         initial_messages=None,
@@ -277,13 +276,13 @@ def test_invoke_pipe_cancelled_between_tools_stops_before_next_tool(
     calls: list[str] = []
     agent: Agent
 
-    @tool
+    @tool(default=True)
     def cancel_after_first(input: Empty, messages: list[Message]) -> Empty:
         calls.append("cancel_after_first")
         agent.pipe.cancel()
         return Empty()
 
-    @tool
+    @tool(default=True)
     def must_not_run(input: Empty, messages: list[Message]) -> Stop:
         calls.append("must_not_run")
         return Stop()
@@ -292,8 +291,7 @@ def test_invoke_pipe_cancelled_between_tools_stops_before_next_tool(
     agent = Agent(
         name="cancel_between_tools",
         mode=AgentMode.DETERMINISTIC,
-        default_tools=[cancel_after_first, must_not_run],
-        tools=[],
+        tools=[cancel_after_first, must_not_run],
         system_prompt="",
         agent_endpoint=None,
         initial_messages=None,
@@ -883,16 +881,15 @@ def test_disabled_automatic_tool_prompt_uses_only_configured_system_prompt():
 
 
 def test_deterministic_agent_allows_empty_system_prompt():
-    @tool
+    @tool(default=True)
     def default_stop(input: Empty, messages: list[Message]) -> Stop:
         return Stop(value="done")
 
     agent = Agent(
         name="deterministic_empty_prompt",
         mode=AgentMode.DETERMINISTIC,
-        tools=[stop],
+        tools=[stop, default_stop],
         system_prompt="",
-        default_tools=[default_stop],
         agent_endpoint=MockLLMEndpoint(
             [dict(action="stop", rationale="", value="unused")]
         ),
@@ -1094,12 +1091,12 @@ def test_default_tools_run_in_order():
         calls.append("entry")
         return Str(value="x")
 
-    @tool
+    @tool(default=True)
     def d1(input: Empty, messages: list[Message]) -> Str:
         calls.append("d1")
         return Str(value="1")
 
-    @tool
+    @tool(default=True)
     def d2(input: Str, messages: list[Message]) -> Str:
         calls.append("d2")
         return Str(value=input.value + "2")
@@ -1110,9 +1107,8 @@ def test_default_tools_run_in_order():
     ]
     a = Agent(
         name="default_tools_order",
-        tools=[entry, stop],
+        tools=[entry, stop, d1, d2],
         system_prompt="prompt",
-        default_tools=[d1, d2],
         agent_endpoint=MockLLMEndpoint(scripted),
         initial_messages=None,
     )
@@ -1125,7 +1121,7 @@ def test_default_tools_run_in_order():
 def test_default_only_tools_are_ordered_chain_roots():
     calls: list[str] = []
 
-    @tool
+    @tool(default=True)
     def first(input: Empty, messages: list[Message]) -> Str:
         calls.append("first")
         return Str(value="first output")
@@ -1135,7 +1131,7 @@ def test_default_only_tools_are_ordered_chain_roots():
         calls.append("after_first")
         return Empty()
 
-    @tool
+    @tool(default=True)
     def second(input: Empty, messages: list[Message]) -> Int:
         calls.append("second")
         return Int(value=2)
@@ -1148,8 +1144,7 @@ def test_default_only_tools_are_ordered_chain_roots():
     agent = Agent(
         name="default_chain_roots",
         mode=AgentMode.DETERMINISTIC,
-        tools=[after_first, after_second],
-        default_tools=[first, second],
+        tools=[first, after_first, second, after_second],
         agent_endpoint=None,
     )
 
@@ -1172,6 +1167,8 @@ def test_default_tool_cannot_be_chained_downstream():
     def downstream_default(input: Empty, messages: list[Message]) -> Stop:
         return Stop(value="done")
 
+    downstream_default.default = True
+
     with pytest.raises(
         ValueError,
         match="Default tool 'downstream_default' cannot declare chained_to",
@@ -1179,8 +1176,7 @@ def test_default_tool_cannot_be_chained_downstream():
         Agent(
             name="downstream_default",
             mode=AgentMode.DETERMINISTIC,
-            tools=[root],
-            default_tools=[downstream_default],
+            tools=[root, downstream_default],
             agent_endpoint=None,
         )
 
@@ -1189,13 +1185,13 @@ def test_deterministic_default_cycles_do_not_duplicate_the_first_tool():
     calls: list[str] = []
     cycles = 0
 
-    @tool
+    @tool(default=True)
     def first(input: Empty, messages: list[Message]) -> Str:
         del input, messages
         calls.append("first")
         return Str(value="first")
 
-    @tool
+    @tool(default=True)
     def second(input: Str, messages: list[Message]) -> Str | Stop:
         nonlocal cycles
         del input, messages
@@ -1210,7 +1206,7 @@ def test_deterministic_default_cycles_do_not_duplicate_the_first_tool():
         mode=AgentMode.DETERMINISTIC,
         automatic_tool_prompt=False,
         system_prompt="",
-        default_tools=[first, second],
+        tools=[first, second],
         agent_endpoint=None,
         initial_messages=None,
     )
@@ -1232,9 +1228,8 @@ def test_default_tool_integration_mixed_truncation():
     emitter = default_emit_integration([0])
     agent = Agent(
         name="mixed_truncation",
-        tools=[noop_entry, stop],
+        tools=[noop_entry, stop, emitter],
         system_prompt="test",
-        default_tools=[emitter],
         agent_endpoint=endpoint,
         initial_messages=None,
     )
@@ -1435,16 +1430,15 @@ def test_auto_loaded_skill_dependency_order():
 
 
 def test_agent_info(tmp_path):
-    tools = [tool_a, tool_b, tool_c, stop]
-    skills = [skill]
     default_tool2 = default_tool.copy(name="other_default")
+    tools = [tool_a, tool_b, tool_c, stop, default_tool, default_tool2]
+    skills = [skill]
     agent = Agent(
         name="test_agent_info",
         tools=tools,
         system_prompt="system_prompt for a testing agent",
         skills=skills,
         auto_loaded_skills=[auto_skill],
-        default_tools=[default_tool, default_tool2],
         agent_endpoint=MockLLMEndpoint(
             [dict(action="stop", rationale="", value="unused")]
         ),

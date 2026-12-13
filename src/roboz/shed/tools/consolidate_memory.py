@@ -178,7 +178,7 @@ def _not_consolidated_result(pending_count: int, *, superseded: bool = False) ->
     )
 
 
-@factory
+@factory(default=True)
 def consolidate_memory(
     input: All, messages: list[Message], ctx: ConsolidateMemoryContext
 ) -> Str:

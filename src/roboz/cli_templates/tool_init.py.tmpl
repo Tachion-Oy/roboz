@@ -15,7 +15,6 @@ class Quotes(Capability):
         super().__init__(
             name="$name",
             selectable=True,  # False makes this capability fixed.
-            default=False,  # True runs the tool before the model; this example stops the run.
         )
 
     def build(self, agent, pipe):

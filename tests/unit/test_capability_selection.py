@@ -185,7 +185,7 @@ def test_invalid_choices_leave_previous_selection_unchanged(choices, error):
 def test_selection_preserves_default_order_and_completes_each_chain():
     calls = []
 
-    @tool
+    @tool(default=True)
     def begin(input: Empty, messages: list[Message]) -> Str:
         calls.append("begin")
         return Str(value="done")
@@ -195,6 +195,8 @@ def test_selection_preserves_default_order_and_completes_each_chain():
         calls.append("follow")
         return input
 
+    default_stop = stop.copy()
+    default_stop.default = True
     agent = DeployableAgent(
         name="scheduled",
         mode=AgentMode.DETERMINISTIC,
@@ -202,20 +204,18 @@ def test_selection_preserves_default_order_and_completes_each_chain():
             _Returns(
                 name="chain",
                 selectable=True,
-                default=True,
                 value=(begin, follow),
             ),
             _Returns(
                 name="disabled",
                 selectable=True,
-                default=True,
                 value=begin.copy(name="disabled"),
             ),
-            _Returns(name="stop", selectable=True, default=True, value=stop),
+            _Returns(name="stop", selectable=True, value=default_stop),
         ),
     )
     agent.set_capability_selection({"stop": True, "chain": True})
     runtime, _ = agent.build()
-    assert runtime.default_tools == [begin, stop] and runtime.tools == [follow]
+    assert runtime.default_tools == [begin, default_stop]
     result, _ = runtime.invoke()
     assert result.value == "done" and calls == ["begin", "follow"]

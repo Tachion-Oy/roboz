@@ -13,6 +13,7 @@ from roboz.tooling._protocols import (
     ChainedToolDecoratorUnion,
     FactoryDecorator,
     FactoryToolFuncProtocol,
+    ToolDecorator,
     ToolFuncProtocol,
 )
 from roboz.tooling._typing import (
@@ -58,6 +59,10 @@ def tool[TInput: Empty, TOutput: Empty | Invoke | Stop, TOther: Empty | Stop](
 
 
 @overload
+def tool(*, default: bool) -> ToolDecorator: ...
+
+
+@overload
 def tool[TInput: Empty, TOther: Empty | Stop](
     func: None = None,
     *,
@@ -97,8 +102,10 @@ def tool[  # type: ignore[reportInconsistentOverload]
     chain_condition: (
         Callable[[TInput], bool] | Callable[[TInput | TOther], bool]
     ) = _always_chain,
+    *,
+    default: bool = False,
 ) -> Tool[TInput, TOutput] | ChainedToolDecoratorUnion[TInput, TOther]:
-    """Decorate a typed callable as a tool, optionally linked to parent tools."""
+    """Decorate a typed callable as a tool; default=True has the scheduler start it."""
 
     def decorator[TOut: Empty | Invoke | Stop](
         func: (
@@ -110,6 +117,7 @@ def tool[  # type: ignore[reportInconsistentOverload]
             chained_to=chained_to,
             chain_condition=chain_condition,
             description=_description_from_docstring(func),
+            default=default,
         )
         return t  # type: ignore[return-value]
 
@@ -120,6 +128,7 @@ def tool[  # type: ignore[reportInconsistentOverload]
         chained_to=chained_to,
         chain_condition=chain_condition,
         description=_description_from_docstring(func),
+        default=default,
     )
     return t
 
@@ -165,6 +174,8 @@ def factory[
 def factory(
     func: None = None,
     chained_to: None = None,
+    *,
+    default: bool = False,
 ) -> FactoryDecorator: ...
 
 
@@ -209,8 +220,10 @@ def factory[  # type: ignore[reportInconsistentOverload]
     chain_condition: (
         Callable[[TInput], bool] | Callable[[TInput | TOther], bool]
     ) = _always_chain,
+    *,
+    default: bool = False,
 ) -> Factory[TInput, TOutput, TCtx] | ChainedFactoryDecoratorUnion[TInput, TOther]:
-    """Decorate a context-aware callable as a reusable tool factory."""
+    """Decorate a context callable as a tool factory; default=True marks its tools."""
 
     def decorator[TOut: Empty | Invoke | Stop, TCtxOut](
         func: (
@@ -223,6 +236,7 @@ def factory[  # type: ignore[reportInconsistentOverload]
             chained_to=chained_to,  # type: ignore[arg-type]
             chain_condition=chain_condition,
             description=_description_from_docstring(func),
+            default=default,
         )
 
     if func is None:
@@ -233,6 +247,7 @@ def factory[  # type: ignore[reportInconsistentOverload]
         chained_to=chained_to,  # type: ignore[arg-type]
         chain_condition=chain_condition,
         description=_description_from_docstring(func),
+        default=default,
     )
 
 

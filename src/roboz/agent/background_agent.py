@@ -102,7 +102,7 @@ def _status(
     )
 
 
-@factory
+@factory(default=True)
 def run_background_agent(
     input: Empty, messages: list[Message], ctx: BackgroundAgentContext
 ) -> BackgroundAgentStatus:

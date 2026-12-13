@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from logging import getLogger
 from pathlib import Path
 from queue import SimpleQueue
@@ -83,13 +82,6 @@ from roboz.tools.interaction import NO_REPLY, prompt_user
 logger = getLogger(__name__)
 
 
-@dataclass(frozen=True)
-class DefaultTool:
-    """A tool queue entry that runs in every cycle instead of being called."""
-
-    tool: Tool
-
-
 class AgentInputs(TypedDict, total=False):
     """Optional fields for `Agent.copy(**...)`; each key replaces the copied value."""
 
@@ -101,7 +93,6 @@ class AgentInputs(TypedDict, total=False):
     auto_loaded_skills: Sequence[Skill] | None
     automatic_tool_prompt: bool
     mode: AgentMode
-    default_tools: Sequence[Tool] | None
     custom_prompt_user_tool: Tool | None
     agent_endpoint: EndpointLike | None
     initial_messages: Sequence[Path | str] | None
@@ -117,13 +108,13 @@ class Agent(HasExternalDependencies):
     run-scoped, process-scoped, or agent-specific callbacks before creating the
     agent; Agent does not construct or distinguish those scopes.
 
-    ``default_tools`` are scheduler-owned chain roots. The scheduler runs them in
-    configuration order whenever the current tool has no chained successor, then
-    repeats that sequence in the next cycle. A downstream tool may declare
-    ``chained_to=default_tool``; when that branch ends, scheduling resumes with the
-    next configured default. A default tool cannot itself declare ``chained_to``
-    because defaults cannot be downstream tools. Default-only tools remain hidden
-    from the model-facing active and passive registries.
+    Tools whose ``default`` is set are scheduler-owned chain roots, kept in
+    ``default_tools``. The scheduler runs them in configuration order whenever the
+    current tool has no chained successor, then repeats that sequence in the next
+    cycle. A downstream tool may declare ``chained_to=default_tool``; when that
+    branch ends, scheduling resumes with the next default. A default tool cannot
+    itself declare ``chained_to`` because defaults cannot be downstream tools.
+    Default tools remain hidden from the model-facing active and passive registries.
     """
 
     def __init__(
@@ -137,7 +128,6 @@ class Agent(HasExternalDependencies):
         auto_loaded_skills: Sequence[Skill] | None = None,
         automatic_tool_prompt: bool = True,
         mode: AgentMode = AgentMode.STEERABLE,
-        default_tools: Sequence[Tool] | None = None,
         custom_prompt_user_tool: Tool | None = None,
         agent_endpoint: EndpointLike | None,
         initial_messages: Sequence[Path | str] | None = None,
@@ -163,7 +153,6 @@ class Agent(HasExternalDependencies):
         self.automatic_tool_prompt = automatic_tool_prompt
         self._init_execution_mode(
             mode=mode,
-            default_tools=default_tools,
             custom_prompt_user_tool=custom_prompt_user_tool,
             agent_endpoint=agent_endpoint,
         )
@@ -177,14 +166,14 @@ class Agent(HasExternalDependencies):
         self._auto_loaded_skills: dict[str, Skill] = {}
         self._loaded_skills: set[Skill] = set()
         self.tool_queue: SimpleQueue[
-            tuple[Tool | Sequence[Tool] | Skill | DefaultTool, bool]
+            tuple[Tool | Sequence[Tool] | Skill, bool]
         ] = SimpleQueue()
         self.loaded_from_queue: list[str] = []
         self.unavailable: set[str] = set()
         self._ephemeral_default_tools: list[Tool] = []
 
         all_tools = self._append_tools_reducer(
-            [self.prompt_user_tool], "tool", self.tools
+            [self.prompt_user_tool], "tool", [t for t in self.tools if not t.default]
         )
         all_tools = self._append_tools_reducer(skills, "skill", all_tools)
         all_tools = self._append_tools_reducer(auto_loaded_skills, "skill", all_tools)
@@ -205,7 +194,6 @@ class Agent(HasExternalDependencies):
         self,
         *,
         mode: AgentMode,
-        default_tools: Sequence[Tool] | None,
         custom_prompt_user_tool: Tool | None,
         agent_endpoint: EndpointLike | None,
     ) -> None:
@@ -219,7 +207,7 @@ class Agent(HasExternalDependencies):
                 f"Agent '{self.name}' is {self.mode} but has an empty system prompt. "
                 "Model-driven flows require a non-empty system_prompt."
             )
-        self.default_tools = [] if default_tools is None else list(default_tools)
+        self.default_tools = [t for t in self.tools if t.default]
         if self.mode is AgentMode.DETERMINISTIC and not self.default_tools:
             raise ValueError("No default tools for a deterministic instance.")
         if (
@@ -293,7 +281,6 @@ class Agent(HasExternalDependencies):
             "auto_loaded_skills": list(self._auto_loaded_skills.values()),
             "automatic_tool_prompt": self.automatic_tool_prompt,
             "mode": self.mode,
-            "default_tools": self.default_tools,
             "custom_prompt_user_tool": (
                 None if not copy_mode.allows_user_interaction else self.prompt_user_tool
             ),
@@ -480,18 +467,14 @@ class Agent(HasExternalDependencies):
                 if available and item.name not in known:
                     skills[item.name] = item
                     tools.append(item.get_skill_as_tool())
-            elif isinstance(item, DefaultTool):
-                names = {item.tool.name}
-                if available and not names & registered:
-                    default_tools.append(item.tool)
-                    registered |= names
             else:
-                chain = [item] if isinstance(item, Tool) else list(item)
+                chain = Tool.to_tool_list([item])
                 names = {t.name for t in chain if not t.chained_to}
                 known = self.active_tools | self.passive_tools
                 new = [t for t in chain if t.id not in known]
                 if available and new and not names & registered:
-                    tools.extend(new)
+                    for t in new:
+                        (default_tools if t.default else tools).append(t)
                     registered |= names
             if available:
                 self.unavailable -= names

@@ -121,11 +121,11 @@ An agent is a loop that calls tools. Everything is defined as a tool: Skills,  b
 **A tool can be triggered in three ways:**
 - **Invoked by an agent**: The `prompt_llm` tool asks an LLM what to do next and its `Invoke` output always calls another tool. It is constructed internally for `AgentMode.STEERABLE` and `AgentMode.AUTONOMOUS` agents, but it is still just a tool.
 - **By chaining**. After an invoked tool has fired RoboZ checks if a chained tool with a *true* chain condition exists (for more than one *true* condition for a fork you get a runtime error). If yes, the output is passed on and the process repeats until the first broken chain or all chained tools are exhausted
-- **As default tools**. Defaults are called in order when no tools in a chain are left. A default cannot itself be chained to, so it cannot declare `chained_to`. The `prompt_llm` is then typically the last default tool for agentic processes.
+- **As default tools**. Defaults are called in order when no tools in a chain are left. A default cannot itself be chained to, so it cannot declare `chained_to`. The `prompt_llm` is then typically the last default tool for agentic processes. A tool is a default tool when its definition says so: `@tool(default=True)` or `@factory(default=True)`; pass it in `tools` like any other.
 
 The traditional agentic approach is then a special case of a RoboZ agent if one just has the `prompt_llm` as the default with no chaining. An `AgentMode.DETERMINISTIC` agent has no `prompt_llm`; its default tools perform tasks directly, allowing deterministic branching through chaining. This is useful for a background agent that performs periodic maintenance work. `AgentMode.STEERABLE` agents may ask the user for input, while `AgentMode.AUTONOMOUS` agents cannot.
 
-**Tools can be added and switched off while the agent runs.** A host puts `(item, available)` into `agent.tool_queue` from any thread, for example while the agent waits for the user's reply, where `item` is a tool, a tool chain, a skill or a `DefaultTool`, which wraps a tool that runs in every cycle instead of being called. Before the agent picks its next tool it applies everything queued in one step. An available item is added, and a queued skill loads on demand. The agent knows a tool by its name and a chain by the name of its root, so a copy of one it already has only switches that one on or off. An unavailable item stays registered but a call to it answers that the user switched it off; queue it as available to switch it back on. The model learns what changed by calling `inspect_self`, a tool bound to its own agent:
+**Tools can be added and switched off while the agent runs.** A host puts `(item, available)` into `agent.tool_queue` from any thread, for example while the agent waits for the user's reply, where `item` is a tool, a tool chain or a skill; a default tool is queued like any other. Before the agent picks its next tool it applies everything queued in one step. An available item is added, and a queued skill loads on demand. The agent knows a tool by its name and a chain by the name of its root, so a copy of one it already has only switches that one on or off. An unavailable item stays registered but a call to it answers that the user switched it off; queue it as available to switch it back on. The model learns what changed by calling `inspect_self`, a tool bound to its own agent:
 
 ```python
 from roboz.agent import OwnAgentContext, inspect_self
@@ -167,7 +167,7 @@ To see the above in practice see the [complex example](https://github.com/Tachio
 
 In the code example below we illustrate some of the features that make RoboZ different from other frameworks.
 
-**Tool chaining** is usually introduced via the decorator argument `chained_to`, which points from a downstream tool to the upstream tool whose output becomes its input (tools also possess a `.chain` method). The input/output contract must respect the class inheritance structure, so the upstream output must be a subclass of the downstream input. A possible `chain_condition` can be passed in, which by definition has access to the tool's input argument and returns a boolean. The chain condition must evaluate to at most one `true` condition, but it can evaluate to `false` on all links, in which case scheduling resumes with the next configured default. Defaults may be referenced as upstream parents without also appearing in `tools`, but cannot declare `chained_to` themselves. `AgentMode.STEERABLE` and `AgentMode.AUTONOMOUS` construct a `prompt_llm` tool backed by the agent endpoint; `AgentMode.DETERMINISTIC` uses the configured default tools.
+**Tool chaining** is usually introduced via the decorator argument `chained_to`, which points from a downstream tool to the upstream tool whose output becomes its input (tools also possess a `.chain` method). The input/output contract must respect the class inheritance structure, so the upstream output must be a subclass of the downstream input. A possible `chain_condition` can be passed in, which by definition has access to the tool's input argument and returns a boolean. The chain condition must evaluate to at most one `true` condition, but it can evaluate to `false` on all links, in which case scheduling resumes with the next configured default. Defaults may be referenced as upstream parents, but cannot declare `chained_to` themselves. `AgentMode.STEERABLE` and `AgentMode.AUTONOMOUS` construct a `prompt_llm` tool backed by the agent endpoint; `AgentMode.DETERMINISTIC` uses the configured default tools.
 
 The `escalate` is an example of a **tool factory**, which accepts context parameter `ctx` which is added to the tool's closure and calling the factory with a context argument returns a tool. A very common use case is a tool with an endpoint as a context. In RoboZ all llm **endpoints are instances**, so it is easy to have a specific endpoint for a tool, that is different from that of the agent, below we construct deterministic mock endpoints so that no API keys are required for the examples. Factories have precisely the same chaining arguments in their decorator as a tool.
 
@@ -328,8 +328,8 @@ that tool and wraps it in `CAPABILITY`; the skill example wraps its instructions
 and attached tool together. The examples return a Simpsons quote and stop the
 agent. They require no provider credentials or additional packages.
 
-Both capabilities are selectable. The tool declares `default=False`; changing
-it to `True` runs it before the model, which ends the run for this quote example.
+Both capabilities are selectable. Declaring the tool with `@tool(default=True)`
+runs it before the model, which ends the run for this quote example.
 The skill declares `loading=SkillLoading.ON_DEMAND`; use `SkillLoading.AUTOMATIC`
 to load its instructions and tool immediately when selected. Set
 `selectable=False` for a fixed capability.
@@ -411,20 +411,22 @@ attributes. Assign an `AgentMode` to `mode` and a tuple of paths or strings to
 sequence and stores a tuple. `set_attributes()` is for capability-specific
 configuration and cannot overwrite these structural fields.
 
-A capability states four settings in `super().__init__(...)`. Its `name` is
+A capability states three settings in `super().__init__(...)`. Its `name` is
 unique within an owning agent; `selectable=False`, the default, makes it fixed.
-A tool capability exposes a tool or intact chain; `default=True` adds its first
-tool to `default_tools`. Default roots run in declaration order; selection
-preserves that order. A skill capability gives `loading`, either
+A tool capability exposes tools or intact chains. A skill capability gives `loading`, either
 `SkillLoading.ON_DEMAND` or `SkillLoading.AUTOMATIC`; giving `loading` is what
-makes a capability a skill, and `default` does not apply to it.
-A skill's instructions and embedded tools always remain together. A tool that a
-skill capability's `build()` returns beside its skill joins `default_tools`: the
-scheduler runs it in every cycle and the model never sees it. It follows the
-capability's selection, not the skill's loading mode.
+makes a capability a skill.
+A skill's instructions and embedded tools always remain together.
+
+Either kind may return default tools from `build()`, alone or beside its other
+values. A tool is a default tool when its definition says so, with
+`@tool(default=True)` or `@factory(default=True)`; `factory(ctx, default=True)`
+says it for one tool. The scheduler starts them in every cycle, in declaration
+order, and the model never sees them; the tools in a chain declare their own
+`chained_to`. They follow the capability's selection, not the skill's loading mode.
 
 Inspect `agent.capabilities` without building tools: each has read-only `name`,
-`selectable`, `default`, `loading`, and a `kind` of `"tool"` or `"skill"`, so
+`selectable`, `loading`, and a `kind` of `"tool"` or `"skill"`, so
 callers can expose metadata directly. Selection
 belongs to the agent, not the shared capability: `capability_selection` is a
 read-only view, and `set_capability_selection(...)` replaces it for future builds.

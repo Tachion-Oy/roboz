@@ -228,7 +228,7 @@ class Compactification(Capability):
         timeout_s: float | None = None,
     ) -> None:
         """Keep configuration for fresh runtime bindings on each build."""
-        super().__init__(name="compactification", default=True)
+        super().__init__(name="compactification")
         self.endpoint = endpoint
         self.threshold_percent = threshold_percent
         self.timeout_s = timeout_s
@@ -315,7 +315,7 @@ class ConversationSnapshots(Capability):
         timeout_s: float = 300.0,
     ) -> None:
         """Keep configuration for fresh runtime bindings on each build."""
-        super().__init__(name="conversation_snapshots", default=True)
+        super().__init__(name="conversation_snapshots")
         self.endpoint = endpoint
         self.token_growth_threshold = token_growth_threshold
         self.max_chars = max_chars
@@ -387,7 +387,7 @@ class MemoryConsolidation(Capability):
         timeout_s: float = 300.0,
     ) -> None:
         """Keep configuration for fresh runtime bindings on each build."""
-        super().__init__(name="memory_consolidation", default=True)
+        super().__init__(name="memory_consolidation")
         self.endpoint = endpoint
         self.min_pending_snapshots = min_pending_snapshots
         self.max_pending_age_seconds = max_pending_age_seconds
@@ -454,7 +454,7 @@ class ArtifactRetention(Capability):
         max_memory_files: int = 10,
     ) -> None:
         """Keep configuration for fresh runtime bindings on each build."""
-        super().__init__(name="artifact_retention", default=True)
+        super().__init__(name="artifact_retention")
         self.max_log_files = max_log_files
         self.max_snapshot_files = max_snapshot_files
         self.max_memory_files = max_memory_files
@@ -506,7 +506,7 @@ class MaintenanceCadence(Capability):
         seconds: float = 120.0,
     ) -> None:
         """Keep configuration for fresh runtime bindings on each build."""
-        super().__init__(name="maintenance_cadence", default=True)
+        super().__init__(name="maintenance_cadence")
         self.seconds = seconds
 
     @property
@@ -534,7 +534,8 @@ class MaintenanceCadence(Capability):
                     seconds=self.seconds,
                     conversation_root=sandbox.project_logs_dir(),
                     agent_names=set(watched_agent_names),
-                )
+                ),
+                default=True,
             ).copy(name=SLEEP_TOOL_NAME),
         )
 

@@ -1,6 +1,6 @@
 import pytest
 
-from roboz.agent import Agent, DefaultTool, OwnAgentContext, inspect_self
+from roboz.agent import Agent, OwnAgentContext, inspect_self
 from roboz.llm.endpoints import MockLLMEndpoint
 from roboz.models import Empty, Message, Str
 from roboz.runtime.io import bind_api_user_io, reset_api_user_io
@@ -40,19 +40,15 @@ def waiting_agent():
         rounds: list[list[tuple]],
         tools: tuple = (),
         skills: tuple = (),
-        default_tools: tuple = (),
         wait_by_default: bool = False,
     ):
         host = HostAndUser(rounds)
         tokens.append(bind_api_user_io(host))
         host.agent = Agent(
             name="queue_agent",
-            tools=[*tools, stop],
+            tools=[*tools, stop]
+            + ([prompt_user_at_start("hello")] if wait_by_default else []),
             skills=skills,
-            default_tools=[
-                *default_tools,
-                *([prompt_user_at_start("hello")] if wait_by_default else []),
-            ],
             system_prompt="prompt",
             agent_endpoint=MockLLMEndpoint(script),
         )
@@ -64,8 +60,8 @@ def waiting_agent():
         reset_api_user_io(token)
 
 
-def _recording_tool(name: str, log: list[str]):
-    @tool
+def _recording_tool(name: str, log: list[str], default: bool = False):
+    @tool(default=default)
     def recording_tool(input: Empty, messages: list[Message]) -> Str:
         log.append(name)
         return Str(value=name)
@@ -323,7 +319,7 @@ def test_queued_default_tool_runs_before_the_next_turn_without_being_offered(
     log: list[str] = []
     agent = waiting_agent(
         [WAIT_FOR_USER, STOP],
-        rounds=[[(DefaultTool(_recording_tool("notes", log)), True)]],
+        rounds=[[(_recording_tool("notes", log, default=True), True)]],
     )
 
     agent.invoke()
@@ -341,8 +337,8 @@ def test_queued_default_tools_run_before_the_model_prompt_in_every_cycle(
         [WAIT_FOR_USER, dict(action="beta", rationale=""), STOP],
         rounds=[
             [
-                (DefaultTool(_recording_tool("notes", log)), True),
-                (DefaultTool(_recording_tool("watch", log)), True),
+                (_recording_tool("notes", log, default=True), True),
+                (_recording_tool("watch", log, default=True), True),
             ]
         ],
         tools=(_recording_tool("beta", log),),
@@ -363,9 +359,9 @@ def test_default_tool_queued_on_off_and_on_within_one_step_is_added_once(
         [WAIT_FOR_USER, STOP],
         rounds=[
             [
-                (DefaultTool(_recording_tool("notes", log)), True),
-                (DefaultTool(_recording_tool("notes", log)), False),
-                (DefaultTool(_recording_tool("notes", log)), True),
+                (_recording_tool("notes", log, default=True), True),
+                (_recording_tool("notes", log, default=True), False),
+                (_recording_tool("notes", log, default=True), True),
             ]
         ],
     )
@@ -378,7 +374,7 @@ def test_default_tool_queued_on_off_and_on_within_one_step_is_added_once(
 
 def test_default_tool_switched_off_stops_and_switched_on_runs_again(waiting_agent):
     log: list[str] = []
-    notes = DefaultTool(_recording_tool("notes", log))
+    notes = _recording_tool("notes", log, default=True)
     agent = waiting_agent(
         [WAIT_FOR_USER, WAIT_FOR_USER, WAIT_FOR_USER, STOP],
         rounds=[[(notes, True)], [(notes, False)], [(notes, True)]],
@@ -391,11 +387,11 @@ def test_default_tool_switched_off_stops_and_switched_on_runs_again(waiting_agen
 
 def test_copy_of_a_launch_time_default_tool_switches_it_off(waiting_agent):
     log: list[str] = []
-    notes = _recording_tool("notes", log)
+    notes = _recording_tool("notes", log, default=True)
     agent = waiting_agent(
         [WAIT_FOR_USER, STOP],
-        rounds=[[(DefaultTool(notes.copy()), False)]],
-        default_tools=(notes,),
+        rounds=[[(notes.copy(), False)]],
+        tools=(notes,),
     )
 
     agent.invoke()

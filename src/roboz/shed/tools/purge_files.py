@@ -78,7 +78,7 @@ def purge_files_by_threshold(
     )
 
 
-@factory
+@factory(default=True)
 def purge_files(input: All, messages: list[Message], ctx: PurgeFilesContext) -> Str:
     """Remove configured files that exceed the retention threshold."""
     del input, messages

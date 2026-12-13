@@ -80,14 +80,14 @@ def test_text_and_image_results_have_explicit_contracts():
 def test_text_model_completes_with_historical_images_without_recovery(mode):
     image = Image.from_bytes(b"historical pixels", media_type="image/png", name="old.png")
 
-    @tool
+    @tool(default=True)
     def load_history(input: Empty, messages: list[Message]) -> StrImage:
         """Restore an earlier image and its text."""
         return StrImage(value="Keep my text", images=[image])
 
     agent = Agent(
-        name="history", mode=mode, system_prompt="Continue with text.", tools=[stop],
-        default_tools=[load_history],
+        name="history", mode=mode, system_prompt="Continue with text.",
+        tools=[stop, load_history],
         agent_endpoint=MockLLMEndpoint([
             {"action": "stop", "rationale": "Done", "value": "text succeeded"},
         ]),
@@ -145,7 +145,7 @@ def test_chained_tools_receive_only_their_declared_image_fields(image_aware):
     reply = StrImage(value="Chart", images=[Image(url="https://example.com/chart.png")])
     received = []
 
-    @tool
+    @tool(default=True)
     def produce(input: Empty, messages: list[Message]) -> StrImage:
         """Produce a chart."""
         return reply
@@ -164,7 +164,7 @@ def test_chained_tools_receive_only_their_declared_image_fields(image_aware):
 
     agent = Agent(
         name="image_chain", mode=AgentMode.DETERMINISTIC, agent_endpoint=None,
-        default_tools=[produce], tools=[with_images if image_aware else text_only],
+        tools=[produce, with_images if image_aware else text_only],
     )
     result, messages = agent.invoke()
     assert result.value == "Chart"

@@ -220,7 +220,7 @@ def _compactify(
     )
 
 
-@factory
+@factory(default=True)
 def compactify_messages_when_needed(
     input: All, messages: list[Message], ctx: CompactionContext
 ) -> CompactifyStatus:

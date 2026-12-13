@@ -105,13 +105,14 @@ def test_inspection_uses_agent_tool_and_skill_coverage_and_first_resource():
     first = ExecutableDependency("same", display_name="first")
     later = ExecutableDependency("same", display_name="later")
     default = _resource_tool("default", first)
+    default.default = True
     duplicate = _resource_tool("duplicate", later)
     direct = _resource_tool("direct")
     unloaded = _resource_tool("unloaded")
     automatic = _resource_tool("automatic")
     features = (
         _Returns(name="direct", value=(direct, duplicate)),
-        _Returns(name="default", default=True, value=default),
+        _Returns(name="default", value=default),
         _Returns(
             name="lazy",
             loading=SkillLoading.ON_DEMAND,
@@ -207,10 +208,12 @@ def test_inspection_propagates_capability_construction_errors():
 
 
 def test_resource_free_definition_can_be_inspected_built_and_invoked():
+    default_stop = stop.copy()
+    default_stop.default = True
     definition = DeployableAgent(
         name="worker",
         mode=AgentMode.DETERMINISTIC,
-        capabilities=(_Returns(name="stop", default=True, value=stop),),
+        capabilities=(_Returns(name="stop", value=default_stop),),
     )
     definition.set_agent_endpoint(_endpoint("unused"))
     assert definition.external_dependencies() == ()
