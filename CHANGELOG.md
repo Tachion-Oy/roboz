@@ -2,15 +2,22 @@
 
 ## Unreleased
 
+- **Breaking:** a tool says itself that it is a default tool. Declare it with
+  `@tool(default=True)` or `@factory(default=True)`; `factory(ctx, default=...)`
+  overrides it for one tool, and a copy keeps it. `Agent(default_tools=...)` and
+  `DefaultTool` are removed: pass default tools in `tools` and put them in
+  `tool_queue` as they are.
 - **Breaking:** `Capability` no longer has a `default` setting or property.
-  `build()` returns `DefaultTool(tool)` or `DefaultTool((first, second))`, from
-  `roboz.agent`, for what the scheduler runs. A bare tool beside a skill is a
-  tool the model calls instead of a default tool: return
-  `(skill, DefaultTool(tool))` to keep it a default.
-- `build()` may mix tools, chains, default tools and skills. Its values are no
-  longer checked against the capability's `kind`.
-- `DefaultTool` also wraps a tool chain, so a default chain can be switched on
-  and off while the agent runs.
+  `build()` returns default tools like any other tool. A tool beside a skill is
+  a default tool only when it says so.
+- `build()` may mix tools, chains and skills. Its values are no longer checked
+  against the capability's `kind`.
+- A chain whose first tool is a default tool can be switched on and off while
+  the agent runs.
+- `run_background_agent`, `prompt_user_at_start` and Shed's
+  `snapshot_conversations`, `consolidate_memory`, `purge_files`,
+  `stop_when_watched_agents_inactive` and `compactify_messages_when_needed`
+  build default tools.
 
 ## 0.30.1 - 2026-12-12
 

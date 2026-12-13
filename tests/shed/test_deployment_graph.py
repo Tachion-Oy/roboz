@@ -6,7 +6,7 @@ import pytest
 
 from roboz.shed import capabilities
 from roboz.shed.sandbox import Sandbox
-from roboz.agent import AgentMode, DefaultTool
+from roboz.agent import AgentMode
 from roboz.models import Empty, Message, Stop
 from roboz.tools import stop
 from roboz import tool
@@ -45,7 +45,7 @@ def test_child_slot_selects_invocation_behavior(background):
         def build(self, agent, pipe):
             pipes.append(pipe)
 
-            @tool
+            @tool(default=True)
             def work(input: Empty, messages: list[Message]) -> Stop:
                 threads.append(current_thread())
                 entered.set()
@@ -53,7 +53,7 @@ def test_child_slot_selects_invocation_behavior(background):
                     assert release.wait(2)
                 return Stop(value="finished")
 
-            return (DefaultTool(work),)
+            return (work,)
 
     child = DeployableAgent(
         name="worker",

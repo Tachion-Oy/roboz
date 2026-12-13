@@ -5,7 +5,6 @@ from pathlib import Path
 
 from roboz import Agent
 from roboz.tools import stop
-from roboz.agent import DefaultTool
 from roboz.agent.nested_agent import run_nested_agent
 from roboz.llm import MockLLMEndpoint
 from roboz.runtime import EventPipe, PersistenceSink, RunLifecycleEvent
@@ -67,7 +66,7 @@ def test_generic_definitions_build_without_application_packages(tmp_path: Path) 
 
     root_ticks = []
 
-    @tool
+    @tool(default=True)
     def root_tick(input: Empty, messages: list[Message]) -> Empty:
         root_ticks.append("tick")
         return Empty()
@@ -115,7 +114,7 @@ def test_generic_definitions_build_without_application_packages(tmp_path: Path) 
             PersistenceSink.for_path(tmp_path / f"{name}-history"),
         )
 
-    root.add_capabilities(Returns(name="root_tick", value=DefaultTool(root_tick)))
+    root.add_capabilities(Returns(name="root_tick", value=root_tick))
     agent, backgrounds = root.build(
         event_sinks=(shared_events.append,),
         event_sink_factory=sinks,

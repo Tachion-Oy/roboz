@@ -10,12 +10,15 @@ from collections.abc import Mapping
 
 import pytest
 
-from roboz.agent import AgentMode, DefaultTool
+from roboz.agent import AgentMode
 from roboz.models import Empty, Message, Str
 from roboz import Skill, tool
 from roboz.tools import stop
 from roboz.llm import MockLLMEndpoint
 from roboz.runtime.io import bind_api_user_io, reset_api_user_io
+
+default_stop = stop.copy()
+default_stop.default = True
 
 
 class _Returns(Capability):
@@ -54,7 +57,7 @@ def _definition(
         capabilities=(
             capabilities
             if capabilities
-            else (_Returns(name="stop", value=DefaultTool(stop)),)
+            else (_Returns(name="stop", value=default_stop),)
         ),
         nested_agents=nested_agents,
         background_agents=background_agents,
@@ -79,7 +82,7 @@ def test_build_preserves_loading_scheduling_and_chain_identity():
             built_pipes.append(pipe)
             received_agents.append(agent)
 
-            @tool
+            @tool(default=True)
             def begin(input: Empty, messages: list[Message]) -> Str:
                 calls.append("default")
                 return Str(value="handoff")
@@ -89,7 +92,7 @@ def test_build_preserves_loading_scheduling_and_chain_identity():
                 calls.append(input.value)
                 return Empty()
 
-            return (DefaultTool((begin, finish)),)
+            return (begin, finish)
 
     definition = DeployableAgent(
         name="test",
@@ -136,7 +139,7 @@ def test_build_preserves_loading_scheduling_and_chain_identity():
     assert received_agents == [definition, definition]
     assert agent.pipe is not second.pipe
     assert agent.default_tools[0] is not second.default_tools[0]
-    assert agent.tools[1].chained_to[0] is agent.default_tools[0]
+    assert agent.tools[2].chained_to[0] is agent.default_tools[0]
     result, messages = agent.invoke()
     assert result.value == "ok"
     assert calls == ["default", "handoff", "default", "handoff"]
@@ -186,7 +189,7 @@ def test_invalid_child_additions_leave_existing_children_unchanged(children):
 def test_default_tool_beside_a_skill_runs_every_cycle_and_follows_the_selection():
     calls = []
 
-    @tool
+    @tool(default=True)
     def watch(input: Empty, messages: list[Message]) -> Empty:
         calls.append("watch")
         return Empty()
@@ -194,7 +197,7 @@ def test_default_tool_beside_a_skill_runs_every_cycle_and_follows_the_selection(
     class Guided(Capability):
         def build(self, agent, pipe):
             guide = Skill(name="guide", description="Guide.", instructions="Help.")
-            return (guide, DefaultTool(watch))
+            return (guide, watch)
 
     definition = DeployableAgent(
         name="guided",
@@ -226,17 +229,18 @@ def test_default_tool_beside_a_skill_runs_every_cycle_and_follows_the_selection(
 
 def test_one_capability_mixes_skills_callable_and_default_tools():
     callable_tool, scheduled = stop.copy(name="called"), stop.copy(name="scheduled")
+    scheduled.default = True
 
     guide = Skill(name="guide", description="Guide.", instructions="Help.")
 
     class Mixed(Capability):
         def build(self, agent, pipe):
-            return (guide, callable_tool, DefaultTool(scheduled))
+            return (guide, callable_tool, scheduled)
 
     agent, _ = _definition("mixed", capabilities=(Mixed(name="mixed"),)).build()
 
     assert agent.default_tools == [scheduled]
-    assert agent.tools == [callable_tool]
+    assert agent.tools == [callable_tool, scheduled]
 
 
 def test_a_capability_without_build_cannot_be_constructed():
@@ -295,13 +299,13 @@ def test_builder_returning_no_values_still_configures_the_runtime_pipe():
         "configured",
         capabilities=(
             ConfigurePipe(name="configure_pipe"),
-            _Returns(name="stop", value=DefaultTool(stop)),
+            _Returns(name="stop", value=default_stop),
         ),
     )
     runtime, _ = definition.build()
 
     assert events.append in runtime.pipe.event_sinks
-    assert runtime.default_tools == [stop]
+    assert runtime.default_tools == [default_stop]
 
 
 def test_build_returns_fresh_nested_background_handles():
@@ -310,7 +314,7 @@ def test_build_returns_fresh_nested_background_handles():
     child = _definition("child", background_agents=(background,))
     root = _definition(
         "root",
-        capabilities=(_Returns(name="stop", value=DefaultTool(stop)),),
+        capabilities=(_Returns(name="stop", value=default_stop),),
         nested_agents=(child,),
         background_agents=(_definition("other"),),
     )
@@ -429,7 +433,7 @@ def test_agent_modes_are_string_valued_enums():
 @pytest.mark.parametrize("mode", list(AgentMode))
 def test_build_preserves_agent_mode(mode: AgentMode):
     capability = (
-        _Returns(name="stop", value=DefaultTool(stop))
+        _Returns(name="stop", value=default_stop)
         if mode is AgentMode.DETERMINISTIC
         else _Returns(name="stop", value=stop)
     )
@@ -582,8 +586,8 @@ class _Rebuilds(Capability):
         return self.make()
 
 
-def _recording(name: str, log: list[str]):
-    @tool
+def _recording(name: str, log: list[str], default: bool = False):
+    @tool(default=default)
     def recording(input: Empty, messages: list[Message]) -> Str:
         log.append(name)
         return Str(value=name)
@@ -679,7 +683,7 @@ def test_queued_default_tool_capability_runs_uncalled_and_switches_off(changing_
         _Rebuilds(
             name="extra",
             selectable=True,
-            make=lambda: (DefaultTool(_recording("extra", log)),),
+            make=lambda: (_recording("extra", log, default=True),),
         ),
         [[ON], [OFF]],
     )
@@ -694,14 +698,14 @@ def test_queued_default_chain_switches_on_off_and_on_again(changing_run):
     log: list[str] = []
 
     def chain():
-        root = _recording("extra", log)
+        root = _recording("extra", log, default=True)
 
         @tool(chained_to=root)
         def follow(input: Str, messages: list[Message]) -> Str:
             log.append("follow")
             return input
 
-        return (DefaultTool((follow, root)),)
+        return ((follow, root),)
 
     _, agent = changing_run(
         [WAIT_FOR_USER, WAIT_FOR_USER, WAIT_FOR_USER, STOP],
@@ -718,7 +722,7 @@ def test_queued_default_chain_switches_on_off_and_on_again(changing_run):
 def _skill_with_a_default_tool(log: list[str]) -> Capability:
     def guided():
         guide = Skill(name="extra", description="Guide.", instructions="Help.")
-        return (guide, DefaultTool(_recording("notes", log)))
+        return (guide, _recording("notes", log, default=True))
 
     return _Rebuilds(
         name="extra", selectable=True, loading=SkillLoading.ON_DEMAND, make=guided

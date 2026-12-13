@@ -282,7 +282,7 @@ def _snapshot_one_run(
     return True
 
 
-@factory
+@factory(default=True)
 def snapshot_conversations(
     input: All, messages: list[Message], ctx: SnapshotConversationsContext
 ) -> Str:

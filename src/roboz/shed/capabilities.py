@@ -57,7 +57,6 @@ from roboz.shed.tools.stop_when_watched_agents_inactive import (
 )
 from roboz.shed.tools.snapshot_conversations import snapshot_conversations
 from roboz.shed.sandbox import Sandbox
-from roboz.agent import DefaultTool
 from roboz.deployment import (
     Capability,
     SkillLoading,
@@ -239,7 +238,7 @@ class Compactification(Capability):
         """Require the owner's endpoint only when no override is configured."""
         return _AGENT_ENDPOINT_REQUIRED if self.endpoint is None else {}
 
-    def build(self, agent: DeployableAgent, pipe: EventPipe) -> tuple[DefaultTool, ...]:
+    def build(self, agent: DeployableAgent, pipe: EventPipe) -> tuple[Tool, ...]:
         """Use the configured endpoint, falling back to the agent's endpoint."""
         endpoint = (
             self.endpoint
@@ -247,13 +246,11 @@ class Compactification(Capability):
             else cast(EndpointLike, agent.agent_endpoint)
         )
         return (
-            DefaultTool(
-                get_compactify_messages_when_needed_tool(
-                    endpoint=endpoint,
-                    threshold_percent=self.threshold_percent,
-                    timeout_s=self.timeout_s,
-                    pipe=pipe,
-                )
+            get_compactify_messages_when_needed_tool(
+                endpoint=endpoint,
+                threshold_percent=self.threshold_percent,
+                timeout_s=self.timeout_s,
+                pipe=pipe,
             ),
         )
 
@@ -345,7 +342,7 @@ class ConversationSnapshots(Capability):
             required.update(_AGENT_ENDPOINT_REQUIRED)
         return required
 
-    def build(self, agent: DeployableAgent, pipe: EventPipe) -> tuple[DefaultTool, ...]:
+    def build(self, agent: DeployableAgent, pipe: EventPipe) -> tuple[Tool, ...]:
         """Bind snapshotting to its chosen model and the owning agent's pipe."""
         sandbox = cast(Sandbox, agent.sandbox)
         watched_agent_names = cast(Collection[str], agent.watched_agent_names)
@@ -355,22 +352,20 @@ class ConversationSnapshots(Capability):
             else cast(EndpointLike, agent.agent_endpoint)
         )
         return (
-            DefaultTool(
-                snapshot_conversations(
-                    SnapshotConversationsContext(
-                        endpoint=endpoint,
-                        conversation_root=sandbox.project_logs_dir(),
-                        snapshot_root=sandbox.project_snapshots_dir(),
-                        memory_root=sandbox.project_memory_dir(),
-                        agent_names=set(watched_agent_names),
-                        token_growth_threshold=self.token_growth_threshold,
-                        max_chars=self.max_chars,
-                        max_chars_tolerance_percent=self.max_chars_tolerance_percent,
-                        timeout_s=self.timeout_s,
-                        pipe=pipe,
-                    )
-                ).copy(name=SNAPSHOT_CONVERSATIONS_TOOL_NAME)
-            ),
+            snapshot_conversations(
+                SnapshotConversationsContext(
+                    endpoint=endpoint,
+                    conversation_root=sandbox.project_logs_dir(),
+                    snapshot_root=sandbox.project_snapshots_dir(),
+                    memory_root=sandbox.project_memory_dir(),
+                    agent_names=set(watched_agent_names),
+                    token_growth_threshold=self.token_growth_threshold,
+                    max_chars=self.max_chars,
+                    max_chars_tolerance_percent=self.max_chars_tolerance_percent,
+                    timeout_s=self.timeout_s,
+                    pipe=pipe,
+                )
+            ).copy(name=SNAPSHOT_CONVERSATIONS_TOOL_NAME),
         )
 
 
@@ -420,7 +415,7 @@ class MemoryConsolidation(Capability):
             required.update(_AGENT_ENDPOINT_REQUIRED)
         return required
 
-    def build(self, agent: DeployableAgent, pipe: EventPipe) -> tuple[DefaultTool, ...]:
+    def build(self, agent: DeployableAgent, pipe: EventPipe) -> tuple[Tool, ...]:
         """Bind consolidation to its chosen model and the owning agent's pipe."""
         sandbox = cast(Sandbox, agent.sandbox)
         watched_agent_names = cast(Collection[str], agent.watched_agent_names)
@@ -430,23 +425,21 @@ class MemoryConsolidation(Capability):
             else cast(EndpointLike, agent.agent_endpoint)
         )
         return (
-            DefaultTool(
-                consolidate_memory(
-                    ConsolidateMemoryContext(
-                        endpoint=endpoint,
-                        snapshot_root=sandbox.project_snapshots_dir(),
-                        memory_root=sandbox.project_memory_dir(),
-                        conversation_root=sandbox.project_logs_dir(),
-                        agent_names=set(watched_agent_names),
-                        min_pending_snapshots=self.min_pending_snapshots,
-                        max_pending_age_seconds=self.max_pending_age_seconds,
-                        max_chars=self.max_chars,
-                        max_chars_tolerance_percent=self.max_chars_tolerance_percent,
-                        timeout_s=self.timeout_s,
-                        pipe=pipe,
-                    )
-                ).copy(name=CONSOLIDATE_MEMORY_TOOL_NAME)
-            ),
+            consolidate_memory(
+                ConsolidateMemoryContext(
+                    endpoint=endpoint,
+                    snapshot_root=sandbox.project_snapshots_dir(),
+                    memory_root=sandbox.project_memory_dir(),
+                    conversation_root=sandbox.project_logs_dir(),
+                    agent_names=set(watched_agent_names),
+                    min_pending_snapshots=self.min_pending_snapshots,
+                    max_pending_age_seconds=self.max_pending_age_seconds,
+                    max_chars=self.max_chars,
+                    max_chars_tolerance_percent=self.max_chars_tolerance_percent,
+                    timeout_s=self.timeout_s,
+                    pipe=pipe,
+                )
+            ).copy(name=CONSOLIDATE_MEMORY_TOOL_NAME),
         )
 
 
@@ -471,38 +464,32 @@ class ArtifactRetention(Capability):
         """Require the owning agent's project sandbox."""
         return {"sandbox": Sandbox}
 
-    def build(self, agent: DeployableAgent, pipe: EventPipe) -> tuple[DefaultTool, ...]:
+    def build(self, agent: DeployableAgent, pipe: EventPipe) -> tuple[Tool, ...]:
         """Bind retention to the selected project without requiring a model."""
         sandbox = cast(Sandbox, agent.sandbox)
         return (
-            DefaultTool(
-                purge_files(
-                    PurgeFilesContext(
-                        folders=[sandbox.project_logs_dir()],
-                        pattern="*.json",
-                        max_files=self.max_log_files,
-                    )
-                ).copy(name=PURGE_LOGS_TOOL_NAME)
-            ),
-            DefaultTool(
-                purge_files(
-                    PurgeFilesContext(
-                        folders=[sandbox.project_snapshots_dir()],
-                        pattern="*.md",
-                        max_files=self.max_snapshot_files,
-                        prune_empty_directories=True,
-                    )
-                ).copy(name=PURGE_SNAPSHOTS_TOOL_NAME)
-            ),
-            DefaultTool(
-                purge_files(
-                    PurgeFilesContext(
-                        folders=[sandbox.project_memory_dir()],
-                        pattern="*.md",
-                        max_files=self.max_memory_files,
-                    )
-                ).copy(name=PURGE_MEMORY_TOOL_NAME)
-            ),
+            purge_files(
+                PurgeFilesContext(
+                    folders=[sandbox.project_logs_dir()],
+                    pattern="*.json",
+                    max_files=self.max_log_files,
+                )
+            ).copy(name=PURGE_LOGS_TOOL_NAME),
+            purge_files(
+                PurgeFilesContext(
+                    folders=[sandbox.project_snapshots_dir()],
+                    pattern="*.md",
+                    max_files=self.max_snapshot_files,
+                    prune_empty_directories=True,
+                )
+            ).copy(name=PURGE_SNAPSHOTS_TOOL_NAME),
+            purge_files(
+                PurgeFilesContext(
+                    folders=[sandbox.project_memory_dir()],
+                    pattern="*.md",
+                    max_files=self.max_memory_files,
+                )
+            ).copy(name=PURGE_MEMORY_TOOL_NAME),
         )
 
 
@@ -530,29 +517,26 @@ class MaintenanceCadence(Capability):
             "watched_agent_names": Collection,
         }
 
-    def build(self, agent: DeployableAgent, pipe: EventPipe) -> tuple[DefaultTool, ...]:
+    def build(self, agent: DeployableAgent, pipe: EventPipe) -> tuple[Tool, ...]:
         """Bind cadence and inactive-agent stopping to cancellation state."""
         sandbox = cast(Sandbox, agent.sandbox)
         watched_agent_names = cast(Collection[str], agent.watched_agent_names)
         return (
-            DefaultTool(
-                stop_when_watched_agents_inactive(
-                    StopWhenWatchedAgentsInactiveContext(
-                        conversation_root=sandbox.project_logs_dir(),
-                        agent_names=set(watched_agent_names),
-                    )
-                ).copy(name=STOP_WHEN_WATCHED_AGENTS_INACTIVE_TOOL_NAME)
-            ),
-            DefaultTool(
-                sleep(
-                    SleepContext(
-                        pipe=pipe,
-                        seconds=self.seconds,
-                        conversation_root=sandbox.project_logs_dir(),
-                        agent_names=set(watched_agent_names),
-                    )
-                ).copy(name=SLEEP_TOOL_NAME)
-            ),
+            stop_when_watched_agents_inactive(
+                StopWhenWatchedAgentsInactiveContext(
+                    conversation_root=sandbox.project_logs_dir(),
+                    agent_names=set(watched_agent_names),
+                )
+            ).copy(name=STOP_WHEN_WATCHED_AGENTS_INACTIVE_TOOL_NAME),
+            sleep(
+                SleepContext(
+                    pipe=pipe,
+                    seconds=self.seconds,
+                    conversation_root=sandbox.project_logs_dir(),
+                    agent_names=set(watched_agent_names),
+                ),
+                default=True,
+            ).copy(name=SLEEP_TOOL_NAME),
         )
 
 

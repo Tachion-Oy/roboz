@@ -44,7 +44,7 @@ def message_user(input: Str, messages: list[Message], ctx: str) -> Str:
     return Str(value=ctx)
 
 
-@factory
+@factory(default=True)
 def prompt_user_at_start(input: All, messages: list[Message], ctx: str) -> Str | StrImage:
     """Prompt the user only at the start of a conversation.
 

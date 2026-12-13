@@ -142,8 +142,7 @@ def test_renamed_initial_and_followup_prompts_advertise_images_to_host(
     ) as client:
         agent = Agent(
             name="typed_replies", system_prompt="Inspect the replies and stop.",
-            tools=[stop],
-            default_tools=[prompt_user_at_start("Start?").rename("begin")],
+            tools=[stop, prompt_user_at_start("Start?").rename("begin")],
             custom_prompt_user_tool=prompt_user("No reply").rename("ask_again"),
             agent_endpoint=LLMEndpoint(
                 client=client, api_name="test", model_name="vision",
@@ -285,9 +284,8 @@ def test_minimal_agent_output_api_terminates_via_user_io(bind_user_io):
     start_only = prompt_user_at_start("m")
     agent = Agent(
         name="api_output_agent",
-        tools=[entry, stop],
+        tools=[entry, stop, start_only],
         system_prompt="Test API output user I/O.",
-        default_tools=[start_only],
         custom_prompt_user_tool=None,
         agent_endpoint=endpoint,
         initial_messages=None,

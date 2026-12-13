@@ -18,7 +18,7 @@ from roboz.tools import stop
 
 
 def _default_tool(log: list[str]):
-    @factory
+    @factory(default=True)
     def dflt(input: Empty, messages: list[Message], ctx: list[str]) -> Empty:
         ctx.append("dflt")
         return Empty()
@@ -60,9 +60,8 @@ def test_default_tool_fires_before_calling_a_skill_only_tool():
 
     agent = Agent(
         name="skill_only_tool_agent",
-        tools=[alpha, stop],
+        tools=[alpha, stop, _default_tool(log)],
         system_prompt="prompt",
-        default_tools=[_default_tool(log)],
         agent_endpoint=MockLLMEndpoint(script),
         skills=[skill],
         initial_messages=None,
@@ -89,12 +88,12 @@ def test_two_default_tools_fire_in_order_after_skill_load():
         tools=[beta],
     )
 
-    @factory
+    @factory(default=True)
     def d1(input: Empty, messages: list[Message], ctx: list[str]) -> Empty:
         ctx.append("d1")
         return Empty()
 
-    @factory
+    @factory(default=True)
     def d2(input: Empty, messages: list[Message], ctx: list[str]) -> Empty:
         ctx.append("d2")
         return Empty()
@@ -107,9 +106,8 @@ def test_two_default_tools_fire_in_order_after_skill_load():
 
     agent = Agent(
         name="two_default_skill_agent",
-        tools=[stop],
+        tools=[stop, d1(log), d2(log)],
         system_prompt="prompt",
-        default_tools=[d1(log), d2(log)],
         agent_endpoint=MockLLMEndpoint(script),
         skills=[skill],
         initial_messages=None,

@@ -145,9 +145,8 @@ def test_prompt_user_at_start_as_default_tool_runs_before_first_assistant_messag
     start_only = prompt_user_at_start("m")
     agent = Agent(
         name="ask_default_tool",
-        tools=[entry, stop],
+        tools=[entry, stop, start_only],
         system_prompt="Test default tool flow.",
-        default_tools=[start_only],
         custom_prompt_user_tool=None,
         agent_endpoint=endpoint,
         initial_messages=None,

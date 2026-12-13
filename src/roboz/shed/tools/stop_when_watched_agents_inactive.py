@@ -13,7 +13,7 @@ _FINAL_SWEEP_REQUIRED = (
 )
 
 
-@factory
+@factory(default=True)
 def stop_when_watched_agents_inactive(
     input: All, messages: list[Message], ctx: StopWhenWatchedAgentsInactiveContext
 ) -> Str | Stop:

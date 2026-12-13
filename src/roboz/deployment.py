@@ -15,7 +15,6 @@ from roboz.agent import (
     Agent,
     AgentMode,
     BackgroundAgentContext,
-    DefaultTool,
     OwnAgentContext,
     inspect_self,
     run_background_agent,
@@ -29,7 +28,7 @@ from roboz.tooling import HasExternalDependencies, Tool
 
 type RequiredAttributeType = type[object] | tuple[type[object], ...]
 type RequiredAttributes = Mapping[str, RequiredAttributeType]
-type CapabilityValue = Tool | Sequence[Tool] | DefaultTool | Skill
+type CapabilityValue = Tool | Sequence[Tool] | Skill
 
 
 class SkillLoading(StrEnum):
@@ -47,9 +46,9 @@ class Capability(ABC):
     selectable=False makes it fixed. A capability with a loading mode is a skill
     capability; without one it is a tool capability. Objects remain caller-owned.
 
-    Either kind may also return DefaultTool values. The scheduler runs them in
-    every cycle, in declaration order, and the model never sees them. They follow
-    the capability's selection, not its loading.
+    Either kind may also return default tools, which say so themselves. The
+    scheduler runs them in every cycle, in declaration order, and the model never
+    sees them. They follow the capability's selection, not its loading.
     """
 
     def __init__(
@@ -107,7 +106,6 @@ class _BuiltCapabilities:
     """Capability values sorted by how an agent uses them."""
 
     tools: list[Tool] = field(default_factory=list)
-    default_tools: list[Tool] = field(default_factory=list)
     skills: list[Skill] = field(default_factory=list)
     auto_loaded_skills: list[Skill] = field(default_factory=list)
 
@@ -411,7 +409,8 @@ class DeployableAgent(HasExternalDependencies):
             )
             skills = (*built.skills, *built.auto_loaded_skills)
             skill_tools = [tool for skill in skills for tool in skill.tools]
-            for tool in (*built.default_tools, *built.tools, *skill_tools):
+            default_first = sorted(built.tools, key=lambda tool: not tool.default)
+            for tool in (*default_first, *skill_tools):
                 resources.extend(tool.external_dependencies())
         return dedupe_external_dependencies(resources)
 
@@ -429,9 +428,6 @@ class DeployableAgent(HasExternalDependencies):
                 if isinstance(value, Skill):
                     automatic = loading is SkillLoading.AUTOMATIC
                     (built.auto_loaded_skills if automatic else built.skills).append(value)
-                elif isinstance(value, DefaultTool):
-                    for tool in Tool.to_tool_list([value.tool]):
-                        (built.tools if tool.chained_to else built.default_tools).append(tool)
                 else:
                     built.tools.extend(Tool.to_tool_list([value]))
         return built
@@ -470,7 +466,7 @@ class DeployableAgent(HasExternalDependencies):
             backgrounds.extend(descendants)
         for definition in self.background_agents:
             child, descendants = definition.build(event_sink_factory=event_sink_factory)
-            built.default_tools.append(
+            built.tools.append(
                 run_background_agent(BackgroundAgentContext(agent=child)).copy(
                     name=f"start_background_agent_{child.name}"
                 )
@@ -486,7 +482,6 @@ class DeployableAgent(HasExternalDependencies):
             automatic_tool_prompt=self.automatic_tool_prompt,
             system_prompt=self.system_prompt,
             tools=built.tools,
-            default_tools=built.default_tools,
             skills=built.skills,
             auto_loaded_skills=built.auto_loaded_skills,
             initial_messages=self.initial_messages,

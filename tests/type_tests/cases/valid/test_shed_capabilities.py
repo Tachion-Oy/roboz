@@ -17,7 +17,6 @@ from roboz.shed.capabilities import (
 )
 from roboz.shed.sandbox import Sandbox
 from roboz import Agent, Skill, Tool
-from roboz.agent import DefaultTool
 from roboz.dependencies import ExternalDependency
 from roboz.deployment import Capability, DeployableAgent
 from roboz.llm import EndpointLike
@@ -49,7 +48,7 @@ def compose(
     for capability in capabilities:
         assert_type(
             capability.build(definition, pipe),
-            tuple[Tool, ...] | tuple[Skill, ...] | tuple[DefaultTool, ...],
+            tuple[Tool, ...] | tuple[Skill, ...],
         )
     assert_type(definition.build(), tuple[Agent, tuple[Agent, ...]])
     assert_type(definition.external_dependencies(), tuple[ExternalDependency, ...])
