@@ -1,5 +1,6 @@
 """What a new conversation starts with from the Librarian's files."""
 
+import json
 from pathlib import Path
 from typing import Final
 
@@ -24,18 +25,19 @@ It started at {started_at} and ended unexpectedly. {coverage}:
 
 Do not read the log now. Search it when the user refers to something you do not know, or \
 says you are not up to date. The file is one very long line, so never read it whole, and a \
-search for a word can print too much to return. Start with searches 1 and 2 as written: they \
-print only what memory and the snapshots lack, each message with its sequence number and UTC \
-time. Then read the messages you need with search 3.
+search for a word can print too much to return. The searches below are \
+complete `run_file_command` inputs: copy them exactly. Start with 1 and 2, which print only \
+what memory and the snapshots lack, each message with its sequence number and UTC time. \
+Then read the messages you need with 3.
 
 1. What the user said:
-rg -o '"sequence": {missing}, "created_at": "[^"]*", "role": "user", "content": "[^}}]*}}", "caller": "prompt_user"' {log}
+{said}
 
 2. What you did, each step with its tool and reason:
-rg -o '"sequence": {missing}, "created_at": "[^"]*", "role": "assistant", "content": .{{0,260}}' {log}
+{steps}
 
 3. One message in full, by its sequence number, here 123:
-rg -o '"sequence": 123, "created_at": .{{0,6000}}' {log}"""
+{message}"""
 
 
 def startup_memory(sandbox: Sandbox, agent_name: str) -> tuple[Path | str, ...]:
@@ -53,14 +55,26 @@ def startup_memory(sandbox: Sandbox, agent_name: str) -> tuple[Path | str, ...]:
         return (memory_root, *waiting)
     run, log = crashed
     covered = _covered_sequence(snapshot_root / run.conversation_id)
+    missing = "[0-9]+" if covered is None else _pattern_above(covered)
+    log_name = relative_or_absolute(log, base=sandbox.resolved_root)
     note = _CRASH_NOTE.format(
         started_at=run.started_at,
         coverage=_NOT_COVERED
         if covered is None
         else f"Memory and snapshots cover it up to sequence number {covered}; "
         "the rest is only in its log",
-        missing="[0-9]+" if covered is None else _pattern_above(covered),
-        log=relative_or_absolute(log, base=sandbox.resolved_root),
+        log=log_name,
+        said=_search(
+            f'"sequence": {missing}, "created_at": "[^"]*", "role": "user", '
+            '"content": "[^}]*}", "caller": "prompt_user"',
+            log_name,
+        ),
+        steps=_search(
+            f'"sequence": {missing}, "created_at": "[^"]*", "role": "assistant", '
+            '"content": .{0,260}',
+            log_name,
+        ),
+        message=_search('"sequence": 123, "created_at": .{0,6000}', log_name),
     )
     return (memory_root, *waiting, note)
 
@@ -87,6 +101,12 @@ def _covered_sequence(snapshot_folder: Path) -> int | None:
         return None
     document = parse_snapshot_document(snapshot.read_text(encoding=UTF8_ENCODING))
     return document.covered_through_sequence
+
+
+def _search(pattern: str, log: str) -> str:
+    """Return the ``run_file_command`` input that prints each match in ``log``."""
+    command = [["rg", "CMD"], ["-o", "FLG"], [pattern, "ARG"], [log, "PTH"]]
+    return json.dumps({"value": command})
 
 
 def _pattern_above(number: int) -> str:

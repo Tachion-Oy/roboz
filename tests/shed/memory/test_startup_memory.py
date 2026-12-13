@@ -2,7 +2,6 @@
 
 import json
 import re
-import shlex
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -104,22 +103,21 @@ def test_no_crash_note_for_a_live_or_ended_conversation(
 def _searches(sandbox: Sandbox) -> list[str]:
     note = startup_memory(sandbox, _AGENT)[-1]
     assert isinstance(note, str)
-    return [line for line in note.splitlines() if line.startswith("rg ")]
+    return [line for line in note.splitlines() if line.startswith('{"value"')]
 
 
-def _run_search(sandbox: Sandbox, command: str) -> str:
-    tags = {"rg": "CMD", "-o": "FLG"}
-    tokens = [
-        [word, tags.get(word, "PTH" if word.endswith(".json") else "ARG")]
-        for word in shlex.split(command)
-    ]
+def _run_search(sandbox: Sandbox, tool_input: str) -> str:
     agent = Agent(
         name="searcher",
         system_prompt="Search.",
         tools=[*get_run_file_command(**sandbox.permissions().tool_options(None)), stop],
         agent_endpoint=MockLLMEndpoint(
             [
-                {"action": "run_file_command", "rationale": "Search", "value": tokens},
+                {
+                    "action": "run_file_command",
+                    "rationale": "Search",
+                    **json.loads(tool_input),
+                },
                 {"action": "stop", "rationale": "Done", "value": "ok"},
             ]
         ),
@@ -172,7 +170,7 @@ def test_searches_print_exactly_the_messages_after_the_covered_one(
 ) -> None:
     log = _crash(sandbox)
     _write(sandbox.project_snapshots_dir() / log.stem, minute=1, covered=covered)
-    pattern = re.search(r'"sequence": (\(.*?\)),', _searches(sandbox)[0])
+    pattern = re.search(r"(\(\S*\)),", _searches(sandbox)[0])
     assert pattern is not None
 
     matches = [n for n in range(30_000) if re.fullmatch(pattern.group(1), str(n))]
