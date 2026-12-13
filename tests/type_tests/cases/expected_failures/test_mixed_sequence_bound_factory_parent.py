@@ -17,8 +17,3 @@ def factory_parent_int(input: Int, messages: list[Message], ctx: None) -> Int:
 @tool(chained_to=[tool_parent_str, factory_parent_int(None)])
 def tool_child_bad_sequence(input: Str, messages: list[Message]) -> Str:
     return input
-
-
-@tool(chained_to=[tool_parent_str, factory_parent_int])
-def tool_child_bad_sequence_2(input: Str, messages: list[Message]) -> Str:
-    return input
