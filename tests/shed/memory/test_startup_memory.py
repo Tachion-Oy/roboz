@@ -101,8 +101,14 @@ def test_no_crash_note_for_a_live_or_ended_conversation(
     assert startup_memory(sandbox, _AGENT) == (sandbox.project_memory_dir(),)
 
 
+def _searches(sandbox: Sandbox) -> list[str]:
+    note = startup_memory(sandbox, _AGENT)[-1]
+    assert isinstance(note, str)
+    return [line for line in note.splitlines() if line.startswith("rg ")]
+
+
 def _run_search(sandbox: Sandbox, command: str) -> str:
-    tags = {"rg": "CMD", "tail": "CMD", "|": "CTL", "-o": "FLG", "-n": "FLG"}
+    tags = {"rg": "CMD", "-o": "FLG"}
     tokens = [
         [word, tags.get(word, "PTH" if word.endswith(".json") else "ARG")]
         for word in shlex.split(command)
@@ -132,7 +138,7 @@ def _run_search(sandbox: Sandbox, command: str) -> str:
 
 def test_searches_in_the_crash_note_find_the_lost_messages(sandbox: Sandbox) -> None:
     question = 'Which "quiet" cafes are open?\nC:\\notes'
-    _crash(
+    log = _crash(
         sandbox,
         Message(role=Role.USER, content="memory", message_kind=MessageKind.STARTUP_CONTEXT),
         Message(role=Role.USER, content=json.dumps({"value": "tool"}), caller="read_file"),
@@ -144,9 +150,7 @@ def test_searches_in_the_crash_note_find_the_lost_messages(sandbox: Sandbox) -> 
             content=json.dumps({"action": "prompt_user", "rationale": "Listing them"}),
         ),
     )
-    note = startup_memory(sandbox, _AGENT)[-1]
-    assert isinstance(note, str)
-    said, steps, full = [line for line in note.splitlines() if line.startswith("rg ")]
+    said, steps, full = _searches(sandbox)
 
     found = _run_search(sandbox, said)
     assert "cafes" in found and "read_file" not in found and "memory" not in found
@@ -154,3 +158,22 @@ def test_searches_in_the_crash_note_find_the_lost_messages(sandbox: Sandbox) -> 
     sequence = re.search(r'"sequence": (\d+)', found)
     assert sequence is not None
     assert "cafes" in _run_search(sandbox, full.replace("123", sequence.group(1)))
+
+    covered = int(sequence.group(1))
+    _write(sandbox.project_snapshots_dir() / log.stem, minute=1, covered=covered)
+    said, steps, _ = _searches(sandbox)
+    assert _run_search(sandbox, said) == ""
+    assert "Listing them" in _run_search(sandbox, steps)
+
+
+@pytest.mark.parametrize("covered", [0, 8, 9, 10, 99, 409, 18985, 19999])
+def test_searches_print_exactly_the_messages_after_the_covered_one(
+    sandbox: Sandbox, covered: int
+) -> None:
+    log = _crash(sandbox)
+    _write(sandbox.project_snapshots_dir() / log.stem, minute=1, covered=covered)
+    pattern = re.search(r'"sequence": (\(.*?\)),', _searches(sandbox)[0])
+    assert pattern is not None
+
+    matches = [n for n in range(30_000) if re.fullmatch(pattern.group(1), str(n))]
+    assert matches == list(range(covered + 1, 30_000))

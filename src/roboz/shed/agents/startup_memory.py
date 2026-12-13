@@ -16,20 +16,23 @@ from roboz.shed.tools.memory_files import (
     relative_or_absolute,
 )
 
+_NOT_COVERED: Final[str] = "None of it is in memory or the snapshots, only in its log"
 _CRASH_NOTE: Final[str] = """## The previous conversation crashed
 
 It started at {started_at} and ended unexpectedly. {coverage}:
 {log}
 
 Do not read the log now. Search it when the user refers to something you do not know, or \
-says you are not up to date. The file is one very long line, so never read it whole. These \
-searches print only the matching parts, each starting with its sequence number and UTC time.
+says you are not up to date. The file is one very long line, so never read it whole, and a \
+search for a word can print too much to return. Start with searches 1 and 2 as written: they \
+print only what memory and the snapshots lack, each message with its sequence number and UTC \
+time. Then read the messages you need with search 3.
 
-1. The last things the user said:
-rg -o '"sequence": [0-9]+, "created_at": "[^"]*", "role": "user", "content": "[^}}]*}}", "caller": "prompt_user"' {log} | tail -n 10
+1. What the user said:
+rg -o '"sequence": {missing}, "created_at": "[^"]*", "role": "user", "content": "[^}}]*}}", "caller": "prompt_user"' {log}
 
-2. Your last steps, each with its tool and reason:
-rg -o '"sequence": [0-9]+, "created_at": "[^"]*", "role": "assistant", "content": .{{0,260}}' {log} | tail -n 30
+2. What you did, each step with its tool and reason:
+rg -o '"sequence": {missing}, "created_at": "[^"]*", "role": "assistant", "content": .{{0,260}}' {log}
 
 3. One message in full, by its sequence number, here 123:
 rg -o '"sequence": 123, "created_at": .{{0,6000}}' {log}"""
@@ -49,9 +52,14 @@ def startup_memory(sandbox: Sandbox, agent_name: str) -> tuple[Path | str, ...]:
     if crashed is None:
         return (memory_root, *waiting)
     run, log = crashed
+    covered = _covered_sequence(snapshot_root / run.conversation_id)
     note = _CRASH_NOTE.format(
         started_at=run.started_at,
-        coverage=_coverage(snapshot_root / run.conversation_id),
+        coverage=_NOT_COVERED
+        if covered is None
+        else f"Memory and snapshots cover it up to sequence number {covered}; "
+        "the rest is only in its log",
+        missing="[0-9]+" if covered is None else _pattern_above(covered),
         log=relative_or_absolute(log, base=sandbox.resolved_root),
     )
     return (memory_root, *waiting, note)
@@ -73,15 +81,25 @@ def _crashed_conversation(
     return run, newest
 
 
-def _coverage(snapshot_folder: Path) -> str:
+def _covered_sequence(snapshot_folder: Path) -> int | None:
     _, snapshot = latest_timestamped_file(snapshot_folder, suffix=MARKDOWN_SUFFIX)
     if snapshot is None:
-        return "None of it is in memory or the snapshots, only in its log"
+        return None
     document = parse_snapshot_document(snapshot.read_text(encoding=UTF8_ENCODING))
-    return (
-        "Memory and snapshots cover it up to sequence number "
-        f"{document.covered_through_sequence}; the rest is only in its log"
-    )
+    return document.covered_through_sequence
+
+
+def _pattern_above(number: int) -> str:
+    """Return a regular expression for the whole numbers above ``number``."""
+    digits = str(number)
+    alternatives = [f"[0-9]{{{len(digits) + 1},}}"]
+    for index, digit in enumerate(digits):
+        if digit != "9":
+            remaining = len(digits) - index - 1
+            alternatives.append(
+                f"{digits[:index]}[{int(digit) + 1}-9][0-9]{{{remaining}}}"
+            )
+    return f"({'|'.join(alternatives)})"
 
 
 __all__ = ["startup_memory"]
