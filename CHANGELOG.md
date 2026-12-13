@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.31.1 - 2026-12-13
+
 - `control_subagents` refuses a start with a blank sub-goal, so the model
   corrects the call instead of starting a subagent that has nothing to do.
 - Subagents are told to read the shared notes while they work and before they

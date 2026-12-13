@@ -167,4 +167,5 @@ QUOTES: Final[list[str]] = [
     "Glove slap, baby, glove slap!",
     "Dental plan! Lisa needs braces!",
     "Batman's a scientist.",
+    "The bee bit my bottom. Now my bottom's big!",
 ]
