@@ -163,4 +163,5 @@ QUOTES: Final[list[str]] = [
     "So I tied an onion to my belt, which was the style at the time.",
     "Am I so out of touch? No, it's the children who are wrong.",
     "In this house we obey the laws of thermodynamics!",
+    "We need more Bort license plates in the gift shop.",
 ]
