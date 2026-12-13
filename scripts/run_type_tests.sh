@@ -43,10 +43,12 @@ for file in "${expected_failure_files[@]}"; do
       echo "$output"
     fi
   else
-    echo "PASS_EXPECTED_FAIL  $name"
-    if [[ "$output" != *"error:"* ]]; then
+    errors="$(grep -c " - error: " <<< "$output" || true)"
+    if [[ "$errors" == "1" ]]; then
+      echo "PASS_EXPECTED_FAIL  $name"
+    else
       unexpected_fails+=("$name")
-      echo "UNEXPECTED_FAIL  $name (pyright failed without diagnostics)"
+      echo "UNEXPECTED_FAIL  $name ($errors errors, expected exactly 1)"
       if [[ "$VERBOSE" == "1" ]]; then
         echo "$output"
       fi
