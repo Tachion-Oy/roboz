@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `control_subagents` refuses a start with a blank sub-goal, so the model
+  corrects the call instead of starting a subagent that has nothing to do.
+- Subagents are told to read the shared notes while they work and before they
+  finish, no longer before they start, when there are none yet.
+
 ## 0.31.0 - 2026-12-13
 
 - **Breaking:** a skill says itself whether it loads when the agent starts:

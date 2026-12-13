@@ -185,7 +185,7 @@ Your sub-goal: {subgoal}
 The team and each member's sub-goal:
 {roster}
 
-Work on your own sub-goal; the others cover theirs. Read what they have shared with `{READ_SHARED_NOTES_TOOL_NAME}` before you start and from time to time while you work, and use it.
+Work on your own sub-goal; the others cover theirs. Read what they have shared with `{READ_SHARED_NOTES_TOOL_NAME}` from time to time while you work and before you finish, and use it.
 
 When you learn something that helps the others, such as a useful source, a dead end, or a finding that belongs to another member's sub-goal, post it with `{SHARE_NOTE_TOOL_NAME}`. Keep notes short and do not repeat what is already shared.
 
