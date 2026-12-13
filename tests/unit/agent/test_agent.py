@@ -127,6 +127,7 @@ auto_skill = Skill(
     description="A test skill to be called automatically",
     instructions="Do something automatically!",
     tools=[tool_a, skill_tool],
+    auto_load=True,
 )
 
 
@@ -150,8 +151,7 @@ def agent():
         system_prompt="prompt",
         agent_endpoint=MockLLMEndpoint(script),
         custom_prompt_user_tool=tool_g,
-        skills=[skill],
-        auto_loaded_skills=[auto_skill],
+        skills=[skill, auto_skill],
         initial_messages=None,
     )
 
@@ -1015,7 +1015,7 @@ def test_copy_agent(agent):
     orig_tool_names = {t.name for t in agent.active_tools.values()}
     copy_tool_names = {t.name for t in agent_copy.active_tools.values()}
     assert orig_tool_names == copy_tool_names
-    auto_loaded_names = set(agent._auto_loaded_skills)
+    auto_loaded_names = {s.name for s in agent.skills if s.auto_load}
     for name in orig_tool_names:
         if name not in auto_loaded_names:
             assert name in agent_copy.full_system_prompt
@@ -1393,6 +1393,7 @@ def test_auto_loaded_skill_dependency_order():
         description="base",
         instructions="base instructions",
         tools=[tool_a],
+        auto_load=True,
     )
     child = Skill(
         name="dep_auto_child_skill",
@@ -1400,6 +1401,7 @@ def test_auto_loaded_skill_dependency_order():
         instructions="child instructions",
         tools=[tool_b],
         depends_on=base,
+        auto_load=True,
     )
 
     ok_agent = Agent(
@@ -1409,7 +1411,7 @@ def test_auto_loaded_skill_dependency_order():
         agent_endpoint=MockLLMEndpoint(
             [dict(action="stop", rationale="", value="done")]
         ),
-        auto_loaded_skills=[base, child],
+        skills=[base, child],
         initial_messages=None,
     )
     out, _ = ok_agent.invoke()
@@ -1422,7 +1424,7 @@ def test_auto_loaded_skill_dependency_order():
         agent_endpoint=MockLLMEndpoint(
             [dict(action="stop", rationale="", value="done")]
         ),
-        auto_loaded_skills=[child, base],
+        skills=[child, base],
         initial_messages=None,
     )
     with pytest.raises(RuntimeError, match="has not been loaded"):
@@ -1437,8 +1439,7 @@ def test_agent_info(tmp_path):
         name="test_agent_info",
         tools=tools,
         system_prompt="system_prompt for a testing agent",
-        skills=skills,
-        auto_loaded_skills=[auto_skill],
+        skills=[*skills, auto_skill],
         agent_endpoint=MockLLMEndpoint(
             [dict(action="stop", rationale="", value="unused")]
         ),

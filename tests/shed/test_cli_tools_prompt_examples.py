@@ -69,6 +69,7 @@ def _run(workspace, example, *, deny_rules=(), ask_rules=(), pipe=None):
             pipe=pipe,
         )
     )
+    skill.auto_load = True
     agent = Agent(
         name="cli_examples",
         system_prompt="Run the documented example.",
@@ -83,7 +84,7 @@ def _run(workspace, example, *, deny_rules=(), ask_rules=(), pipe=None):
             ]
         ),
         tools=[stop],
-        auto_loaded_skills=[skill],
+        skills=[skill],
         event_pipe=pipe,
         initial_messages=None,
     )

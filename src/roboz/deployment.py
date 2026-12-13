@@ -9,7 +9,6 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 from types import MappingProxyType
-from typing import Literal
 
 from roboz.agent import (
     Agent,
@@ -43,12 +42,12 @@ class Capability(ABC):
 
     Subclasses state their name and settings and implement build() to return
     tools, chains, or skills. The owner selects a capability by its name;
-    selectable=False makes it fixed. A capability with a loading mode is a skill
-    capability; without one it is a tool capability. Objects remain caller-owned.
+    selectable=False makes it fixed. Its loading mode says when the skills it
+    returns load; without one they load on demand. Objects remain caller-owned.
 
-    Either kind may also return default tools, which say so themselves. The
-    scheduler runs them in every cycle, in declaration order, and the model never
-    sees them. They follow the capability's selection, not its loading.
+    It may also return default tools, which say so themselves. The scheduler
+    runs them in every cycle, in declaration order, and the model never sees
+    them. They follow the capability's selection, not its loading.
     """
 
     def __init__(
@@ -79,15 +78,8 @@ class Capability(ABC):
 
     @property
     def loading(self) -> SkillLoading | None:
-        """Return a skill capability's loading mode; None for a tool capability."""
+        """Return when the skills this capability returns load; None if not stated."""
         return self._loading
-
-    @property
-    def kind(self) -> Literal["tool", "skill"]:
-        """Return "skill" for a capability with a loading mode, otherwise "tool"."""
-        if self.loading is None:
-            return "tool"
-        return "skill"
 
     @property
     def required_attributes(self) -> RequiredAttributes:
@@ -107,7 +99,6 @@ class _BuiltCapabilities:
 
     tools: list[Tool] = field(default_factory=list)
     skills: list[Skill] = field(default_factory=list)
-    auto_loaded_skills: list[Skill] = field(default_factory=list)
 
 
 class DeployableAgent(HasExternalDependencies):
@@ -188,7 +179,7 @@ class DeployableAgent(HasExternalDependencies):
             if not capability.selectable and choice is not True:
                 raise ValueError(f"capability {name!r} is fixed")
             if isinstance(choice, SkillLoading) and capability.loading is None:
-                raise ValueError(f"capability {name!r} is not a skill")
+                raise ValueError(f"capability {name!r} has no loading mode")
         self._capability_selection = choices
 
     def queue_capability_selection(
@@ -407,8 +398,7 @@ class DeployableAgent(HasExternalDependencies):
             built = definition._build_capabilities(
                 pipe, {capability.name: True for capability in definition.capabilities}
             )
-            skills = (*built.skills, *built.auto_loaded_skills)
-            skill_tools = [tool for skill in skills for tool in skill.tools]
+            skill_tools = [tool for skill in built.skills for tool in skill.tools]
             default_first = sorted(built.tools, key=lambda tool: not tool.default)
             for tool in (*default_first, *skill_tools):
                 resources.extend(tool.external_dependencies())
@@ -426,8 +416,8 @@ class DeployableAgent(HasExternalDependencies):
             loading = capability.loading if choice is True else choice
             for value in capability.build(self, pipe):
                 if isinstance(value, Skill):
-                    automatic = loading is SkillLoading.AUTOMATIC
-                    (built.auto_loaded_skills if automatic else built.skills).append(value)
+                    value.auto_load = loading is SkillLoading.AUTOMATIC
+                    built.skills.append(value)
                 else:
                     built.tools.extend(Tool.to_tool_list([value]))
         return built
@@ -483,7 +473,6 @@ class DeployableAgent(HasExternalDependencies):
             system_prompt=self.system_prompt,
             tools=built.tools,
             skills=built.skills,
-            auto_loaded_skills=built.auto_loaded_skills,
             initial_messages=self.initial_messages,
         )
         agent.add(tools=[inspect_self(OwnAgentContext(agent=agent))])

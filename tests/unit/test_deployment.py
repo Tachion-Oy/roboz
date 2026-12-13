@@ -268,12 +268,6 @@ def test_invalid_settings_are_rejected_at_construction(settings, error, message)
         _Returns(value=stop, **settings)
 
 
-def test_a_loading_mode_makes_a_capability_a_skill():
-    assert _Returns(name="tool", value=stop).kind == "tool"
-    skill = _Returns(name="skill", loading=SkillLoading.ON_DEMAND, value=stop)
-    assert skill.kind == "skill"
-
-
 def test_a_subclass_cannot_overwrite_a_setting():
     class Clashing(Capability):
         def __init__(self):

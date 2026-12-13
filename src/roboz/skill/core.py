@@ -41,8 +41,10 @@ class Skill:
         instructions: str,
         tools: Sequence[Tool | Sequence[Tool]] | None = None,
         depends_on: Skill | None = None,
+        auto_load: bool = False,
     ):
         """Initialize a validated skill and its rendered instruction prompt."""
+        self.auto_load = auto_load
         self.name = name
         self.description = description
         self.instructions = instructions
@@ -76,6 +78,7 @@ class Skill:
             instructions=self.instructions,
             tools=self.tools if tools is None else tools,
             depends_on=self.depends_on,
+            auto_load=self.auto_load,
         )
 
     @classmethod

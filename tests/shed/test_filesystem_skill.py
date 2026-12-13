@@ -121,10 +121,9 @@ def test_filesystem_capability_keeps_tools_and_guidance(tmp_path, on_demand):
         assert not {"run_file_command", "apply_patch", "read_images"} & {
             tool.name for tool in agent.active_tools.values()
         }
-        assert [skill.name for skill in agent.skills] == ["filesystem"]
-        assert not agent.auto_loaded_skills
-    else:
-        assert [skill.name for skill in agent.auto_loaded_skills] == ["filesystem"]
+    assert [(skill.name, skill.auto_load) for skill in agent.skills] == [
+        ("filesystem", not on_demand)
+    ]
 
     _, messages = agent.invoke()
     outputs = [

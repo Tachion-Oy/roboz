@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Breaking:** a skill says itself whether it loads when the agent starts:
+  `Skill(..., auto_load=True)`, or set `skill.auto_load`; a copy keeps it.
+  `Agent(auto_loaded_skills=...)` is removed: pass every skill in `skills`.
+  `SubagentsContext` members load a skill at start only when it says so, and
+  one put in `tool_queue` loads at the agent's next start.
+- `DeployableAgent` sets `auto_load` on the skills `build()` returns, from the
+  capability's `loading` and the selection, which work as before.
+- **Breaking:** `Capability.kind` is removed, since `build()` may mix tools and
+  skills. Read `capability.loading` instead; it is `None` unless stated.
 - **Breaking:** a tool says itself that it is a default tool. Declare it with
   `@tool(default=True)` or `@factory(default=True)`; `factory(ctx, default=...)`
   overrides it for one tool, and a copy keeps it. `Agent(default_tools=...)` and

@@ -161,4 +161,6 @@ QUOTES: Final[list[str]] = [
     "I sleep in a drawer!",
     "It was the best of times, it was the blurst of times?!",
     "So I tied an onion to my belt, which was the style at the time.",
+    "Am I so out of touch? No, it's the children who are wrong.",
+    "In this house we obey the laws of thermodynamics!",
 ]
