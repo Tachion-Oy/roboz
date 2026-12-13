@@ -165,4 +165,5 @@ QUOTES: Final[list[str]] = [
     "In this house we obey the laws of thermodynamics!",
     "We need more Bort license plates in the gift shop.",
     "Glove slap, baby, glove slap!",
+    "Dental plan! Lisa needs braces!",
 ]
