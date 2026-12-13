@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from roboz.agent import AgentMode
+from roboz.agent import AgentMode, DefaultTool
 from roboz.models import Message, Str
 from roboz import Skill, factory
 from roboz.tools import stop
@@ -111,7 +111,7 @@ def test_inspection_uses_agent_tool_and_skill_coverage_and_first_resource():
     automatic = _resource_tool("automatic")
     features = (
         _Returns(name="direct", value=(direct, duplicate)),
-        _Returns(name="default", default=True, value=default),
+        _Returns(name="default", value=DefaultTool(default)),
         _Returns(
             name="lazy",
             loading=SkillLoading.ON_DEMAND,
@@ -210,7 +210,7 @@ def test_resource_free_definition_can_be_inspected_built_and_invoked():
     definition = DeployableAgent(
         name="worker",
         mode=AgentMode.DETERMINISTIC,
-        capabilities=(_Returns(name="stop", default=True, value=stop),),
+        capabilities=(_Returns(name="stop", value=DefaultTool(stop)),),
     )
     definition.set_agent_endpoint(_endpoint("unused"))
     assert definition.external_dependencies() == ()

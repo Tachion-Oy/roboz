@@ -6,7 +6,7 @@ import pytest
 
 from roboz.shed import capabilities
 from roboz.shed.sandbox import Sandbox
-from roboz.agent import AgentMode
+from roboz.agent import AgentMode, DefaultTool
 from roboz.models import Empty, Message, Stop
 from roboz.tools import stop
 from roboz import tool
@@ -36,7 +36,7 @@ def test_child_slot_selects_invocation_behavior(background):
 
     class Work(Capability):
         def __init__(self):
-            super().__init__(name="work", default=True)
+            super().__init__(name="work")
 
         @property
         def required_attributes(self):
@@ -53,7 +53,7 @@ def test_child_slot_selects_invocation_behavior(background):
                     assert release.wait(2)
                 return Stop(value="finished")
 
-            return (work,)
+            return (DefaultTool(work),)
 
     child = DeployableAgent(
         name="worker",

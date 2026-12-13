@@ -125,7 +125,7 @@ An agent is a loop that calls tools. Everything is defined as a tool: Skills,  b
 
 The traditional agentic approach is then a special case of a RoboZ agent if one just has the `prompt_llm` as the default with no chaining. An `AgentMode.DETERMINISTIC` agent has no `prompt_llm`; its default tools perform tasks directly, allowing deterministic branching through chaining. This is useful for a background agent that performs periodic maintenance work. `AgentMode.STEERABLE` agents may ask the user for input, while `AgentMode.AUTONOMOUS` agents cannot.
 
-**Tools can be added and switched off while the agent runs.** A host puts `(item, available)` into `agent.tool_queue` from any thread, for example while the agent waits for the user's reply, where `item` is a tool, a tool chain, a skill or a `DefaultTool`, which wraps a tool that runs in every cycle instead of being called. Before the agent picks its next tool it applies everything queued in one step. An available item is added, and a queued skill loads on demand. The agent knows a tool by its name and a chain by the name of its root, so a copy of one it already has only switches that one on or off. An unavailable item stays registered but a call to it answers that the user switched it off; queue it as available to switch it back on. The model learns what changed by calling `inspect_self`, a tool bound to its own agent:
+**Tools can be added and switched off while the agent runs.** A host puts `(item, available)` into `agent.tool_queue` from any thread, for example while the agent waits for the user's reply, where `item` is a tool, a tool chain, a skill or a `DefaultTool`, which wraps a tool or chain that the scheduler starts in every cycle instead of the model. Before the agent picks its next tool it applies everything queued in one step. An available item is added, and a queued skill loads on demand. The agent knows a tool by its name and a chain by the name of its root, so a copy of one it already has only switches that one on or off. An unavailable item stays registered but a call to it answers that the user switched it off; queue it as available to switch it back on. The model learns what changed by calling `inspect_self`, a tool bound to its own agent:
 
 ```python
 from roboz.agent import OwnAgentContext, inspect_self
@@ -328,8 +328,8 @@ that tool and wraps it in `CAPABILITY`; the skill example wraps its instructions
 and attached tool together. The examples return a Simpsons quote and stop the
 agent. They require no provider credentials or additional packages.
 
-Both capabilities are selectable. The tool declares `default=False`; changing
-it to `True` runs it before the model, which ends the run for this quote example.
+Both capabilities are selectable. Returning the tool as `DefaultTool(tool)` from
+`build()` runs it before the model, which ends the run for this quote example.
 The skill declares `loading=SkillLoading.ON_DEMAND`; use `SkillLoading.AUTOMATIC`
 to load its instructions and tool immediately when selected. Set
 `selectable=False` for a fixed capability.
@@ -411,20 +411,21 @@ attributes. Assign an `AgentMode` to `mode` and a tuple of paths or strings to
 sequence and stores a tuple. `set_attributes()` is for capability-specific
 configuration and cannot overwrite these structural fields.
 
-A capability states four settings in `super().__init__(...)`. Its `name` is
+A capability states three settings in `super().__init__(...)`. Its `name` is
 unique within an owning agent; `selectable=False`, the default, makes it fixed.
-A tool capability exposes a tool or intact chain; `default=True` adds its first
-tool to `default_tools`. Default roots run in declaration order; selection
-preserves that order. A skill capability gives `loading`, either
+A tool capability exposes tools or intact chains. A skill capability gives `loading`, either
 `SkillLoading.ON_DEMAND` or `SkillLoading.AUTOMATIC`; giving `loading` is what
-makes a capability a skill, and `default` does not apply to it.
-A skill's instructions and embedded tools always remain together. A tool that a
-skill capability's `build()` returns beside its skill joins `default_tools`: the
-scheduler runs it in every cycle and the model never sees it. It follows the
-capability's selection, not the skill's loading mode.
+makes a capability a skill.
+A skill's instructions and embedded tools always remain together.
+
+Either kind may return default tools from `build()`, alone or beside its other
+values, as `DefaultTool(tool)` or `DefaultTool((first, second))` from
+`roboz.agent`. The scheduler starts them in every cycle, in declaration order, and
+the model never sees them; the tools in a chain declare their own `chained_to`.
+They follow the capability's selection, not the skill's loading mode.
 
 Inspect `agent.capabilities` without building tools: each has read-only `name`,
-`selectable`, `default`, `loading`, and a `kind` of `"tool"` or `"skill"`, so
+`selectable`, `loading`, and a `kind` of `"tool"` or `"skill"`, so
 callers can expose metadata directly. Selection
 belongs to the agent, not the shared capability: `capability_selection` is a
 read-only view, and `set_capability_selection(...)` replaces it for future builds.

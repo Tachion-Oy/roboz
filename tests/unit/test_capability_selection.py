@@ -5,7 +5,7 @@ from copy import copy, deepcopy
 import pytest
 
 from roboz import Skill, tool
-from roboz.agent import AgentMode
+from roboz.agent import AgentMode, DefaultTool
 from roboz.deployment import (
     Capability,
     DeployableAgent,
@@ -202,16 +202,14 @@ def test_selection_preserves_default_order_and_completes_each_chain():
             _Returns(
                 name="chain",
                 selectable=True,
-                default=True,
-                value=(begin, follow),
+                value=DefaultTool((begin, follow)),
             ),
             _Returns(
                 name="disabled",
                 selectable=True,
-                default=True,
-                value=begin.copy(name="disabled"),
+                value=DefaultTool(begin.copy(name="disabled")),
             ),
-            _Returns(name="stop", selectable=True, default=True, value=stop),
+            _Returns(name="stop", selectable=True, value=DefaultTool(stop)),
         ),
     )
     agent.set_capability_selection({"stop": True, "chain": True})

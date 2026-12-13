@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Breaking:** `Capability` no longer has a `default` setting or property.
+  `build()` returns `DefaultTool(tool)` or `DefaultTool((first, second))`, from
+  `roboz.agent`, for what the scheduler runs. A bare tool beside a skill is a
+  tool the model calls instead of a default tool: return
+  `(skill, DefaultTool(tool))` to keep it a default.
+- `build()` may mix tools, chains, default tools and skills. Its values are no
+  longer checked against the capability's `kind`.
+- `DefaultTool` also wraps a tool chain, so a default chain can be switched on
+  and off while the agent runs.
+
 ## 0.30.1 - 2026-12-12
 
 - `DeployableAgent.queue_capability_selection` switches a tool capability

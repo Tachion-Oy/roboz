@@ -85,9 +85,9 @@ logger = getLogger(__name__)
 
 @dataclass(frozen=True)
 class DefaultTool:
-    """A tool queue entry that runs in every cycle instead of being called."""
+    """A tool or chain the scheduler starts in every cycle, not the model."""
 
-    tool: Tool
+    tool: Tool | Sequence[Tool]
 
 
 class AgentInputs(TypedDict, total=False):
@@ -480,18 +480,16 @@ class Agent(HasExternalDependencies):
                 if available and item.name not in known:
                     skills[item.name] = item
                     tools.append(item.get_skill_as_tool())
-            elif isinstance(item, DefaultTool):
-                names = {item.tool.name}
-                if available and not names & registered:
-                    default_tools.append(item.tool)
-                    registered |= names
             else:
-                chain = [item] if isinstance(item, Tool) else list(item)
+                default = isinstance(item, DefaultTool)
+                chain = Tool.to_tool_list([item.tool if default else item])
                 names = {t.name for t in chain if not t.chained_to}
                 known = self.active_tools | self.passive_tools
                 new = [t for t in chain if t.id not in known]
                 if available and new and not names & registered:
-                    tools.extend(new)
+                    for t in new:
+                        starts = default and not t.chained_to
+                        (default_tools if starts else tools).append(t)
                     registered |= names
             if available:
                 self.unavailable -= names

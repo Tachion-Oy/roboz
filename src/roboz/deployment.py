@@ -5,6 +5,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections import deque
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 from types import MappingProxyType
@@ -20,7 +21,6 @@ from roboz.agent import (
     run_background_agent,
     run_nested_agent,
 )
-from roboz.agent.core import AgentInputs
 from roboz.dependencies import ExternalDependency, dedupe_external_dependencies
 from roboz.llm import EndpointLike
 from roboz.runtime import EventPipe, EventSink
@@ -29,6 +29,7 @@ from roboz.tooling import HasExternalDependencies, Tool
 
 type RequiredAttributeType = type[object] | tuple[type[object], ...]
 type RequiredAttributes = Mapping[str, RequiredAttributeType]
+type CapabilityValue = Tool | Sequence[Tool] | DefaultTool | Skill
 
 
 class SkillLoading(StrEnum):
@@ -44,13 +45,11 @@ class Capability(ABC):
     Subclasses state their name and settings and implement build() to return
     tools, chains, or skills. The owner selects a capability by its name;
     selectable=False makes it fixed. A capability with a loading mode is a skill
-    capability. Without one it is a tool capability: default=True runs its
-    chain roots before the model, in declaration order. Objects remain
-    caller-owned.
+    capability; without one it is a tool capability. Objects remain caller-owned.
 
-    A skill capability's build() may also return tools beside its skill. They
-    become default tools: the scheduler runs them in every cycle and the model
-    never sees them. They follow the capability's selection, not its loading.
+    Either kind may also return DefaultTool values. The scheduler runs them in
+    every cycle, in declaration order, and the model never sees them. They follow
+    the capability's selection, not its loading.
     """
 
     def __init__(
@@ -58,7 +57,6 @@ class Capability(ABC):
         *,
         name: str,
         selectable: bool = False,
-        default: bool = False,
         loading: SkillLoading | None = None,
     ) -> None:
         """Keep the name that selects this whole capability, and its settings."""
@@ -66,11 +64,8 @@ class Capability(ABC):
             raise ValueError("capability name must be nonempty")
         if loading is not None and not isinstance(loading, SkillLoading):
             raise TypeError("loading must be a SkillLoading value")
-        if default and loading is not None:
-            raise ValueError("default applies to a tool capability, not a skill")
         self._name = name
         self._selectable = selectable
-        self._default = default
         self._loading = loading
 
     @property
@@ -84,11 +79,6 @@ class Capability(ABC):
         return self._selectable
 
     @property
-    def default(self) -> bool:
-        """Return whether a tool capability's chain roots run before the model."""
-        return self._default
-
-    @property
     def loading(self) -> SkillLoading | None:
         """Return a skill capability's loading mode; None for a tool capability."""
         return self._loading
@@ -100,24 +90,6 @@ class Capability(ABC):
             return "tool"
         return "skill"
 
-    def _validate_value(self, value: object) -> Tool | tuple[Tool, ...] | Skill:
-        """Validate a built payload without inspecting skill contents."""
-        if value is None:
-            raise TypeError("build() must return bound tool or skill capabilities")
-        if self.loading is not None:
-            if not isinstance(value, Skill):
-                raise TypeError("a skill capability requires a Skill")
-            return value
-        if isinstance(value, Tool):
-            return value
-        if not isinstance(value, Sequence) or any(
-            not isinstance(tool, Tool) for tool in value
-        ):
-            raise TypeError("a tool capability requires a Tool or tool chain")
-        if self.default and not value:
-            raise ValueError("a default tool capability requires a chain root")
-        return tuple(value)
-
     @property
     def required_attributes(self) -> RequiredAttributes:
         """Declare owner configuration needed by build(); none by default."""
@@ -126,45 +98,18 @@ class Capability(ABC):
     @abstractmethod
     def build(
         self, agent: "DeployableAgent", pipe: EventPipe
-    ) -> tuple[Tool | Sequence[Tool] | Skill, ...]:
-        """Return runtime values in order; this capability's settings route them."""
+    ) -> tuple[CapabilityValue, ...]:
+        """Return runtime values in order; each value's type decides its use."""
 
-    def _build_inputs(
-        self,
-        agent: DeployableAgent,
-        pipe: EventPipe,
-        *,
-        choice: bool | SkillLoading = True,
-    ) -> AgentInputs:
-        """Build and route this capability's values into Agent constructor fields."""
-        if choice is False:
-            return {}
-        built = self.build(agent, pipe)
-        if self.loading is not None:
-            default_tools = [value for value in built if isinstance(value, Tool)]
-            values = [
-                self._validate_value(value)
-                for value in built
-                if not isinstance(value, Tool)
-            ]
-            skills = [value for value in values if isinstance(value, Skill)]
-            loading = choice if isinstance(choice, SkillLoading) else self.loading
-            if loading is SkillLoading.AUTOMATIC:
-                return {"auto_loaded_skills": skills, "default_tools": default_tools}
-            return {"skills": skills, "default_tools": default_tools}
 
-        values = [self._validate_value(value) for value in built]
-        chains = [
-            (value,) if isinstance(value, Tool) else value
-            for value in values
-            if not isinstance(value, Skill)
-        ]
-        if self.default:
-            return {
-                "default_tools": [chain[0] for chain in chains],
-                "tools": Tool.to_tool_list([chain[1:] for chain in chains]),
-            }
-        return {"tools": Tool.to_tool_list(chains)}
+@dataclass
+class _BuiltCapabilities:
+    """Capability values sorted by how an agent uses them."""
+
+    tools: list[Tool] = field(default_factory=list)
+    default_tools: list[Tool] = field(default_factory=list)
+    skills: list[Skill] = field(default_factory=list)
+    auto_loaded_skills: list[Skill] = field(default_factory=list)
 
 
 class DeployableAgent(HasExternalDependencies):
@@ -259,26 +204,15 @@ class DeployableAgent(HasExternalDependencies):
         was_on = {name for name, on in self.resolve_capabilities().items() if on}
         self.set_capability_selection(selection)
         is_on = {name for name, on in self.resolve_capabilities().items() if on}
-        entries: list[tuple[Tool | Sequence[Tool] | Skill | DefaultTool, bool]] = []
+        entries: list[tuple[CapabilityValue, bool]] = []
         try:
             for capability in self.capabilities:
                 if (capability.name in is_on) == (capability.name in was_on):
                     continue
-                for value in capability.build(self, agent.pipe):
-                    beside_skill = capability.loading is not None and isinstance(
-                        value, Tool
-                    )
-                    if not beside_skill:
-                        value = capability._validate_value(value)
-                    if capability.default or beside_skill:
-                        if not isinstance(value, Tool):
-                            raise ValueError(
-                                f"default tool capability {capability.name!r} has "
-                                "tools chained to it and cannot change while the "
-                                "agent runs"
-                            )
-                        value = DefaultTool(value)
-                    entries.append((value, capability.name in is_on))
+                entries.extend(
+                    (value, capability.name in is_on)
+                    for value in capability.build(self, agent.pipe)
+                )
         except Exception:
             self._capability_selection = previous
             raise
@@ -472,24 +406,35 @@ class DeployableAgent(HasExternalDependencies):
             if definition.mode is not AgentMode.DETERMINISTIC and endpoint is not None:
                 resources.extend(endpoint.external_dependencies())
             pipe = EventPipe()
-            inputs = [
-                capability._build_inputs(definition, pipe)
-                for capability in definition.capabilities
-            ]
-            tools = [
-                tool for item in inputs for tool in (item.get("default_tools") or ())
-            ]
-            tools.extend(tool for item in inputs for tool in item.get("tools", ()))
-            skills = [skill for item in inputs for skill in item.get("skills", ())]
-            skills.extend(
-                skill
-                for item in inputs
-                for skill in (item.get("auto_loaded_skills") or ())
+            built = definition._build_capabilities(
+                pipe, {capability.name: True for capability in definition.capabilities}
             )
-            tools.extend(tool for skill in skills for tool in skill.tools)
-            for tool in tools:
+            skills = (*built.skills, *built.auto_loaded_skills)
+            skill_tools = [tool for skill in skills for tool in skill.tools]
+            for tool in (*built.default_tools, *built.tools, *skill_tools):
                 resources.extend(tool.external_dependencies())
         return dedupe_external_dependencies(resources)
+
+    def _build_capabilities(
+        self, pipe: EventPipe, choices: Mapping[str, bool | SkillLoading]
+    ) -> _BuiltCapabilities:
+        """Build the chosen capabilities and sort their values by type."""
+        built = _BuiltCapabilities()
+        for capability in self.capabilities:
+            choice = choices[capability.name]
+            if choice is False:
+                continue
+            loading = capability.loading if choice is True else choice
+            for value in capability.build(self, pipe):
+                if isinstance(value, Skill):
+                    automatic = loading is SkillLoading.AUTOMATIC
+                    (built.auto_loaded_skills if automatic else built.skills).append(value)
+                elif isinstance(value, DefaultTool):
+                    for tool in Tool.to_tool_list([value.tool]):
+                        (built.tools if tool.chained_to else built.default_tools).append(tool)
+                else:
+                    built.tools.extend(Tool.to_tool_list([value]))
+        return built
 
     def build(
         self,
@@ -510,26 +455,14 @@ class DeployableAgent(HasExternalDependencies):
                 *event_sinks,
             )
         )
-        selection = self.resolve_capabilities()
-        inputs = [
-            capability._build_inputs(self, pipe, choice=selection[capability.name])
-            for capability in self.capabilities
-        ]
-        tools = [tool for item in inputs for tool in item.get("tools", ())]
-        default_tools = [
-            tool for item in inputs for tool in (item.get("default_tools") or ())
-        ]
-        skills = [skill for item in inputs for skill in item.get("skills", ())]
-        auto_loaded_skills = [
-            skill for item in inputs for skill in (item.get("auto_loaded_skills") or ())
-        ]
+        built = self._build_capabilities(pipe, self.resolve_capabilities())
 
         backgrounds: list[Agent] = []
         for definition in self.nested_agents:
             child, descendants = definition.build(
                 event_sinks=event_sinks, event_sink_factory=event_sink_factory
             )
-            tools.append(
+            built.tools.append(
                 run_nested_agent(child).copy(
                     name=child.name, description=child.description
                 )
@@ -537,7 +470,7 @@ class DeployableAgent(HasExternalDependencies):
             backgrounds.extend(descendants)
         for definition in self.background_agents:
             child, descendants = definition.build(event_sink_factory=event_sink_factory)
-            default_tools.append(
+            built.default_tools.append(
                 run_background_agent(BackgroundAgentContext(agent=child)).copy(
                     name=f"start_background_agent_{child.name}"
                 )
@@ -552,10 +485,10 @@ class DeployableAgent(HasExternalDependencies):
             mode=self.mode,
             automatic_tool_prompt=self.automatic_tool_prompt,
             system_prompt=self.system_prompt,
-            tools=tools,
-            default_tools=default_tools,
-            skills=skills,
-            auto_loaded_skills=auto_loaded_skills,
+            tools=built.tools,
+            default_tools=built.default_tools,
+            skills=built.skills,
+            auto_loaded_skills=built.auto_loaded_skills,
             initial_messages=self.initial_messages,
         )
         agent.add(tools=[inspect_self(OwnAgentContext(agent=agent))])
@@ -564,6 +497,7 @@ class DeployableAgent(HasExternalDependencies):
 
 __all__ = [
     "Capability",
+    "CapabilityValue",
     "SkillLoading",
     "DeployableAgent",
     "RequiredAttributeType",

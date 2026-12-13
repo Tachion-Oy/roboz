@@ -34,7 +34,7 @@ def test_examples_import_and_execute_together_in_a_deployment(tmp_path, monkeypa
         from roboz.examples.simpsons_quotes import QUOTES
         from roboz.llm import MockLLMEndpoint
 
-        assert tool.selectable and not tool.default
+        assert tool.selectable
         assert skill.selectable and skill.loading is SkillLoading.ON_DEMAND
         definition = DeployableAgent(
             name="quotes", system_prompt="Return a Simpsons quote.",
