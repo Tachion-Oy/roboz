@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.31.0 - 2026-12-13
+
 - **Breaking:** a skill says itself whether it loads when the agent starts:
   `Skill(..., auto_load=True)`, or set `skill.auto_load`; a copy keeps it.
   `Agent(auto_loaded_skills=...)` is removed: pass every skill in `skills`.
