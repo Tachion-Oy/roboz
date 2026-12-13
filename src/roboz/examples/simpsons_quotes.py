@@ -159,4 +159,5 @@ QUOTES: Final[list[str]] = [
     "I'm seeing double here: four Krustys!",
     "I sleep in a drawer!",
     "It was the best of times, it was the blurst of times?!",
+    "So I tied an onion to my belt, which was the style at the time.",
 ]
