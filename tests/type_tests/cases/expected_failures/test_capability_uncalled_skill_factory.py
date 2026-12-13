@@ -1,18 +1,9 @@
-"""Agent configuration accepts constructed skills, not their factories."""
+"""A capability builds constructed skills, not their factories."""
 
-from roboz import Agent, Skill
+from roboz import Skill
 from roboz.deployment import Capability, DeployableAgent
-from roboz.llm import MockLLMEndpoint
 from roboz.runtime import EventPipe
 from roboz.shed.skills import filesystem_skill
-
-
-Agent(
-    name="files",
-    system_prompt="Work on files.",
-    agent_endpoint=MockLLMEndpoint([]),
-    skills=[filesystem_skill],
-)
 
 
 class Files(Capability):
