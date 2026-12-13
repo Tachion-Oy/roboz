@@ -62,6 +62,13 @@ The source metadata declares one snapshot mode. Apply its corresponding rule:
   work unless a successful tool result establishes completion. Never infer completion \
   from intent or an attempted action.
 
+The run status and snapshot mode describe the conversation, never the work. A user who \
+stops, pauses, or accepts a reply has ended the conversation, not finished the goal:
+- Record work as finished only when the user says so or a result shows that the user's own \
+  goal is met. A finished document, list, or plan is not the goal it serves.
+- Whatever the user still has to do, such as buy, book, send, or decide, stays an open \
+  loose end until evidence shows it was done.
+
 Use exactly these markdown sections, in order (omit a section only when the new segment \
 genuinely has nothing for it):
 - `## Goals and intent` - any new or changed goals the user expressed in this segment, in the user's own terms.

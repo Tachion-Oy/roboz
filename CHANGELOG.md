@@ -6,6 +6,12 @@
   corrects the call instead of starting a subagent that has nothing to do.
 - Subagents are told to read the shared notes while they work and before they
   finish, no longer before they start, when there are none yet.
+- Memory no longer treats an ended conversation as finished work, states no
+  status the evidence lacks, and leaves out how to operate the agent's tools.
+- `startup_memory(sandbox, agent_name)` in `roboz.shed.agents` returns the initial
+  messages that bring a new conversation up to date: the memory, the snapshots not
+  yet in memory, and a note when the previous conversation crashed. Pass it to
+  `set_initial_messages()` in place of the memory folder.
 
 ## 0.31.0 - 2026-12-13
 

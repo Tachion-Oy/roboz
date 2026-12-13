@@ -2,5 +2,6 @@
 
 from .librarian import librarian
 from .orchestrator import orchestrator
+from .startup_memory import startup_memory
 
-__all__ = ["librarian", "orchestrator"]
+__all__ = ["librarian", "orchestrator", "startup_memory"]

@@ -512,7 +512,12 @@ individual guarded file tool, add a capability to a
 Applications own their deployment recipes, model endpoints, event sinks,
 lifecycle, and filesystem layout.
 
-- `roboz.shed.agents` contains the orchestrator and Librarian definitions.
+- `roboz.shed.agents` contains the orchestrator and Librarian definitions, and
+  `startup_memory(sandbox, agent_name)`. Pass its result to
+  `set_initial_messages()` when you build the agent for a new conversation: the
+  agent then starts with the memory, the snapshots not yet in memory, and a note
+  on how to search the log when its previous conversation crashed. Clear
+  leftover activity markers with `clear_active_markers()` when the host starts.
 - `roboz.shed.capabilities` binds reusable behavior to agent configuration.
 - `roboz.shed.tools` contains guarded file commands, patching,
   conversation compaction, snapshots, memory consolidation, and retention.
