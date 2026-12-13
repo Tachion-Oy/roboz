@@ -166,4 +166,5 @@ QUOTES: Final[list[str]] = [
     "We need more Bort license plates in the gift shop.",
     "Glove slap, baby, glove slap!",
     "Dental plan! Lisa needs braces!",
+    "Batman's a scientist.",
 ]
