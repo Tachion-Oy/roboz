@@ -413,12 +413,11 @@ configuration and cannot overwrite these structural fields.
 
 A capability states three settings in `super().__init__(...)`. Its `name` is
 unique within an owning agent; `selectable=False`, the default, makes it fixed.
-A tool capability exposes tools or intact chains. A skill capability gives `loading`, either
-`SkillLoading.ON_DEMAND` or `SkillLoading.AUTOMATIC`; giving `loading` is what
-makes a capability a skill.
+A capability that returns skills gives `loading`, either
+`SkillLoading.ON_DEMAND` or `SkillLoading.AUTOMATIC`; without it they load on demand.
 A skill's instructions and embedded tools always remain together.
 
-Either kind may return default tools from `build()`, alone or beside its other
+A capability may return default tools from `build()`, alone or beside its other
 values. A tool is a default tool when its definition says so, with
 `@tool(default=True)` or `@factory(default=True)`; `factory(ctx, default=True)`
 says it for one tool. The scheduler starts them in every cycle, in declaration
@@ -426,8 +425,7 @@ order, and the model never sees them; the tools in a chain declare their own
 `chained_to`. They follow the capability's selection, not the skill's loading mode.
 
 Inspect `agent.capabilities` without building tools: each has read-only `name`,
-`selectable`, `loading`, and a `kind` of `"tool"` or `"skill"`, so
-callers can expose metadata directly. Selection
+`selectable` and `loading`, so callers can expose metadata directly. Selection
 belongs to the agent, not the shared capability: `capability_selection` is a
 read-only view, and `set_capability_selection(...)` replaces it for future builds.
 `None`, the initial value, includes all declared capabilities. An explicit map
