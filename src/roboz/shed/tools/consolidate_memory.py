@@ -55,7 +55,7 @@ class SnapshotDescriptor:
     agent_name: str | None = None
 
 
-def _pending_snapshots(
+def pending_snapshots(
     snapshot_root: Path, watermark: datetime | None
 ) -> list[TimestampedFile]:
     """Return snapshots newer than the memory watermark, oldest first."""
@@ -189,7 +189,7 @@ def consolidate_memory(
     watermark, memory_location = latest_timestamped_file(
         ctx.memory_root, suffix=MARKDOWN_SUFFIX
     )
-    pending = _pending_snapshots(ctx.snapshot_root, watermark)
+    pending = pending_snapshots(ctx.snapshot_root, watermark)
     project_idle = not active_marker_paths(ctx.conversation_root, ctx.agent_names)
     if not _should_consolidate(
         pending=pending,
@@ -282,6 +282,7 @@ __all__ = [
     "SnapshotDescriptor",
     "build_provenance_block",
     "consolidate_memory",
+    "pending_snapshots",
     "strip_leading_memory_title",
     "strip_provenance",
 ]
