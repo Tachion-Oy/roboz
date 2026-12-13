@@ -105,9 +105,13 @@ class SubagentGoals(Empty):
 
     @model_validator(mode="after")
     def require_start_fields(self) -> Self:
-        """Refuse a start that names no task or no sub-goal."""
-        if self.operation == "start" and (not self.task or not self.subgoals):
+        """Refuse a start that names no task or no sub-goal, or leaves one blank."""
+        if self.operation == "stop":
+            return self
+        if not self.task or not self.subgoals:
             raise ValueError("start requires task and subgoals")
+        if not all(goal.strip() for goal in self.subgoals):
+            raise ValueError("every sub-goal needs text")
         return self
 
 

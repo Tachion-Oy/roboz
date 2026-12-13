@@ -315,6 +315,13 @@ def test_a_start_without_task_or_subgoals_is_refused(missing: dict[str, object])
         SubagentGoals.model_validate({"operation": "start", **missing})
 
 
+def test_a_start_with_a_blank_subgoal_is_refused() -> None:
+    with pytest.raises(ValueError, match="every sub-goal needs text"):
+        SubagentGoals(
+            operation="start", task="Find shows", subgoals=["true crime", " "]
+        )
+
+
 def test_cancelling_the_owner_abandons_a_subagent_call_in_flight() -> None:
     entered, release = Event(), Event()
     owner_pipe = EventPipe()
