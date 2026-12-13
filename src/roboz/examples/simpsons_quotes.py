@@ -164,4 +164,5 @@ QUOTES: Final[list[str]] = [
     "Am I so out of touch? No, it's the children who are wrong.",
     "In this house we obey the laws of thermodynamics!",
     "We need more Bort license plates in the gift shop.",
+    "Glove slap, baby, glove slap!",
 ]
