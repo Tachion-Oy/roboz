@@ -31,6 +31,12 @@ class FactoryToolFuncProtocol[
     ) -> TOutput: ...
 
 
+class ToolDecorator(Protocol):
+    def __call__[TInput: Empty, TOutput: Empty | Invoke | Stop](
+        self, func: ToolFuncProtocol[TInput, TOutput]
+    ) -> Tool[TInput, TOutput]: ...
+
+
 class ChainedToolDecorator[TInput: Empty](Protocol):
     def __call__[TOutput: Empty | Invoke | Stop](
         self, func: ToolFuncProtocol[TInput, TOutput]

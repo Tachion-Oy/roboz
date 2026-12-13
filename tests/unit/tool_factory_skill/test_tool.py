@@ -32,6 +32,26 @@ def test_factory_tool_id_stable():
     assert f_tool1.id == f_tool2.id
 
 
+def test_default_is_declared_at_the_definition_and_kept_by_a_copy():
+    @tool(default=True)
+    def scheduled(input: Str, messages: list[Message]) -> Str:
+        return input
+
+    @factory(default=True)
+    def scheduled_factory(input: Str, messages: list[Message], ctx: None) -> Str:
+        return input
+
+    @factory
+    def called_factory(input: Str, messages: list[Message], ctx: None) -> Str:
+        return input
+
+    assert scheduled.default and scheduled.copy(name="other").default
+    assert scheduled_factory(None).default
+    assert not scheduled_factory(None, default=False).default
+    assert not called_factory(None).default
+    assert called_factory(None, default=True).default
+
+
 def test_create_tool():
     @tool
     def static_tool(input: Str, messages: list[Message]) -> Str:

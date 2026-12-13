@@ -40,6 +40,7 @@ class Tool[TInput: Empty, TOutput: Empty | Invoke | Stop]:
         ),
         chain_condition: (Callable[[TInput], bool] | Callable[[TInput | TOther], bool]),
         description: str = "",
+        default: bool = False,
         _id: str | None = None,
         _context: object | None = None,
     ):
@@ -48,6 +49,7 @@ class Tool[TInput: Empty, TOutput: Empty | Invoke | Stop]:
         self.name = caller.__name__
         self.InputModel, self.OutputModel = self._get_tool_signature(caller)
         self.description: str = description
+        self.default = default
         self.chained_to = None
         self.chain_condition = lambda x: True
         self.chain(chained_to=chained_to, chain_condition=chain_condition)
@@ -153,6 +155,7 @@ class Tool[TInput: Empty, TOutput: Empty | Invoke | Stop]:
             if chain_condition is None
             else chain_condition,
             description=description if description else self.description,
+            default=self.default,
             _context=self._context,
         )
         if name is not None:
@@ -241,6 +244,7 @@ class Factory[
         ) = None,
         chain_condition: (Callable[[TInput], bool] | Callable[[TInput | TOther], bool]),
         description: str = "",
+        default: bool = False,
     ) -> None:
         """Initialize a reusable factory from a typed context callable."""
         self._func = func
@@ -248,6 +252,7 @@ class Factory[
         self._chain_condition = chain_condition
         self.name = func.__name__
         self.description: str = description
+        self.default = default
         self._id = str(uuid.uuid4())
 
     @property
@@ -264,14 +269,17 @@ class Factory[
         """Return the identity shared by tools materialized from this factory."""
         return self._id
 
-    def __call__(self, ctx: TCtx) -> Tool[TInput, TOutput]:
+    def __call__(
+        self, ctx: TCtx, *, default: bool | None = None
+    ) -> Tool[TInput, TOutput]:
         """Bind the supplied object without copying or inspecting its resources.
 
         Any concrete context type is supported and checked statically. Resource
         inspection is optional; when provided, its method must be callable.
         Runtime binding does not validate the context's annotation. A context
         implementing ``Materializable`` is initialized immediately before the
-        factory callable runs, preserving the supplied object.
+        factory callable runs, preserving the supplied object. ``default``
+        overrides, for this tool, whether the factory builds default tools.
 
         Raises:
             TypeError: If ``external_dependencies`` is present but non-callable.
@@ -294,6 +302,7 @@ class Factory[
             chained_to=self._chained_to,
             chain_condition=self._chain_condition,
             description=self.description,
+            default=self.default if default is None else default,
             _id=self.id,
             _context=ctx,
         )
