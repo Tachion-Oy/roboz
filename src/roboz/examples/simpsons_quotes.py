@@ -157,5 +157,5 @@ QUOTES: Final[list[str]] = [
     "The doctor said I wouldn't have so many nosebleeds if I kept my finger outta there.",
     "Homer no function beer well without.",
     "I'm seeing double here: four Krustys!",
-    "I call the big one Bitey.",
+    "I sleep in a drawer!",
 ]
