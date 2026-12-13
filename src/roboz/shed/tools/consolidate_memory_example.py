@@ -61,6 +61,7 @@ CONSOLIDATE_MEMORY_EXAMPLE: Final[str] = """Example user message: conversation c
 
 ## Decisions
 - User selected bounded, ranked retention so old context cannot crowd out current work.
+- User ended the conversation with "let's stop for now". The run completed.
 
 ## Preferences and corrections
 - User said, "From now on, bare IDs are fine in developer logs, but user-facing references still need a description."
@@ -71,6 +72,7 @@ CONSOLIDATE_MEMORY_EXAMPLE: Final[str] = """Example user message: conversation c
 
 ## Facts and references
 - `memory_policy.md` now exists; the later successful write supersedes the earlier missing-file observation.
+- `apply_patch` rejected a non-unique `old_string`; a longer one worked.
 
 Example assistant response: decoded value
 =========================================
@@ -104,7 +106,9 @@ The current-task command to create the file did not become a standing instructio
 later tool result replaced the earlier missing-file observation. The agent's archive \
 inference did not override the user's direct preference. The dormant status-icon loose end \
 was already terse and disappeared; the older CLI thread survived only as a lower-ranked, \
-compressed bullet. None of those changes is recorded inside the updated memory as an \
+compressed bullet. The user stopped the conversation, not the work, so the prompt work stayed \
+active and its validation stayed open. The `apply_patch` note describes how to operate a tool, \
+so it was left out. None of those changes is recorded inside the updated memory as an \
 eviction ledger."""
 
 __all__ = ["CONSOLIDATE_MEMORY_EXAMPLE"]

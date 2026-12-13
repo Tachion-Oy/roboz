@@ -41,6 +41,11 @@ does not make that fact false, but lack of recent use or reinforcement lowers it
 retention priority.
 - Do not keep incompatible old and new states as a chronological record. Preserve \
 uncertainty only when the latest reliable evidence is itself inconclusive.
+- A conversation that ended says nothing about the work. Call a project, task, or thread \
+complete or closed only when the user said so or a result shows that the user's own goal is \
+met. Keep what the user still has to do as an open loose end.
+- Never state a status the evidence does not. An email, person, or task that was only \
+mentioned is not unanswered, pending, or overdue.
 
 Use exactly these markdown sections, in order:
 - `## Standing instructions` - fixed, user-controlled rules for future agent behavior.
@@ -48,7 +53,16 @@ Use exactly these markdown sections, in order:
 - `## Active work` - ongoing projects and their current state, one bullet per thread.
 - `## Decisions and rationale` - choices and reasons that still constrain current or likely future work.
 - `## Open loose ends` - unresolved questions, blockers, and deferred items still likely to matter.
-- `## Lessons and warnings` - reusable pitfalls, gotchas, and facts likely to prevent repeated mistakes.
+- `## Lessons and warnings` - reusable pitfalls and facts about the work and the outside world likely to prevent repeated mistakes.
+
+## Leave out how to operate the agent's tools
+
+- The tools' own documentation is authoritative, and tools change. Never record how the \
+agent's own tools are operated: their names, arguments, flags, limits, errors, or \
+workarounds. Drop such lines from the previous memory.
+- Keep standing instructions from the user even when they name a tool, and keep knowledge \
+about the outside world, such as which website lists something or how the user's own scripts \
+and accounts behave.
 
 ## Fixed standing instructions
 

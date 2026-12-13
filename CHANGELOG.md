@@ -6,6 +6,8 @@
   corrects the call instead of starting a subagent that has nothing to do.
 - Subagents are told to read the shared notes while they work and before they
   finish, no longer before they start, when there are none yet.
+- Memory no longer treats an ended conversation as finished work, states no
+  status the evidence lacks, and leaves out how to operate the agent's tools.
 
 ## 0.31.0 - 2026-12-13
 

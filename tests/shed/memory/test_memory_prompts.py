@@ -28,6 +28,32 @@ def test_consolidate_prompt_keeps_standing_instructions_user_controlled() -> Non
     assert "never discard an instruction" in CONSOLIDATE_MEMORY_INSTRUCTIONS
 
 
+def test_prompts_do_not_treat_an_ended_conversation_as_finished_work() -> None:
+    assert "describe the conversation, never the work" in (
+        SNAPSHOT_CONVERSATION_INSTRUCTIONS
+    )
+    assert "Whatever the user still has to do" in SNAPSHOT_CONVERSATION_INSTRUCTIONS
+    assert "A conversation that ended says nothing about the work" in (
+        CONSOLIDATE_MEMORY_INSTRUCTIONS
+    )
+    assert "Never state a status the evidence does not" in (
+        CONSOLIDATE_MEMORY_INSTRUCTIONS
+    )
+
+
+def test_consolidate_prompt_leaves_out_tool_operation() -> None:
+    assert "Never record how the agent's own tools are operated" in (
+        CONSOLIDATE_MEMORY_INSTRUCTIONS
+    )
+    assert "Keep standing instructions from the user even when they name a tool" in (
+        CONSOLIDATE_MEMORY_INSTRUCTIONS
+    )
+    _, response = CONSOLIDATE_MEMORY_EXAMPLE.split("Example assistant response", 1)
+    memory, _ = response.split("Explanation: not part", 1)
+    assert "apply_patch" in CONSOLIDATE_MEMORY_EXAMPLE
+    assert "apply_patch" not in memory
+
+
 def test_consolidate_prompt_ranks_and_decays_non_standing_memory() -> None:
     assert "order bullets from highest to lowest retention priority" in (
         CONSOLIDATE_MEMORY_INSTRUCTIONS
