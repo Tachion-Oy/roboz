@@ -170,4 +170,5 @@ QUOTES: Final[list[str]] = [
     "The bee bit my bottom. Now my bottom's big!",
     "Duffman can't breathe! Oh no!",
     "Purple is a fruit.",
+    "Saxomophone, saxomophone.",
 ]
