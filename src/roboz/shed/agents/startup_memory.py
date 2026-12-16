@@ -18,17 +18,19 @@ from roboz.shed.tools.memory_files import (
 )
 
 _NOT_COVERED: Final[str] = "None of it is in memory or the snapshots, only in its log"
-_CRASH_NOTE: Final[str] = """## The previous conversation crashed
+_NOTE: Final[str] = """## {heading}
 
-It started at {started_at} and ended unexpectedly. {coverage}:
+{opening}:
 {log}
 
 Do not read the log now. Search it when the user refers to something you do not know, or \
 says you are not up to date. The file is one very long line, so never read it whole, and a \
-search for a word can print too much to return. The searches below are \
-complete `run_file_command` inputs: copy them exactly. Start with 1 and 2, which print only \
-what memory and the snapshots lack, each message with its sequence number and UTC time. \
-Then read the messages you need with 3.
+search for a word can print too much to return. Its messages come first, and the runtime \
+events after them hold no message text, so the end of the file shows no messages. The \
+searches below are complete `run_file_command` inputs: copy them exactly. Start with 1 and \
+2, which print {printed}, each message with its sequence number and UTC time. Then read \
+the messages you need with 3. For an older conversation change only the path: the logs \
+are in folders by agent, year, month and day in UTC.
 
 1. What the user said:
 {said}
@@ -43,27 +45,39 @@ Then read the messages you need with 3.
 def startup_memory(sandbox: Sandbox, agent_name: str) -> tuple[Path | str, ...]:
     """Return initial messages that bring a new conversation up to date.
 
-    They are the memory folder, the snapshots not yet in memory, and a note when
-    ``agent_name``'s previous conversation crashed.
+    They are the memory folder, the snapshots not yet in memory, and a note on
+    searching the log of ``agent_name``'s previous conversation.
     """
     memory_root = sandbox.project_memory_dir()
     snapshot_root = sandbox.project_snapshots_dir()
     watermark, _ = latest_timestamped_file(memory_root, suffix=MARKDOWN_SUFFIX)
     waiting = [path for _, path in pending_snapshots(snapshot_root, watermark)]
-    crashed = _crashed_conversation(sandbox.project_logs_dir(), agent_name)
-    if crashed is None:
+    previous = _previous_conversation(sandbox.project_logs_dir(), agent_name)
+    if previous is None:
         return (memory_root, *waiting)
-    run, log = crashed
-    covered = _covered_sequence(snapshot_root / run.conversation_id)
-    missing = "[0-9]+" if covered is None else _pattern_above(covered)
+    run, log = previous
+    heading = "The previous conversation"
+    opening = f"It started at {run.started_at}. Its log"
+    printed = "the whole conversation"
+    missing = "[0-9]+"
+    if run.status is RunStatus.RUNNING:
+        heading = "The previous conversation crashed"
+        printed = "only what memory and the snapshots lack"
+        coverage = _NOT_COVERED
+        covered = _covered_sequence(snapshot_root / run.conversation_id)
+        if covered is not None:
+            coverage = (
+                f"Memory and snapshots cover it up to sequence number {covered}; "
+                "the rest is only in its log"
+            )
+            missing = _pattern_above(covered)
+        opening = f"It started at {run.started_at} and ended unexpectedly. {coverage}"
     log_name = relative_or_absolute(log, base=sandbox.resolved_root)
-    note = _CRASH_NOTE.format(
-        started_at=run.started_at,
-        coverage=_NOT_COVERED
-        if covered is None
-        else f"Memory and snapshots cover it up to sequence number {covered}; "
-        "the rest is only in its log",
+    note = _NOTE.format(
+        heading=heading,
+        opening=opening,
         log=log_name,
+        printed=printed,
         said=_search(
             f'"sequence": {missing}, "created_at": "[^"]*", "role": "user", '
             '"content": "[^}]*}", "caller": "prompt_user"',
@@ -79,7 +93,7 @@ def startup_memory(sandbox: Sandbox, agent_name: str) -> tuple[Path | str, ...]:
     return (memory_root, *waiting, note)
 
 
-def _crashed_conversation(
+def _previous_conversation(
     logs: Path, agent_name: str
 ) -> tuple[ConversationRun, Path] | None:
     files = list((logs / agent_name).rglob(f"*{JSON_SUFFIX}"))
@@ -87,7 +101,7 @@ def _crashed_conversation(
         return None
     newest = max(files, key=lambda path: path.stat().st_mtime_ns)
     run = load_conversation_run(newest)
-    if run is None or run.status is not RunStatus.RUNNING:
+    if run is None:
         return None
     active = {marker.stem for marker in active_marker_paths(logs, {agent_name})}
     if run.conversation_id in active:

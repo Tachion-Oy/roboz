@@ -9,6 +9,9 @@
   the answer must carry, each on its own line. An answer that lacks one goes
   back to the model with a correction; `LLMOutputFormatError` is raised when
   three attempts lack one.
+- `startup_memory` returns its note on searching the previous conversation's log
+  after every conversation, no longer only after a crash. The note also says
+  that the end of a log holds no messages and how to reach an older log.
 
 ## 0.31.1 - 2026-12-13
 

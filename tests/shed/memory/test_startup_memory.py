@@ -90,12 +90,9 @@ def test_crash_note_names_the_log_and_what_is_covered(sandbox: Sandbox) -> None:
     assert "cover it up to sequence number 41;" in note
 
 
-@pytest.mark.parametrize("status", [None, *set(RunStatus) - {RunStatus.RUNNING}])
-def test_no_crash_note_for_a_live_or_ended_conversation(
-    sandbox: Sandbox, status: RunStatus | None
-) -> None:
+def test_no_note_while_the_newest_conversation_is_live(sandbox: Sandbox) -> None:
     _crash(sandbox)
-    _conversation(sandbox, status=status)
+    _conversation(sandbox)
 
     assert startup_memory(sandbox, _AGENT) == (sandbox.project_memory_dir(),)
 
@@ -176,3 +173,31 @@ def test_searches_print_exactly_the_messages_after_the_covered_one(
 
     matches = [n for n in range(30_000) if re.fullmatch(pattern.group(1), str(n))]
     assert matches == list(range(covered + 1, 30_000))
+
+
+@pytest.mark.parametrize("status", sorted(set(RunStatus) - {RunStatus.RUNNING}))
+def test_searches_after_an_ended_conversation_cover_its_whole_log(
+    sandbox: Sandbox, status: RunStatus
+) -> None:
+    log = _conversation(
+        sandbox,
+        Message(
+            role=Role.USER,
+            content=json.dumps({"value": "Which cafes are open?"}),
+            caller="prompt_user",
+        ),
+        status=status,
+    )
+    _write(sandbox.project_snapshots_dir() / log.stem, minute=1, covered=99)
+
+    note = startup_memory(sandbox, _AGENT)[-1]
+    assert isinstance(note, str)
+    assert log.relative_to(sandbox.resolved_root).as_posix() in note
+    assert "crashed" not in note and "unexpectedly" not in note
+    said, _, full = _searches(sandbox)
+    found = _run_search(sandbox, said)
+    assert "cafes" in found
+    sequence = re.search(r'"sequence": (\d+)', found)
+    assert sequence is not None
+    one_message = full.replace('": 123,', f'": {sequence.group(1)},')
+    assert "cafes" in _run_search(sandbox, one_message)
