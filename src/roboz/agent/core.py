@@ -77,6 +77,7 @@ from roboz.runtime.pipe import EventPipe
 from roboz.skill.core import Skill
 from roboz.tooling.context import HasExternalDependencies
 from roboz.tooling.core import Factory, Tool
+from roboz.tooling.decorators import tool
 from roboz.tools.interaction import NO_REPLY, prompt_user
 
 logger = getLogger(__name__)
@@ -389,11 +390,11 @@ class Agent(HasExternalDependencies):
             raise ValueError(f"Duplicate tool name {active_names=}")
 
         all_tools: dict[str, Tool] = {}
-        for tool in tools:
-            if tool.id in all_tools:
-                logger.error(f"Duplicate tool id '{tool.id}' for {tool.name=}")
+        for t in tools:
+            if t.id in all_tools:
+                logger.error(f"Duplicate tool id '{t.id}' for {t.name=}")
                 raise ValueError
-            all_tools[tool.id] = tool
+            all_tools[t.id] = t
 
         for t in tools:
             if t.chained_to is None:
@@ -502,14 +503,15 @@ class Agent(HasExternalDependencies):
 
     @staticmethod
     def _startup_message(text: str) -> Message:
+        @tool
         def startup_context(input: Empty, messages: list[Message]) -> Str:
+            """Return the startup context."""
             return Str(value=text)
 
-        tool = Tool(
-            caller=startup_context, chained_to=None, chain_condition=lambda _: True
-        )
         return get_finalized_message(
-            tool(Empty(), []), tool, message_kind=MessageKind.STARTUP_CONTEXT
+            startup_context(Empty(), []),
+            startup_context,
+            message_kind=MessageKind.STARTUP_CONTEXT,
         )
 
     @staticmethod
