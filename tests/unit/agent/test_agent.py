@@ -1310,6 +1310,7 @@ def test_get_stored_message_wraps_markdown_as_startup_context(tmp_path: Path):
     assert message is not None
     assert message.role == Role.USER
     assert message.message_kind == MessageKind.STARTUP_CONTEXT
+    assert message.caller == "startup_context"
     payload = json.loads(message.content)
     assert payload[BaseNames.VALUE_FIELD] == markdown
 
@@ -1322,8 +1323,38 @@ def test_get_stored_message_uses_latest_markdown_in_folder(tmp_path: Path):
     message = Agent._get_stored_message(tmp_path)
     assert message is not None
     assert message.message_kind == MessageKind.STARTUP_CONTEXT
+    assert message.caller == "startup_context"
     payload = json.loads(message.content)
     assert payload[BaseNames.VALUE_FIELD] == latest_content
+
+
+def test_initial_messages_are_startup_context_tool_results(tmp_path: Path):
+    stored = "# Memory\n\nRemember this."
+    md_file = tmp_path / "memory.md"
+    md_file.write_text(stored)
+    given = "## Project context\nProject: one"
+    agent = Agent(
+        name="startup_context_agent",
+        tools=[stop],
+        system_prompt="test",
+        agent_endpoint=MockLLMEndpoint(
+            [dict(action="stop", rationale="", value="done")]
+        ),
+        initial_messages=[md_file, given],
+    )
+
+    _, messages = agent.invoke()
+
+    startup = [m for m in messages if m.message_kind == MessageKind.STARTUP_CONTEXT]
+    assert [json.loads(m.content) for m in startup] == [
+        {BaseNames.VALUE_FIELD: stored},
+        {BaseNames.VALUE_FIELD: given},
+    ]
+    assert [json.loads(render_content(m)) for m in startup] == [
+        {BaseNames.CALLER_FIELD: "startup_context", BaseNames.VALUE_FIELD: stored},
+        {BaseNames.CALLER_FIELD: "startup_context", BaseNames.VALUE_FIELD: given},
+    ]
+    assert "startup_context" not in {t.name for t in agent.active_tools.values()}
 
 
 def test_skill_depends_on_allows_load_after_prerequisite():

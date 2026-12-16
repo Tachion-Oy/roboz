@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Every startup-context message is now the result of a `startup_context` tool
+  call: its `caller` is `startup_context`, and an entry of `initial_messages`
+  given as text is stored as `{"value": "<text>"}` like one read from a file,
+  no longer as the bare text. The tool is not among the agent's tools.
+
 ## 0.31.2 - 2026-12-16
 
 - A conversation snapshot or memory file that lacks one of its six sections is
