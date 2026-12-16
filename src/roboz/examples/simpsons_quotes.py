@@ -174,4 +174,5 @@ QUOTES: Final[list[str]] = [
     "Saxomophone, saxomophone.",
     "Forfeit? The Simpsons never give up!",
     "The leprechaun tells me to burn things.",
+    "Oh, I've wasted my life.",
 ]
