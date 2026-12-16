@@ -173,4 +173,5 @@ QUOTES: Final[list[str]] = [
     "Purple is a fruit.",
     "Saxomophone, saxomophone.",
     "Forfeit? The Simpsons never give up!",
+    "The leprechaun tells me to burn things.",
 ]
