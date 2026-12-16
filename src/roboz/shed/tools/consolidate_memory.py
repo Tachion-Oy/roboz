@@ -14,6 +14,7 @@ from roboz.shed.tools.compactification import (
 from roboz.shed.tools.consolidate_memory_prompts import (
     CONSOLIDATE_MEMORY_INSTRUCTIONS,
     CONSOLIDATE_MEMORY_SYSTEM_PROMPT,
+    MemorySection,
 )
 from roboz.shed.tools.librarian_errors import LibrarianProviderRequestFailure
 from roboz.shed.tools.memory_files import (
@@ -205,6 +206,7 @@ def consolidate_memory(
             endpoint=ctx.endpoint,
             system_prompt=CONSOLIDATE_MEMORY_SYSTEM_PROMPT,
             instructions=CONSOLIDATE_MEMORY_INSTRUCTIONS,
+            sections=MemorySection,
             max_chars=ctx.max_chars,
             max_chars_tolerance_percent=ctx.max_chars_tolerance_percent,
             conversation=_summary_input(

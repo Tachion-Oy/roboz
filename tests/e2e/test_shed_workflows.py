@@ -16,6 +16,8 @@ from roboz.shed.capabilities import (
     Stop,
 )
 from roboz.shed.sandbox import Sandbox
+from roboz.shed.tools.consolidate_memory_prompts import MemorySection
+from roboz.shed.tools.snapshot_conversation_prompts import SnapshotSection
 
 from roboz import Agent
 from roboz.agent import AgentMode
@@ -160,8 +162,8 @@ def _conversation_snapshot_memory_retention(
     author.invoke()
     source = next((logs / "author").rglob("*.json"))
     responses = [
-        {"value": "The project uses a blue robot emblem."},
-        {"value": "Retain the blue robot emblem decision."},
+        {"value": "\n".join([*SnapshotSection, "The project uses a blue robot emblem."])},
+        {"value": "\n".join([*MemorySection, "Retain the blue robot emblem decision."])},
     ]
     librarian = DeployableAgent(
         name="librarian",

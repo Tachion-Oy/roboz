@@ -16,8 +16,10 @@ from roboz.shed.capabilities import (
     MaintenanceCadence,
     MemoryConsolidation,
 )
+from roboz.shed.tools.consolidate_memory_prompts import MemorySection
 from roboz.shed.tools.contexts import SleepContext
 from roboz.shed.tools.librarian_errors import LibrarianProviderRequestFailure
+from roboz.shed.tools.snapshot_conversation_prompts import SnapshotSection
 from roboz.shed.sandbox import Sandbox
 
 from roboz.agent import AgentMode
@@ -39,6 +41,14 @@ from roboz.runtime.persistence import (
 sleep_module = importlib.import_module("roboz.shed.tools.sleep")
 
 _WATCHED_AGENT: Final[str] = "orchestrator"
+
+
+def _snapshot(fact: str) -> str:
+    return "\n".join([*SnapshotSection, fact])
+
+
+def _memory(fact: str) -> str:
+    return "\n".join([*MemorySection, fact])
 
 
 def _sandbox(tmp_path: Path) -> Sandbox:
@@ -354,8 +364,8 @@ def test_completion_during_maintenance_is_flushed_without_sleeping(
     source = _write_source_run(sandbox, status=RunStatus.RUNNING)
     endpoint = MockLLMEndpoint(
         [
-            {"value": "Final fact from the completed run."},
-            {"value": "Memory includes the final fact."},
+            {"value": _snapshot("Final fact from the completed run.")},
+            {"value": _memory("Memory includes the final fact.")},
         ]
     )
     agent = _build(
@@ -417,9 +427,9 @@ def test_all_watched_workers_finish_before_final_maintenance(
         tmp_path,
         endpoint=MockLLMEndpoint(
             [
-                {"value": "First worker final fact."},
-                {"value": "Second worker final fact."},
-                {"value": "Memory includes both worker facts."},
+                {"value": _snapshot("First worker final fact.")},
+                {"value": _snapshot("Second worker final fact.")},
+                {"value": _memory("Memory includes both worker facts.")},
             ]
         ),
         token_growth_threshold=100_000,

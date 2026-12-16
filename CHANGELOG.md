@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A conversation snapshot or memory file that lacks one of its six sections is
+  no longer saved: the answer goes back to the model with a correction. A
+  snapshot now carries every section, with `- None.` under an empty one.
 - `summarize_conversation_segment` takes `sections`, a `StrEnum` of headings
   the answer must carry, each on its own line. An answer that lacks one goes
   back to the model with a correction; `LLMOutputFormatError` is raised when

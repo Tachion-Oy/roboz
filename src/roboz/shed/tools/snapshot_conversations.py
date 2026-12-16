@@ -28,6 +28,7 @@ from roboz.shed.tools.memory_files import (
 from roboz.shed.tools.snapshot_conversation_prompts import (
     SNAPSHOT_CONVERSATION_INSTRUCTIONS,
     SNAPSHOT_CONVERSATION_SYSTEM_PROMPT,
+    SnapshotSection,
 )
 from roboz.shed.tools.snapshot_normalize import normalize_messages_for_snapshot
 from roboz.exceptions import ExternalCallCancelledError, LLMProviderRequestError
@@ -220,6 +221,7 @@ def _snapshot_one_run(
             endpoint=ctx.endpoint,
             system_prompt=SNAPSHOT_CONVERSATION_SYSTEM_PROMPT,
             instructions=SNAPSHOT_CONVERSATION_INSTRUCTIONS,
+            sections=SnapshotSection,
             max_chars=ctx.max_chars,
             max_chars_tolerance_percent=ctx.max_chars_tolerance_percent,
             conversation=_summary_input(

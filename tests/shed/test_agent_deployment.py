@@ -3,6 +3,7 @@ from roboz.shed.agents import librarian as librarian_definition
 from roboz.shed.agents import orchestrator as orchestrator_definition
 from roboz.shed.capabilities import Stop
 from roboz.shed.sandbox import Sandbox
+from roboz.shed.tools.snapshot_conversation_prompts import SnapshotSection
 
 from roboz.models import Empty
 from roboz.agent import run_background_agent
@@ -48,7 +49,9 @@ def test_librarian_defaults_snapshot_recursive_foreground_conversations(tmp_path
     librarian = librarian_definition(
         sandbox,
         names,
-        agent_endpoint=MockLLMEndpoint([{"value": "Remember this conversation."}] * 3),
+        agent_endpoint=MockLLMEndpoint(
+            [{"value": "\n".join([*SnapshotSection, "Remember this conversation."])}] * 3
+        ),
     )
     foreground.add_background_agents(librarian, background)
 
