@@ -501,18 +501,24 @@ class Agent(HasExternalDependencies):
         self.pipe(message)
 
     @staticmethod
+    def _startup_message(text: str) -> Message:
+        def startup_context(input: Empty, messages: list[Message]) -> Str:
+            return Str(value=text)
+
+        tool = Tool(
+            caller=startup_context, chained_to=None, chain_condition=lambda _: True
+        )
+        return get_finalized_message(
+            tool(Empty(), []), tool, message_kind=MessageKind.STARTUP_CONTEXT
+        )
+
+    @staticmethod
     def _get_stored_message(location: Path) -> Message | None:
         if not location.is_dir() and location.suffix == ".md":
-            return get_finalized_message(
-                Str(value=location.read_text()),
-                message_kind=MessageKind.STARTUP_CONTEXT,
-            )
+            return Agent._startup_message(location.read_text())
         if location.is_dir() and list(location.glob("*.md")):
             sorted_location = sorted(location.glob("*.md"), reverse=True)[0]
-            return get_finalized_message(
-                Str(value=sorted_location.read_text()),
-                message_kind=MessageKind.STARTUP_CONTEXT,
-            )
+            return Agent._startup_message(sorted_location.read_text())
 
     def _init_messages(self):
         self.messages.clear()
@@ -531,13 +537,7 @@ class Agent(HasExternalDependencies):
                     self.append_and_pipe(msg)
                 continue
             if isinstance(i, str):
-                self.append_and_pipe(
-                    Message(
-                        role=Role.USER,
-                        content=i,
-                        message_kind=MessageKind.STARTUP_CONTEXT,
-                    )
-                )
+                self.append_and_pipe(self._startup_message(i))
                 continue
             logger.error(
                 "Invalid initial message type=%s",
