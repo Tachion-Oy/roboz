@@ -54,8 +54,20 @@ def build_summary_length_feedback(*, response_chars: int, max_chars: int) -> str
     )
 
 
+def build_summary_structure_feedback(missing: list[str]) -> str:
+    """Build the corrective prompt for a summary that lacks required headings."""
+    headings = ", ".join(f"`{heading}`" for heading in missing)
+    return (
+        "Your previous output did not have the required structure. "
+        f"Missing section headings: {headings}. "
+        "Write the complete response again with every required heading on its "
+        "own line, exactly as written."
+    )
+
+
 __all__ = [
     "SUMMARY_OUTPUT_EXAMPLE",
     "build_summary_length_feedback",
+    "build_summary_structure_feedback",
     "build_summary_user_prompt",
 ]

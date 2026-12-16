@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `summarize_conversation_segment` takes `sections`, a `StrEnum` of headings
+  the answer must carry, each on its own line. An answer that lacks one goes
+  back to the model with a correction; `LLMOutputFormatError` is raised when
+  three attempts lack one.
+
 ## 0.31.1 - 2026-12-13
 
 - `control_subagents` refuses a start with a blank sub-goal, so the model

@@ -2,6 +2,7 @@
 
 import json
 import time
+from enum import StrEnum
 from threading import Event, Thread
 from types import SimpleNamespace
 
@@ -73,6 +74,48 @@ def test_summarize_retries_until_response_fits_max_chars(
     assert "50 characters" not in feedback_prompt.content
     assert "do not count characters" in feedback_prompt.content
     assert "comfortable headroom" in feedback_prompt.content
+
+
+class _Section(StrEnum):
+    FACTS = "## Facts"
+    PLANS = "## Plans"
+
+
+def test_summarize_sends_back_response_missing_a_section(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    complete = "## Facts\n- One.\n## Plans\n- None."
+    endpoint = MockLLMEndpoint(
+        [{"value": "..."}, {"value": "## Facts\n- One."}, {"value": complete}]
+    )
+    calls: list[list[object]] = []
+    original_call_llm_api = summarize_module.call_llm_api
+
+    def capture_call(resolved_endpoint, messages, **kwargs):
+        calls.append(list(messages))
+        return original_call_llm_api(resolved_endpoint, messages, **kwargs)
+
+    monkeypatch.setattr(summarize_module, "call_llm_api", capture_call)
+
+    summary = summarize_conversation_segment(
+        endpoint=endpoint,
+        system_prompt="Summarize.",
+        instructions="Write a summary.",
+        conversation="Some conversation.",
+        sections=_Section,
+    )
+
+    assert summary == complete
+    rejected = calls[1][-2]
+    first_feedback = calls[1][-1]
+    second_feedback = calls[2][-1]
+    assert hasattr(rejected, "content")
+    assert hasattr(first_feedback, "content")
+    assert hasattr(second_feedback, "content")
+    assert json.loads(rejected.content) == {"value": "..."}
+    assert "did not have the required structure" in first_feedback.content
+    assert "Missing section headings: `## Facts`, `## Plans`." in first_feedback.content
+    assert "Missing section headings: `## Plans`." in second_feedback.content
 
 
 def test_summarize_preserves_conversation_larger_than_default_message_limit(
