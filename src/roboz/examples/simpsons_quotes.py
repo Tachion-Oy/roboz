@@ -139,6 +139,7 @@ QUOTES: Final[list[str]] = [
     "Let's make litter out of these literati!",
     "Bed goes up, bed goes down.",
     "Aurora borealis? At this time of year?",
+    "No, dig up, stupid!",
     "My cat's name is Mittens.",
     "I'm a unitard!",
     "Stop! Stop! He's already dead!",
