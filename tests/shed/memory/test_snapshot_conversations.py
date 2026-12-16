@@ -17,8 +17,13 @@ from roboz.shed.tools._snapshot_metadata import (
 )
 from roboz.shed.tools.librarian_errors import LibrarianProviderRequestFailure
 from roboz.shed.tools.memory_files import TIMESTAMP_STEM_FORMAT
+from roboz.shed.tools.snapshot_conversation_prompts import SnapshotSection
 
-from roboz.exceptions import ExternalCallCancelledError, LLMProviderRequestError
+from roboz.exceptions import (
+    ExternalCallCancelledError,
+    LLMOutputFormatError,
+    LLMProviderRequestError,
+)
 from roboz.llm import MockLLMEndpoint
 from roboz.models import DEFAULT, NO_MESSAGE, BaseNames, Empty, Image, Message, MessageKind, Role
 from roboz.models.truncation import LIGHT_MAX_CHARS, Severity, Truncation
@@ -40,6 +45,10 @@ summarize_module = importlib.import_module(
 _DEFAULT_AGENT = "code_task_executor"
 _DEFAULT_CONVERSATION = "conversation-1"
 _MAX_CHARS = 10_000
+
+
+def _snapshot(fact: str) -> str:
+    return "\n".join([*SnapshotSection, fact])
 
 
 def _row(
@@ -142,7 +151,7 @@ def test_new_logs_preserve_names_for_visible_attachments(
     monkeypatch.setattr(summarize_module, "call_llm_api", record)
     ctx = _ctx(
         conversation_root=conversation_root, snapshot_root=tmp_path / "snapshots",
-        endpoint=MockLLMEndpoint([{"value": "The budget chart was attached."}]),
+        endpoint=MockLLMEndpoint([{"value": _snapshot("The budget chart was attached.")}]),
     )
 
     result = snapshot_conversations(ctx)(Empty(), [])
@@ -170,7 +179,7 @@ def test_snapshot_writes_append_only_artifact_with_structured_log(
             )
         ],
     )
-    endpoint = MockLLMEndpoint([{"value": "## State of work\n- Recorded."}])
+    endpoint = MockLLMEndpoint([{"value": _snapshot("- Recorded.")}])
 
     with caplog.at_level("INFO"):
         result = snapshot_conversations(
@@ -200,6 +209,62 @@ def test_snapshot_writes_append_only_artifact_with_structured_log(
     assert getattr(record, LOG_DATA_ATTRIBUTE)["conversation_id"] == (
         _DEFAULT_CONVERSATION
     )
+
+
+def test_answer_without_the_sections_is_sent_back_and_never_saved(
+    tmp_path: Path,
+) -> None:
+    conversation_root = tmp_path / "runs"
+    snapshot_root = tmp_path / "snapshots"
+    _write_run(
+        conversation_root,
+        rows=[
+            _row(
+                sequence=1,
+                created_at=datetime(2026, 1, 1, 12, tzinfo=timezone.utc),
+                content="Remember the work.",
+            )
+        ],
+    )
+    endpoint = MockLLMEndpoint([{"value": "..."}, {"value": _snapshot("- Recorded.")}])
+
+    snapshot_conversations(
+        _ctx(
+            conversation_root=conversation_root,
+            snapshot_root=snapshot_root,
+            endpoint=endpoint,
+        )
+    )(input=Empty(), messages=[])
+
+    artifacts = list(snapshot_root.rglob("*.md"))
+    assert len(artifacts) == 1
+    assert "- Recorded." in artifacts[0].read_text(encoding="utf-8")
+    assert endpoint.mock_responses == []
+
+
+def test_three_answers_without_the_sections_save_nothing(tmp_path: Path) -> None:
+    conversation_root = tmp_path / "runs"
+    snapshot_root = tmp_path / "snapshots"
+    _write_run(
+        conversation_root,
+        rows=[
+            _row(
+                sequence=1,
+                created_at=datetime(2026, 1, 1, 12, tzinfo=timezone.utc),
+                content="Remember the work.",
+            )
+        ],
+    )
+    ctx = _ctx(
+        conversation_root=conversation_root,
+        snapshot_root=snapshot_root,
+        endpoint=MockLLMEndpoint([{"value": "..."}] * 3),
+    )
+
+    with pytest.raises(LLMOutputFormatError):
+        snapshot_conversations(ctx)(input=Empty(), messages=[])
+
+    assert not list(snapshot_root.rglob("*.md"))
 
 
 @pytest.mark.parametrize(
@@ -751,7 +816,7 @@ def test_snapshot_counts_invalid_and_unwatched_runs(
         _ctx(
             conversation_root=conversation_root,
             snapshot_root=snapshot_root,
-            endpoint=MockLLMEndpoint([{"value": "Valid conversation summary."}]),
+            endpoint=MockLLMEndpoint([{"value": _snapshot("Valid conversation summary.")}]),
         )
     )(input=Empty(), messages=[])
 

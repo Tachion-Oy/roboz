@@ -1,10 +1,23 @@
 """Prompt constants for persistent memory consolidation."""
 
+from enum import StrEnum
 from typing import Final
 
 from roboz.shed.tools.consolidate_memory_example import CONSOLIDATE_MEMORY_EXAMPLE
 
-CONSOLIDATE_MEMORY_SYSTEM_PROMPT: Final[str] = """You are a librarian that maintains one bounded \
+
+class MemorySection(StrEnum):
+    """Headings every persistent memory file carries, in order."""
+
+    STANDING_INSTRUCTIONS = "## Standing instructions"
+    USER_PROFILE_AND_PREFERENCES = "## User profile and preferences"
+    ACTIVE_WORK = "## Active work"
+    DECISIONS_AND_RATIONALE = "## Decisions and rationale"
+    OPEN_LOOSE_ENDS = "## Open loose ends"
+    LESSONS_AND_WARNINGS = "## Lessons and warnings"
+
+
+CONSOLIDATE_MEMORY_SYSTEM_PROMPT: Final[str] = f"""You are a librarian that maintains one bounded \
 persistent memory file distilled from conversation snapshots.
 
 The file is injected at the start of future agent conversations. It is a compact working \
@@ -12,7 +25,7 @@ set, not an archive: it should preserve the context most likely to improve futur
 while allowing old, dormant, or low-value facts to fade out. The newest conversation must \
 not be crowded out merely because older information already appears in memory.
 
-One section is different: `## Standing instructions` is durable policy controlled by the \
+One section is different: `{MemorySection.STANDING_INSTRUCTIONS}` is durable policy controlled by the \
 user. The user's explicitly enduring instructions remain until the user changes or revokes \
 them. All other sections are ordered by retention priority and decay over time.
 
@@ -48,12 +61,12 @@ met. Keep what the user still has to do as an open loose end.
 mentioned is not unanswered, pending, or overdue.
 
 Use exactly these markdown sections, in order:
-- `## Standing instructions` - fixed, user-controlled rules for future agent behavior.
-- `## User profile and preferences` - durable working style, quality bars, constraints, and dislikes that describe the user.
-- `## Active work` - ongoing projects and their current state, one bullet per thread.
-- `## Decisions and rationale` - choices and reasons that still constrain current or likely future work.
-- `## Open loose ends` - unresolved questions, blockers, and deferred items still likely to matter.
-- `## Lessons and warnings` - reusable pitfalls and facts about the work and the outside world likely to prevent repeated mistakes.
+- `{MemorySection.STANDING_INSTRUCTIONS}` - fixed, user-controlled rules for future agent behavior.
+- `{MemorySection.USER_PROFILE_AND_PREFERENCES}` - durable working style, quality bars, constraints, and dislikes that describe the user.
+- `{MemorySection.ACTIVE_WORK}` - ongoing projects and their current state, one bullet per thread.
+- `{MemorySection.DECISIONS_AND_RATIONALE}` - choices and reasons that still constrain current or likely future work.
+- `{MemorySection.OPEN_LOOSE_ENDS}` - unresolved questions, blockers, and deferred items still likely to matter.
+- `{MemorySection.LESSONS_AND_WARNINGS}` - reusable pitfalls and facts about the work and the outside world likely to prevent repeated mistakes.
 
 ## Leave out how to operate the agent's tools
 
@@ -121,4 +134,8 @@ decoded `value`. Do not include either boundary heading or the explanation in th
 
 {CONSOLIDATE_MEMORY_EXAMPLE}"""
 
-__all__ = ["CONSOLIDATE_MEMORY_INSTRUCTIONS", "CONSOLIDATE_MEMORY_SYSTEM_PROMPT"]
+__all__ = [
+    "CONSOLIDATE_MEMORY_INSTRUCTIONS",
+    "CONSOLIDATE_MEMORY_SYSTEM_PROMPT",
+    "MemorySection",
+]

@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from roboz.shed.tools import ConsolidateMemoryContext
 from roboz.shed.tools import consolidate_memory
+from roboz.shed.tools.consolidate_memory_prompts import MemorySection
 from roboz.shed.tools._snapshot_metadata import (
     SNAPSHOT_COVERAGE_TAG,
     format_snapshot_document,
@@ -25,6 +26,10 @@ consolidate_module = importlib.import_module("roboz.shed.tools.consolidate_memor
 _DEFAULT_AGENT = "orchestrator"
 _MAX_CHARS = 10_000
 _ONE_HOUR_SECONDS = 3_600.0
+
+
+def _memory(fact: str) -> str:
+    return "\n".join([*MemorySection, fact])
 
 
 def _write_snapshot(
@@ -80,8 +85,8 @@ def _ctx(
 @pytest.mark.parametrize(
     "summary",
     [
-        "## Active work\n- Librarian pipeline.",
-        "# Persistent Memory\n\n## Active work\n- Librarian pipeline.",
+        _memory("- Librarian pipeline."),
+        "# Persistent Memory\n\n" + _memory("- Librarian pipeline."),
     ],
 )
 def test_consolidation_writes_one_title_provenance_and_structured_log(
@@ -152,7 +157,7 @@ def test_idle_project_flushes_pending_below_threshold(tmp_path: Path) -> None:
     memory_root = tmp_path / "memory"
     conversation_root = tmp_path / "runs"
     _write_snapshot(snapshot_root, at=datetime.now(timezone.utc))
-    endpoint = MockLLMEndpoint([{"value": "## Active work\n- Idle flush."}])
+    endpoint = MockLLMEndpoint([{"value": _memory("- Idle flush.")}])
 
     result = consolidate_memory(
         _ctx(
@@ -167,6 +172,29 @@ def test_idle_project_flushes_pending_below_threshold(tmp_path: Path) -> None:
     assert "Idle flush" in next(memory_root.glob("*.md")).read_text(encoding="utf-8")
 
 
+def test_answer_without_the_sections_is_sent_back_and_never_saved(
+    tmp_path: Path,
+) -> None:
+    snapshot_root = tmp_path / "snapshots"
+    memory_root = tmp_path / "memory"
+    _write_snapshot(snapshot_root, at=datetime.now(timezone.utc))
+    endpoint = MockLLMEndpoint([{"value": "..."}, {"value": _memory("- Kept.")}])
+
+    consolidate_memory(
+        _ctx(
+            snapshot_root=snapshot_root,
+            memory_root=memory_root,
+            conversation_root=tmp_path / "runs",
+            endpoint=endpoint,
+        )
+    )(input=Empty(), messages=[])
+
+    memories = list(memory_root.glob("*.md"))
+    assert len(memories) == 1
+    assert "- Kept." in memories[0].read_text(encoding="utf-8")
+    assert endpoint.mock_responses == []
+
+
 def test_stale_pending_snapshot_flushes_while_active(tmp_path: Path) -> None:
     snapshot_root = tmp_path / "snapshots"
     memory_root = tmp_path / "memory"
@@ -175,7 +203,7 @@ def test_stale_pending_snapshot_flushes_while_active(tmp_path: Path) -> None:
     now = datetime.now(timezone.utc)
     _write_memory(memory_root, at=now - timedelta(hours=2), content="Old memory.")
     _write_snapshot(snapshot_root, at=now - timedelta(hours=1))
-    endpoint = MockLLMEndpoint([{"value": "## Active work\n- Stale flush."}])
+    endpoint = MockLLMEndpoint([{"value": _memory("- Stale flush.")}])
 
     result = consolidate_memory(
         _ctx(
@@ -351,7 +379,7 @@ def test_previous_memory_is_retained_and_listed_as_provenance(tmp_path: Path) ->
         conversation_id="conversation-new",
         content="# Conversation Snapshot: coder\n\nNew.\n",
     )
-    endpoint = MockLLMEndpoint([{"value": "## Active work\n- Updated."}])
+    endpoint = MockLLMEndpoint([{"value": _memory("- Updated.")}])
 
     consolidate_memory(
         _ctx(

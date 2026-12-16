@@ -1,8 +1,21 @@
 """Prompt constants for conversation summary snapshots."""
 
+from enum import StrEnum
 from typing import Final
 
 from roboz.shed.tools.snapshot_conversation_example import SNAPSHOT_CONVERSATION_EXAMPLE
+
+
+class SnapshotSection(StrEnum):
+    """Headings every conversation snapshot carries, in order."""
+
+    GOALS_AND_INTENT = "## Goals and intent"
+    STATE_OF_WORK = "## State of work"
+    DECISIONS = "## Decisions"
+    PREFERENCES_AND_CORRECTIONS = "## Preferences and corrections"
+    OPEN_LOOSE_ENDS = "## Open loose ends"
+    FACTS_AND_REFERENCES = "## Facts and references"
+
 
 SNAPSHOT_CONVERSATION_SYSTEM_PROMPT: Final[str] = """You are a recorder that writes raw memory \
 snapshots of agent conversations.
@@ -69,14 +82,14 @@ stops, pauses, or accepts a reply has ended the conversation, not finished the g
 - Whatever the user still has to do, such as buy, book, send, or decide, stays an open \
   loose end until evidence shows it was done.
 
-Use exactly these markdown sections, in order (omit a section only when the new segment \
-genuinely has nothing for it):
-- `## Goals and intent` - any new or changed goals the user expressed in this segment, in the user's own terms.
-- `## State of work` - what was done in this segment, what is in progress, and the outcome at its end.
-- `## Decisions` - choices made in this segment, alternatives rejected, and the rationale given.
-- `## Preferences and corrections` - explicit user preferences, corrections, and pushback in this segment, quoted or closely paraphrased.
-- `## Open loose ends` - new unresolved questions, deferred items, and TODOs raised in this segment.
-- `## Facts and references` - concrete facts, file paths, commands, names, identifiers, and environment details newly established in this segment.
+Use exactly these markdown sections, in order. Write every heading; under one with \
+nothing to record, write `- None.`:
+- `{SnapshotSection.GOALS_AND_INTENT}` - any new or changed goals the user expressed in this segment, in the user's own terms.
+- `{SnapshotSection.STATE_OF_WORK}` - what was done in this segment, what is in progress, and the outcome at its end.
+- `{SnapshotSection.DECISIONS}` - choices made in this segment, alternatives rejected, and the rationale given.
+- `{SnapshotSection.PREFERENCES_AND_CORRECTIONS}` - explicit user preferences, corrections, and pushback in this segment, quoted or closely paraphrased.
+- `{SnapshotSection.OPEN_LOOSE_ENDS}` - new unresolved questions, deferred items, and TODOs raised in this segment.
+- `{SnapshotSection.FACTS_AND_REFERENCES}` - concrete facts, file paths, commands, names, identifiers, and environment details newly established in this segment.
 
 Rules:
 - Record, do not infer or editorialize. Attribute statements: distinguish what the user said from what the agent concluded, and mark uncertainty explicitly.
@@ -93,4 +106,8 @@ Example of a well-formed snapshot:
 
 {SNAPSHOT_CONVERSATION_EXAMPLE}"""
 
-__all__ = ["SNAPSHOT_CONVERSATION_INSTRUCTIONS", "SNAPSHOT_CONVERSATION_SYSTEM_PROMPT"]
+__all__ = [
+    "SNAPSHOT_CONVERSATION_INSTRUCTIONS",
+    "SNAPSHOT_CONVERSATION_SYSTEM_PROMPT",
+    "SnapshotSection",
+]
