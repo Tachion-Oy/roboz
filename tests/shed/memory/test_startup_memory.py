@@ -155,7 +155,8 @@ def test_searches_in_the_crash_note_find_the_lost_messages(sandbox: Sandbox) -> 
     assert "Listing them" in _run_search(sandbox, steps)
     sequence = re.search(r'"sequence": (\d+)', found)
     assert sequence is not None
-    assert "cafes" in _run_search(sandbox, full.replace("123", sequence.group(1)))
+    one_message = full.replace('": 123,', f'": {sequence.group(1)},')
+    assert "cafes" in _run_search(sandbox, one_message)
 
     covered = int(sequence.group(1))
     _write(sandbox.project_snapshots_dir() / log.stem, minute=1, covered=covered)
