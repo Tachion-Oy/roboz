@@ -3,14 +3,17 @@
 import json
 import logging
 import math
+from enum import StrEnum
 from typing import Final
 
 from roboz.shed.tools.contexts import DEFAULT_MAX_CHARS_TOLERANCE_PERCENT
 from roboz.shed.tools.compactification.summary_prompts import (
     SUMMARY_OUTPUT_EXAMPLE,
     build_summary_length_feedback,
+    build_summary_structure_feedback,
     build_summary_user_prompt,
 )
+from roboz.exceptions import LLMOutputFormatError
 from roboz.llm import (
     EndpointLike,
     LLMEndpoint,
@@ -46,6 +49,7 @@ _ATTEMPT_KEY: Final[str] = "attempt"
 _MAX_ATTEMPTS_KEY: Final[str] = "max_attempts"
 _ATTEMPTS_KEY: Final[str] = "attempts"
 _SHORTEST_CHARS_KEY: Final[str] = "shortest_chars"
+_MISSING_SECTIONS_KEY: Final[str] = "missing_sections"
 _SHOWN_MAX_CHARS: Final[int] = 4_000
 
 
@@ -143,32 +147,34 @@ def _complete_summary(
     return value if isinstance(value, str) else str(value)
 
 
-def _append_length_feedback(
+def _append_feedback(
     *,
     messages: list[Message],
     pipe: EventPipe | None,
     response: str,
-    max_chars: int,
+    feedback: str,
 ) -> None:
     rejected = Message(
         role=Role.ASSISTANT,
         content=json.dumps({BaseNames.VALUE_FIELD: response}, ensure_ascii=False),
     )
-    feedback = Message(
-        role=Role.USER,
-        content=build_summary_length_feedback(
-            response_chars=len(response), max_chars=max_chars
-        ),
-    )
-    messages.extend([rejected, feedback])
-    _show(pipe, "Request", feedback.content)
+    messages.extend([rejected, Message(role=Role.USER, content=feedback)])
+    _show(pipe, "Request", feedback)
 
 
-def _complete_with_length_limit(
+def _missing_sections(response: str, sections: type[StrEnum] | None) -> list[str]:
+    if sections is None:
+        return []
+    lines = {line.strip() for line in response.splitlines()}
+    return [section.value for section in sections if section.value not in lines]
+
+
+def _complete_accepted_summary(
     *,
     endpoint: LLMEndpoint | MockLLMEndpoint,
     messages: list[Message],
     pipe: EventPipe | None,
+    sections: type[StrEnum] | None,
     max_chars: int | None,
     max_chars_tolerance_percent: float,
     timeout_s: float | None,
@@ -182,7 +188,9 @@ def _complete_with_length_limit(
             tolerance_percent=max_chars_tolerance_percent,
         )
     )
-    attempts = _FIRST_ATTEMPT if max_chars is None else SUMMARY_LENGTH_ATTEMPTS
+    attempts = SUMMARY_LENGTH_ATTEMPTS
+    if sections is None and max_chars is None:
+        attempts = _FIRST_ATTEMPT
     shortest = ""
     for attempt in range(_FIRST_ATTEMPT, attempts + _FIRST_ATTEMPT):
         response = _complete_summary(
@@ -192,6 +200,30 @@ def _complete_with_length_limit(
             timeout_s=timeout_s,
         )
         _show(pipe, f"Answer {attempt} of {attempts}", response)
+        missing = _missing_sections(response, sections)
+        if missing:
+            log_with_data(
+                logger,
+                logging.WARNING,
+                (
+                    "Summary lacked required sections "
+                    f"(attempt={attempt}/{attempts}, missing={len(missing)}, "
+                    f"response_chars={len(response)})"
+                ),
+                data={
+                    _ATTEMPT_KEY: attempt,
+                    _MAX_ATTEMPTS_KEY: attempts,
+                    _MISSING_SECTIONS_KEY: len(missing),
+                    _RESPONSE_CHARS_KEY: len(response),
+                },
+            )
+            _append_feedback(
+                messages=messages,
+                pipe=pipe,
+                response=response,
+                feedback=build_summary_structure_feedback(missing),
+            )
+            continue
         if accepted_max_chars is None or len(response) <= accepted_max_chars:
             if max_chars is not None and len(response) > max_chars:
                 log_with_data(
@@ -230,12 +262,16 @@ def _complete_with_length_limit(
                 _TOLERANCE_PERCENT_KEY: max_chars_tolerance_percent,
             },
         )
-        _append_length_feedback(
+        _append_feedback(
             messages=messages,
             pipe=pipe,
             response=response,
-            max_chars=max_chars,
+            feedback=build_summary_length_feedback(
+                response_chars=len(response), max_chars=max_chars
+            ),
         )
+    if not shortest:
+        raise LLMOutputFormatError("Summary lacked required sections in every attempt")
     log_with_data(
         logger,
         logging.WARNING,
@@ -260,18 +296,18 @@ def summarize_conversation_segment(
     system_prompt: str,
     instructions: str,
     conversation: str,
+    sections: type[StrEnum] | None = None,
     max_chars: int | None = None,
     max_chars_tolerance_percent: float = DEFAULT_MAX_CHARS_TOLERANCE_PERCENT,
     timeout_s: float | None = None,
     pipe: EventPipe | None = None,
 ) -> str:
-    """Summarize ``conversation``, retrying when output exceeds ``max_chars``.
+    """Summarize ``conversation``, sending a rejected answer back with a correction.
 
-    Responses inside ``max_chars_tolerance_percent`` over the requested budget
-    are accepted. Larger responses receive corrective feedback for at most
-    ``SUMMARY_LENGTH_ATTEMPTS`` total attempts; the shortest attempt is returned
-    if none complies. The complete source conversation is deliberately marked
-    ``NO_TRUNCATION`` so recent evidence is never silently cut before summary.
+    An answer is rejected when a heading of ``sections`` is missing or it exceeds
+    ``max_chars`` beyond ``max_chars_tolerance_percent``, for at most
+    ``SUMMARY_LENGTH_ATTEMPTS`` attempts. The shortest answer with every heading
+    is then returned; ``LLMOutputFormatError`` is raised when there is none.
     """
     normalized_instructions = instructions.strip()
     if not normalized_instructions:
@@ -292,10 +328,11 @@ def summarize_conversation_segment(
     )
     _show(pipe, "Request", request.content)
 
-    return _complete_with_length_limit(
+    return _complete_accepted_summary(
         endpoint=resolved,
         messages=llm_messages,
         pipe=pipe,
+        sections=sections,
         max_chars=max_chars,
         max_chars_tolerance_percent=max_chars_tolerance_percent,
         timeout_s=timeout_s,
