@@ -126,7 +126,7 @@ QUOTES: Final[list[str]] = [
     "I'm Idaho!",
     "Can't someone else do it?",
     "Shut up, brain, or I'll stab you with a Q-tip!",
-    "My eyes! The goggles do nothing!",
+    "Forfeit? The Simpsons never give up!",
     "I've been calling her Crandall!",
     "Worst. Episode. Ever.",
     "Hi, Super Nintendo Chicago!",
@@ -172,4 +172,5 @@ QUOTES: Final[list[str]] = [
     "Duffman can't breathe! Oh no!",
     "Purple is a fruit.",
     "Saxomophone, saxomophone.",
+    "Forfeit? The Simpsons never give up!",
 ]

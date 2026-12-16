@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.31.2 - 2026-12-16
+
 - A conversation snapshot or memory file that lacks one of its six sections is
   no longer saved: the answer goes back to the model with a correction. A
   snapshot now carries every section, with `- None.` under an empty one.
