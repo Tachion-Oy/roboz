@@ -169,4 +169,5 @@ QUOTES: Final[list[str]] = [
     "Batman's a scientist.",
     "The bee bit my bottom. Now my bottom's big!",
     "Duffman can't breathe! Oh no!",
+    "Purple is a fruit.",
 ]
