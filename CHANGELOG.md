@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.31.3 - 2026-12-17
+
 - Every startup-context message is now the result of a `startup_context` tool
   call: its `caller` is `startup_context`, and an entry of `initial_messages`
   given as text is stored as `{"value": "<text>"}` like one read from a file,
