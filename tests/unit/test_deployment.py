@@ -670,6 +670,39 @@ def test_queued_chain_capability_changed_three_times_in_one_wait_fires_once(
     assert len(agent.passive_tools) == 1
 
 
+def test_queued_chain_capability_returned_tool_by_tool_switches_on_off_and_on_again(
+    changing_run,
+):
+    log: list[str] = []
+
+    def chain():
+        root = _recording("extra", log)
+
+        @tool(chained_to=root)
+        def follow(input: Str, messages: list[Message]) -> Str:
+            log.append("follow")
+            return input
+
+        return (root, follow)
+
+    _, agent = changing_run(
+        [
+            WAIT_FOR_USER,
+            WAIT_FOR_USER,
+            WAIT_FOR_USER,
+            dict(action="extra", rationale=""),
+            STOP,
+        ],
+        _Rebuilds(name="extra", selectable=True, make=chain),
+        [[ON], [OFF], [ON]],
+    )
+
+    agent.invoke()
+
+    assert log == ["extra", "follow"]
+    assert len(agent.passive_tools) == 1
+
+
 def test_queued_default_tool_capability_runs_uncalled_and_switches_off(changing_run):
     log: list[str] = []
     _, agent = changing_run(

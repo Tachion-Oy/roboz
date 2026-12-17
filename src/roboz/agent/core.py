@@ -468,6 +468,7 @@ class Agent(HasExternalDependencies):
                 self.unavailable -= names
             else:
                 self.unavailable |= names
+        tools = self._without_unlinked_tools(tools, default_tools)
         if not tools and not default_tools:
             return
         self.default_tools += default_tools
@@ -476,6 +477,31 @@ class Agent(HasExternalDependencies):
         self.loaded_from_queue += [t.name for t in tools if not t.chained_to]
         if self._ephemeral_default_tools and self._prompt_llm_tool is not None:
             self._ephemeral_default_tools[-1] = self._prompt_llm_tool
+
+    def _without_unlinked_tools(
+        self, tools: list[Tool], default_tools: list[Tool]
+    ) -> list[Tool]:
+        """Drop queued tools chained to a tool that is neither registered nor queued."""
+        present = {
+            t.id
+            for t in (
+                *self.active_tools.values(),
+                *self.passive_tools.values(),
+                *self.default_tools,
+                *default_tools,
+                *tools,
+            )
+        }
+        while True:
+            unlinked = {
+                t.id
+                for t in tools
+                if any(target.id not in present for target in t.chained_to or ())
+            }
+            if not unlinked:
+                return tools
+            tools = [t for t in tools if t.id not in unlinked]
+            present -= unlinked
 
     @staticmethod
     def _unavailable_tool(name: str) -> Tool[Empty, Str]:

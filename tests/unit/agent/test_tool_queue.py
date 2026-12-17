@@ -287,6 +287,27 @@ def test_rebuilt_chain_entry_switches_the_registered_chain_off_and_on(waiting_ag
     assert list(agent.passive_tools.values()) == [follow]
 
 
+def test_rebuilt_chain_queued_tool_by_tool_switches_the_registered_chain_off_and_on(
+    waiting_agent,
+):
+    log: list[str] = []
+    rebuilt_log: list[str] = []
+    root, follow = _chain(log)
+    switched_off = [(t, False) for t in _chain(rebuilt_log)]
+    switched_on = [(t, True) for t in _chain(rebuilt_log)]
+    agent = waiting_agent(
+        [WAIT_FOR_USER, dict(action="root", rationale=""), STOP],
+        rounds=[switched_off + switched_on],
+        tools=(root, follow),
+    )
+
+    agent.invoke()
+
+    assert log == ["root", "follow"]
+    assert rebuilt_log == []
+    assert list(agent.passive_tools.values()) == [follow]
+
+
 def test_chain_entries_whose_followers_share_a_name_are_both_added(waiting_agent):
     log: list[str] = []
     agent = waiting_agent(

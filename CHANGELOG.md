@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Switching a capability back on during a run no longer ends the run when the
+  capability returns a chain's tools as separate values, as `ShellCommands`
+  does. A queued chained tool is registered only when every tool it is chained
+  to is registered or queued with it, so the agent keeps the chain it has.
+
 ## 0.31.3 - 2026-12-17
 
 - Every startup-context message is now the result of a `startup_context` tool
