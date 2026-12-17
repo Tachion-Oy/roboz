@@ -6,7 +6,7 @@ from pathlib import Path
 from re import Pattern
 from typing import Literal
 
-from pydantic import ConfigDict, Field, field_validator
+from pydantic import ConfigDict, Field, field_serializer, field_validator
 
 from roboz.models import Empty
 from roboz.shed.models import CommandReady, Operation
@@ -70,7 +70,12 @@ class CommandExecution(Empty):
     failure: str | None = None
     ready: CommandReady | None = None
 
-    model_config = ConfigDict(ser_json_bytes="base64", val_json_bytes="base64")
+    @field_serializer("stdin", when_used="json")
+    def _stored_stdin(self, stdin: bytes | None) -> str | None:
+        """Record only the size, so pipe bytes stay out of stored messages."""
+        if stdin is None:
+            return None
+        return f"[{len(stdin)} piped bytes]"
 
 
 @dataclass(frozen=True)

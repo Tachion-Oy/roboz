@@ -288,7 +288,7 @@ def test_rg_denied_candidate_or_ignore_file_prevents_execution_and_approvals(
     assert prompts == []
 
 
-def test_rg_preserves_pipe_bytes_through_serialized_continuation(
+def test_rg_preserves_pipe_bytes_through_continuation(
     tmp_path: Path,
 ) -> None:
     (tmp_path / "src").mkdir()
@@ -314,13 +314,8 @@ def test_rg_preserves_pipe_bytes_through_serialized_continuation(
     progress = execute(guard(entry(request, []), []), [])
     assert isinstance(progress, CommandExecution)
     prepared = continuation(progress, [])
-    prepared.original_input = CommandExecution.model_validate_json(
-        prepared.original_input.model_dump_json()
-    )
     assert prepared.original_input.stdin == b"needle\r\n"
     progress = execute(guard(prepared, []), [])
-    assert isinstance(progress, CommandExecution)
-    progress = CommandExecution.model_validate_json(progress.model_dump_json())
     while isinstance(progress, CommandExecution):
         progress = execute(guard(continuation(progress, []), []), [])
     assert isinstance(progress, Str) and progress.value.startswith("Overall: success")
