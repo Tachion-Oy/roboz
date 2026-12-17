@@ -177,4 +177,5 @@ QUOTES: Final[list[str]] = [
     "Oh, I've wasted my life.",
     "Why must I fail at every attempt at masonry?",
     "They taste like burning.",
+    "My parents won't let me use scissors.",
 ]
