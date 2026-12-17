@@ -15,6 +15,7 @@ from roboz.agent import (
     AgentMode,
     BackgroundAgentContext,
     OwnAgentContext,
+    ToolQueue,
     inspect_self,
     run_background_agent,
     run_nested_agent,
@@ -200,7 +201,7 @@ class DeployableAgent(HasExternalDependencies):
                     continue
                 entries.extend(
                     (value, capability.name in is_on)
-                    for value in capability.build(self, agent.pipe)
+                    for value in self._capability_values(capability, agent.pipe)
                 )
         except Exception:
             self._capability_selection = previous
@@ -404,6 +405,18 @@ class DeployableAgent(HasExternalDependencies):
                 resources.extend(tool.external_dependencies())
         return dedupe_external_dependencies(resources)
 
+    def _capability_values(
+        self, capability: Capability, pipe: EventPipe
+    ) -> tuple[CapabilityValue, ...]:
+        """Build one capability, refusing chained tools returned apart from their chain."""
+        values = capability.build(self, pipe)
+        for value in values:
+            try:
+                ToolQueue.require_chain_start(value)
+            except ValueError as error:
+                raise ValueError(f"capability {capability.name!r}: {error}") from error
+        return values
+
     def _build_capabilities(
         self, pipe: EventPipe, choices: Mapping[str, bool | SkillLoading]
     ) -> _BuiltCapabilities:
@@ -414,7 +427,7 @@ class DeployableAgent(HasExternalDependencies):
             if choice is False:
                 continue
             loading = capability.loading if choice is True else choice
-            for value in capability.build(self, pipe):
+            for value in self._capability_values(capability, pipe):
                 if isinstance(value, Skill):
                     value.auto_load = loading is SkillLoading.AUTOMATIC
                     built.skills.append(value)

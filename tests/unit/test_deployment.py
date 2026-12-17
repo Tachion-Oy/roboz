@@ -92,7 +92,7 @@ def test_build_preserves_loading_scheduling_and_chain_identity():
                 calls.append(input.value)
                 return Empty()
 
-            return (begin, finish)
+            return ([begin, finish],)
 
     definition = DeployableAgent(
         name="test",
@@ -754,6 +754,28 @@ def test_switched_off_skill_stops_its_default_tool(changing_run):
     assert log == ["notes"]
 
 
+def _chain_returned_tool_by_tool():
+    root = _recording("extra", [])
+
+    @tool(chained_to=root)
+    def follow(input: Str, messages: list[Message]) -> Str:
+        return input
+
+    return (root, follow)
+
+
+def test_build_refuses_a_chained_tool_returned_apart_from_its_chain():
+    definition = DeployableAgent(
+        name="refusing",
+        system_prompt="Exercise the capabilities.",
+        capabilities=(_Rebuilds(name="extra", make=_chain_returned_tool_by_tool),),
+    )
+    definition.set_agent_endpoint(MockLLMEndpoint([]))
+
+    with pytest.raises(ValueError, match="capability 'extra'"):
+        definition.build()
+
+
 @pytest.mark.parametrize(
     "capability, selection, error",
     [
@@ -766,6 +788,13 @@ def test_switched_off_skill_stops_its_default_tool(changing_run):
             _Rebuilds(name="extra", selectable=True, make=lambda: 1 / 0),
             ON,
             "division by zero",
+        ),
+        (
+            _Rebuilds(
+                name="extra", selectable=True, make=_chain_returned_tool_by_tool
+            ),
+            ON,
+            "capability 'extra'",
         ),
     ],
 )
