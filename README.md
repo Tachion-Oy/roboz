@@ -585,8 +585,8 @@ For Linux host execution, use `SafeScripts(socket_path=...)`. See the
 ![Guarded CLI workflow: resolve, check permissions, execute, and guard each subsequent command](https://raw.githubusercontent.com/Tachion-Oy/roboz/093a5377df6c111fb7e290a1078c336b9e53794d/docs/assets/guarded-cli.svg)
 
 The file-command tool supports `cp`, `mv`, `pwd`, `cat`, `head`, `tail`, `wc`,
-`tee`, `touch`, `mkdir`, `grep`, `rg`, `ls`, `find`, `diff`, `gio trash`, and
-`rm`. The `Filesystem` capability bundles these commands, the `apply_patch`
+`base64`, `tee`, `touch`, `mkdir`, `grep`, `rg`, `ls`, `find`, `diff`,
+`gio trash`, and `rm`. The `Filesystem` capability bundles these commands, the `apply_patch`
 literal-replacement tool, the `read_images` reader, and their instructions into
 one `filesystem` skill.
 You can also construct the complete skill directly:
@@ -648,7 +648,7 @@ directory and its descendants.
 | Commands | Options | Permission checks |
 | --- | --- | --- |
 | `pwd`, `ls`, `find` | `pwd -P`; `ls -l/-a/-h/-R`; `find -name/-type/-maxdepth/-print` | READ on the base or selected roots |
-| `cat`, `head`, `tail`, `wc`, `diff` | `cat -n/-b`; `head/tail -n/-c`; `wc -l/-w/-c`; `diff -u/-q` | READ on selected files |
+| `cat`, `head`, `tail`, `wc`, `base64`, `diff` | `cat -n/-b`; `head/tail -n/-c`; `wc -l/-w/-c`; `base64 -w/-d`; `diff -u/-q` | READ on selected files |
 | `grep`, `rg` | `-n/-i/-F/-m`; `grep -r/-R`; `rg --hidden/--no-ignore` | READ on selected files or search trees |
 | `cp`, `mv` | `-t/-T/-v/-f`; `cp -r/-R` | READ on copied sources, CREATE on destinations, DELETE on moved sources or overwritten entries |
 | `tee`, `touch`, `mkdir` | `tee -a`; `touch -c/-d/-r`; `mkdir -p/-v` | CREATE on targets; existing file updates also need READ and DELETE |

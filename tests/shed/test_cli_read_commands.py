@@ -1,5 +1,6 @@
 """Guarded readers use native output after explicit file permission checks."""
 
+import base64
 import json
 import os
 import subprocess
@@ -142,6 +143,11 @@ def test_reader_output_matches_native_command(tmp_path: Path, command, options) 
         [("tail", "CMD"), ("-f", "FLG")],
         [("tail", "CMD"), ("--quiet", "FLG"), ("--silent", "FLG")],
         [("wc", "CMD"), ("--files0-from", "FLG"), ("list", "PTH")],
+        [("base64", "CMD"), ("--wrap=0", "FLG")],
+        [("base64", "CMD"), ("-w", "FLG")],
+        [("base64", "CMD"), ("0", "ARG")],
+        [("base64", "CMD"), ("-i", "FLG"), ("file", "PTH")],
+        [("base64", "CMD"), ("-d", "FLG"), ("--decode", "FLG")],
     ],
 )
 def test_invalid_reader_arguments_fail_before_execution(tmp_path: Path, tokens) -> None:
@@ -256,7 +262,7 @@ def test_read_approvals_are_deduplicated_and_follow_all_policy_checks(
         assert "\na\na\nb\n--- end:" in result
 
 
-@pytest.mark.parametrize("command", ["cat", "head", "tail", "wc"])
+@pytest.mark.parametrize("command", ["cat", "head", "tail", "wc", "base64"])
 def test_stdin_only_readers_need_no_file_permissions(tmp_path: Path, command) -> None:
     entry, guard, execute, _ = get_run_file_command(
         base=tmp_path, default_verdict=ActionVerdict.deny
@@ -290,6 +296,56 @@ def test_byte_readers_preserve_split_utf8_output(
     )
     assert result.startswith("Overall: success (exit 0)")
     assert f"\n{'1' if piped else escaped}\n--- end:" in result
+
+
+@pytest.mark.parametrize(
+    ("options", "wrapped"), [([], True), (["-w", "0"], False), (["--wrap", "0"], False)]
+)
+def test_base64_encodes_a_guarded_file(tmp_path: Path, options, wrapped: bool) -> None:
+    content = bytes(range(256))
+    (tmp_path / "image").write_bytes(content)
+    tokens = [("base64", "CMD")]
+    tokens.extend((option, "ARG" if option.isdecimal() else "FLG") for option in options)
+    tokens.append(("image", "PTH"))
+    entry, guard, execute, _ = get_run_file_command(
+        base=tmp_path, default_verdict=ActionVerdict.allow
+    )
+    resolved = entry(FileCommand(value=tokens), [])
+    assert [(item.operation, item.location) for item in resolved.items] == [
+        (Operation.READ, tmp_path / "image")
+    ]
+    result = execute(guard(resolved, []), [])
+    assert isinstance(result, Str)
+    if wrapped:
+        expected = base64.encodebytes(content).decode().rstrip("\n")
+    else:
+        expected = base64.b64encode(content).decode()
+    assert f"\n{expected}\n--- end:" in result.value
+
+
+def test_base64_decodes_piped_text_back_to_the_original_bytes(tmp_path: Path) -> None:
+    content = bytes(range(256))
+    (tmp_path / "image").write_bytes(content)
+    result = _result(
+        _invoke(
+            get_run_file_command(base=tmp_path, default_verdict=ActionVerdict.allow),
+            [
+                ("base64", "CMD"),
+                ("image", "PTH"),
+                ("|", "CTL"),
+                ("base64", "CMD"),
+                ("--decode", "FLG"),
+                ("|", "CTL"),
+                ("tee", "CMD"),
+                ("copy", "PTH"),
+                ("|", "CTL"),
+                ("wc", "CMD"),
+                ("-c", "FLG"),
+            ],
+        )
+    )
+    assert result.startswith("Overall: success (exit 0)")
+    assert (tmp_path / "copy").read_bytes() == content
 
 
 @pytest.mark.parametrize("content", [b"a\r\n", b"\xff\x00"])
