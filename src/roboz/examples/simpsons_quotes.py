@@ -175,4 +175,5 @@ QUOTES: Final[list[str]] = [
     "Forfeit? The Simpsons never give up!",
     "The leprechaun tells me to burn things.",
     "Oh, I've wasted my life.",
+    "Why must I fail at every attempt at masonry?",
 ]
