@@ -15,7 +15,6 @@ from roboz.agent import (
     AgentMode,
     BackgroundAgentContext,
     OwnAgentContext,
-    ToolQueue,
     inspect_self,
     run_background_agent,
     run_nested_agent,
@@ -411,8 +410,10 @@ class DeployableAgent(HasExternalDependencies):
         """Build one capability, refusing chained tools returned apart from their chain."""
         values = capability.build(self, pipe)
         for value in values:
+            if isinstance(value, Skill):
+                continue
             try:
-                ToolQueue.require_chain_start(value)
+                Tool.require_chain_start(value)
             except ValueError as error:
                 raise ValueError(f"capability {capability.name!r}: {error}") from error
         return values
