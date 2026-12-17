@@ -180,4 +180,5 @@ QUOTES: Final[list[str]] = [
     "My parents won't let me use scissors.",
     "Slow down, Bart! My legs don't know how to be as long as yours.",
     "When I grow up, I want to be a principal or a caterpillar.",
+    "I found a moon rock in my nose.",
 ]
