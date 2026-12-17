@@ -94,7 +94,7 @@ def _append_result(
     command: str,
     result: subprocess.CompletedProcess[bytes],
 ) -> None:
-    """Accumulate reached command frames while keeping piped stdout out of history."""
+    """Record this command's frame and add it to the history, without piped stdout."""
     piped = _pipes_onward(execution)
     stdout = (result.stdout or b"").decode("utf-8", "backslashreplace")
     stderr = (result.stderr or b"").decode("utf-8", "backslashreplace")
@@ -107,8 +107,9 @@ def _append_result(
         body = f"{PIPE_STDIN_FROM_PREVIOUS_COMMAND}\n{body}"
     if stderr:
         body += f"\nstderr:\n{stderr}"
+    execution.output = _framed_cli_output(command, body) + "\n"
     execution.accumulated_output = _bounded_history(
-        execution.accumulated_output + _framed_cli_output(command, body) + "\n"
+        execution.accumulated_output + execution.output
     )
 
 

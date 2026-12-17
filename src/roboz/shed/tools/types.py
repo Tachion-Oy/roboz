@@ -22,12 +22,13 @@ class ResolvedFileCommand(Empty, Generic[TInput, TPayload]):
     """An operation with typed input and payloads awaiting permission checks.
 
     It is input for the guard, which always follows it, and never part of the
-    model's context: a recursive command lists every file it may touch.
+    model's context: a recursive command lists every file it may touch. The
+    stored message keeps the checked items only; the tool input stays in memory.
     """
 
     kind: Literal["resolved_file_command"] = "resolved_file_command"
     truncation: Annotated[TruncationSpec, RuntimeOnly()] = Field(default=NO_MESSAGE)
-    original_input: SerializeAsAny[TInput]
+    original_input: Annotated[SerializeAsAny[TInput], RuntimeOnly()]
     items: list[GuardFileSingle[TPayload]] = Field(default_factory=list)
     model_config = ConfigDict(extra="forbid")
 
