@@ -180,6 +180,17 @@ class Tool[TInput: Empty, TOutput: Empty | Invoke | Stop]:
                 result.append(item)
         return result
 
+    @classmethod
+    def require_chain_start(cls, value: Tool | Sequence[Tool]) -> None:
+        """Raise ValueError when every tool of a value is chained to another tool."""
+        tools = cls.to_tool_list([value])
+        if tools and all(t.chained_to for t in tools):
+            names = ", ".join(t.name for t in tools)
+            raise ValueError(
+                "chained tools need the tool that starts their chain"
+                f" in the same sequence: {names}"
+            )
+
     def _get_tool_signature(
         self,
         func: ToolFuncProtocol[TInput, Any],
