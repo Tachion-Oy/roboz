@@ -31,7 +31,8 @@ Only CTL tokens separate commands; `['&&', 'PTH']` names a literal file.
 
 Prefer `find`/`ls` for discovery, `rg` for text search (`grep` is also available),
 `wc -l` for size, and `head`/`tail` for bounded reading. Use `cat` for whole files,
-`diff` for comparison, `mkdir`/`touch`/`tee` for creation, `cp`/`mv` for transfers,
+`diff` for comparison, `base64` to encode or decode a file,
+`mkdir`/`touch`/`tee` for creation, `cp`/`mv` for transfers,
 and `gio trash`/`rm` for deletion. Use `<<APPLY_PATCH_TOOL>>` for literal patches;
 its input and editing workflow are described below.
 The command set is fixed; Git and arbitrary programs are unavailable.
@@ -177,6 +178,9 @@ explicitly supported below. Option values have their own ARG or PTH token.
   suffixes, and follow mode are unsupported.
 - `wc`: combine `-l`/`--lines`, `-w`/`--words`, `-c`/`--bytes`, `-m`/`--chars`,
   and `-L`/`--max-line-length`; indirect file lists are unsupported.
+- `base64`: encodes one file or stdin to stdout; `-d`/`--decode` decodes.
+  `-w`/`--wrap` takes an unsigned decimal ARG; 0 prints one unbroken line, as a
+  data URI needs. The default wraps at 76 characters.
 - `diff`: exactly two regular-file PTHs after expansion, preserving order and
   repeats; `-u`/`--unified`, `-q`/`--brief`, `-s`/`--report-identical-files`,
   `-i`/`--ignore-case`, `-w`/`--ignore-all-space`. Status 0 means equal, 1
@@ -375,6 +379,16 @@ part.txt and return only the byte count.
 
 ```json
 {"value": [["head", "CMD"], ["-n", "FLG"], ["80", "ARG"], ["report.txt", "PTH"], ["|", "CTL"], ["tee", "CMD"], ["-a", "FLG"], ["part.txt", "PTH"], ["|", "CTL"], ["wc", "CMD"], ["-c", "FLG"]]}
+```
+
+### Embedded image
+
+`base64 -w 0 logo.png | tee -a page.html | wc -c`: append the image to page.html
+as one base64 line and return only its length. Write the text before and after
+it, such as `<img src='data:image/png;base64,` and `'>`, with inline tee content.
+
+```json
+{"value": [["base64", "CMD"], ["-w", "FLG"], ["0", "ARG"], ["logo.png", "PTH"], ["|", "CTL"], ["tee", "CMD"], ["-a", "FLG"], ["page.html", "PTH"], ["|", "CTL"], ["wc", "CMD"], ["-c", "FLG"]]}
 ```
 
 The final multi-command report retains the newest output within 40,000 characters

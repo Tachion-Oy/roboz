@@ -1,5 +1,6 @@
 """Registry of supported file commands."""
 
+from .commands.base64 import BASE64
 from .commands.cat import CAT
 from .commands.cp import CP
 from .commands.diff import DIFF
@@ -20,5 +21,8 @@ from .commands.wc import WC
 
 COMMANDS = {
     spec.name: spec
-    for spec in (CP, MV, PWD, CAT, HEAD, TAIL, WC, TEE, TOUCH, MKDIR, GREP, RG, LS, FIND, DIFF, GIO, RM)
+    for spec in (
+        CP, MV, PWD, CAT, HEAD, TAIL, WC, BASE64, TEE, TOUCH, MKDIR, GREP, RG, LS, FIND, DIFF,
+        GIO, RM,
+    )
 }

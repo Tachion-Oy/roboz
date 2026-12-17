@@ -18,6 +18,10 @@
   of the piped data, which stays in memory between the commands. The data was
   stored about four times per pipe. `CommandExecution` can no longer be
   restored from its JSON with the piped bytes.
+- `run_file_command` gains `base64`, with `-w`/`--wrap` and `-d`/`--decode`
+  only. It reads one permitted file or piped input and prints to stdout, so a
+  file can be embedded as a data URI without a shell:
+  `base64 -w 0 logo.png | tee -a page.html | wc -c`.
 
 ## 0.31.3 - 2026-12-17
 

@@ -1,5 +1,6 @@
 """Validate filesystem examples and execute command examples through the agent."""
 
+import base64
 import json
 import re
 import shutil
@@ -51,6 +52,8 @@ def workspace(tmp_path):
     (tmp_path / "primary.txt").write_text("primary marker\n")
     (tmp_path / "backup.txt").write_text("backup marker\n")
     (tmp_path / "fallback.txt").write_text("fallback marker\n")
+    (tmp_path / "logo.png").write_bytes(bytes(range(256)))
+    (tmp_path / "page.html").write_text("<img src='data:image/png;base64,")
     (tmp_path / "src").mkdir()
     (tmp_path / "src/app.py").write_text("# TODO: example\n")
     return tmp_path
@@ -150,6 +153,11 @@ def test_skill_example_executes_as_documented(workspace, example):
             expected = "".join(f"line {i}\n" for i in range(1, 81))
             assert (workspace / "part.txt").read_text() == expected
             assert f"\n{len(expected)}\n" in result and "line 1\n" not in result
+        case "Embedded image":
+            encoded = base64.b64encode(bytes(range(256))).decode()
+            page = (workspace / "page.html").read_text()
+            assert page == f"<img src='data:image/png;base64,{encoded}"
+            assert f"\n{len(encoded)}\n" in result and encoded not in result
         case _:
             pytest.fail(f"Add behavioral expectations for {example}")
 
