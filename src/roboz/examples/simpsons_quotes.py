@@ -176,4 +176,5 @@ QUOTES: Final[list[str]] = [
     "The leprechaun tells me to burn things.",
     "Oh, I've wasted my life.",
     "Why must I fail at every attempt at masonry?",
+    "They taste like burning.",
 ]
