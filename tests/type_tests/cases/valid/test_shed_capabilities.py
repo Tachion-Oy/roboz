@@ -48,7 +48,7 @@ def compose(
     for capability in capabilities:
         assert_type(
             capability.build(definition, pipe),
-            tuple[Tool, ...] | tuple[Skill, ...],
+            tuple[Tool, ...] | tuple[Skill, ...] | tuple[list[Tool], ...],
         )
     assert_type(definition.build(), tuple[Agent, tuple[Agent, ...]])
     assert_type(definition.external_dependencies(), tuple[ExternalDependency, ...])

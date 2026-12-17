@@ -125,7 +125,7 @@ An agent is a loop that calls tools. Everything is defined as a tool: Skills,  b
 
 The traditional agentic approach is then a special case of a RoboZ agent if one just has the `prompt_llm` as the default with no chaining. An `AgentMode.DETERMINISTIC` agent has no `prompt_llm`; its default tools perform tasks directly, allowing deterministic branching through chaining. This is useful for a background agent that performs periodic maintenance work. `AgentMode.STEERABLE` agents may ask the user for input, while `AgentMode.AUTONOMOUS` agents cannot.
 
-**Tools can be added and switched off while the agent runs.** A host puts `(item, available)` into `agent.tool_queue` from any thread, for example while the agent waits for the user's reply, where `item` is a tool, a tool chain or a skill; a default tool is queued like any other. Before the agent picks its next tool it applies everything queued in one step. An available item is added, and a queued skill loads on demand. The agent knows a tool by its name and a chain by the name of its root, so a copy of one it already has only switches that one on or off. An unavailable item stays registered but a call to it answers that the user switched it off; queue it as available to switch it back on. The model learns what changed by calling `inspect_self`, a tool bound to its own agent:
+**Tools can be added and switched off while the agent runs.** A host puts `(item, available)` into `agent.tool_queue` from any thread, for example while the agent waits for the user's reply, where `item` is a tool, a tool chain or a skill; a default tool is queued like any other. A chain is queued as one sequence: `put` raises `ValueError` for a tool, or a sequence of tools, in which every tool is chained to another. Before the agent picks its next tool it applies everything queued in one step. An available item is added, and a queued skill loads on demand. The agent knows a tool by its name and a chain by the name of its root, so a copy of one it already has only switches that one on or off. An unavailable item stays registered but a call to it answers that the user switched it off; queue it as available to switch it back on. The model learns what changed by calling `inspect_self`, a tool bound to its own agent:
 
 ```python
 from roboz.agent import OwnAgentContext, inspect_self
@@ -448,7 +448,10 @@ name and settings to `super().__init__(...)`, and implement
 `build(agent, pipe)`. Override `required_attributes` when the builder needs owner
 configuration. Return a tuple of runtime tools, chains, or intact skills in
 construction order. A tool chain is one sequence inside that tuple; multiple
-entries of a default tool capability are scheduled as separate roots. Deployment
+entries of a default tool capability are scheduled as separate roots. A returned
+tool, or sequence of tools, in which every tool is chained to another raises
+`ValueError` when the agent is built and when the capability is switched on in a
+running agent. Deployment
 applies the capability's settings to every returned value. The owner selects all
 values from one capability together. Excluded builders and their attribute
 requirements are skipped. Skills' embedded tools are never filtered or validated

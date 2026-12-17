@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Breaking: a tool chain must come with the tool that starts it.
+  `agent.tool_queue.put` raises `ValueError` for a tool, or a sequence of
+  tools, in which every tool is chained to another. `DeployableAgent.build()`
+  and `queue_capability_selection` raise it, naming the capability, for such a
+  value returned by a capability's `build`. Return or queue the whole chain as
+  one sequence.
+- `ShellCommands` returns its chain as one sequence. Switching it off and on
+  again during a run no longer ends the run.
+
 ## 0.31.3 - 2026-12-17
 
 - Every startup-context message is now the result of a `startup_context` tool

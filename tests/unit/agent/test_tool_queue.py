@@ -119,17 +119,17 @@ def test_tool_queued_during_a_default_user_prompt_reaches_the_same_cycle(
     assert log == ["beta"]
 
 
-def test_queued_chain_fires(waiting_agent):
-    log: list[str] = []
-    root, follow = _chain(log)
-    agent = waiting_agent(
-        [WAIT_FOR_USER, dict(action="root", rationale=""), STOP],
-        rounds=[[(root, True), (follow, True)]],
-    )
+@pytest.mark.parametrize("as_sequence", [False, True])
+def test_chained_tools_queued_without_their_chain_start_are_refused(
+    waiting_agent, as_sequence
+):
+    _, follow = _chain([])
+    agent = waiting_agent([], rounds=[])
 
-    agent.invoke()
+    with pytest.raises(ValueError, match="starts their chain"):
+        agent.tool_queue.put(([follow] if as_sequence else follow, True))
 
-    assert log == ["root", "follow"]
+    assert agent.tool_queue.empty()
 
 
 def test_queued_skill_loads_on_demand(waiting_agent):

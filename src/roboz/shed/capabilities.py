@@ -159,13 +159,13 @@ class ShellCommands(Capability):
         """Require the owning agent's configured sandbox."""
         return {"sandbox": Sandbox}
 
-    def build(self, agent: DeployableAgent, pipe: EventPipe) -> tuple[Tool, ...]:
+    def build(self, agent: DeployableAgent, pipe: EventPipe) -> tuple[list[Tool], ...]:
         """Bind the approval chain to the sandbox root and this run's pipe."""
         sandbox = cast(Sandbox, agent.sandbox)
-        return tuple(
+        return (
             get_run_shell_command(
                 base=sandbox.resolved_root, pipe=pipe, policy=self.policy
-            )
+            ),
         )
 
 

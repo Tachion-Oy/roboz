@@ -99,6 +99,33 @@ class AgentInputs(TypedDict, total=False):
     event_pipe: EventPipe | None
 
 
+class ToolQueue(SimpleQueue[tuple[Tool | Sequence[Tool] | Skill, bool]]):
+    """Queue of tools, chains, and skills for a running agent to add or switch."""
+
+    @staticmethod
+    def require_chain_start(value: Tool | Sequence[Tool] | Skill) -> None:
+        """Raise ValueError when every tool of a value is chained to another tool."""
+        if isinstance(value, Skill):
+            return
+        tools = Tool.to_tool_list([value])
+        if tools and all(t.chained_to for t in tools):
+            names = ", ".join(t.name for t in tools)
+            raise ValueError(
+                "chained tools need the tool that starts their chain"
+                f" in the same sequence: {names}"
+            )
+
+    def put(
+        self,
+        item: tuple[Tool | Sequence[Tool] | Skill, bool],
+        block: bool = True,
+        timeout: float | None = None,
+    ) -> None:
+        """Queue a value with its availability, refusing chained tools on their own."""
+        self.require_chain_start(item[0])
+        super().put(item, block, timeout)
+
+
 class Agent(HasExternalDependencies):
     """Agent primitive.
 
@@ -162,9 +189,7 @@ class Agent(HasExternalDependencies):
         self.messages: list[Message] = []
         self._skills: dict[str, Skill] = {}
         self._loaded_skills: set[Skill] = set()
-        self.tool_queue: SimpleQueue[
-            tuple[Tool | Sequence[Tool] | Skill, bool]
-        ] = SimpleQueue()
+        self.tool_queue = ToolQueue()
         self.loaded_from_queue: list[str] = []
         self.unavailable: set[str] = set()
         self._ephemeral_default_tools: list[Tool] = []

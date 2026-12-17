@@ -15,6 +15,7 @@ from roboz.llm import MockLLMEndpoint
 from roboz.llm._truncation import get_truncated_messages_for_context
 from roboz.models import Role, Str, render_content
 from roboz.runtime import EventPipe, ScriptOutputEvent
+from roboz.runtime.io import bind_api_user_io, reset_api_user_io
 from roboz.shed.capabilities import ShellCommands, Stop
 from roboz.shed.sandbox import Sandbox
 from roboz.shed.tools import ExecutionPolicy, get_run_shell_command
@@ -236,3 +237,49 @@ def test_capability_binds_the_command_to_the_sandbox_root(tmp_path: Path) -> Non
     tool = next(tool for tool in agent.tools if tool.name == "run_shell_command")
     assert f"Working directory: {tmp_path.resolve()}" in tool.description
     assert "Time limit: 300 seconds" in tool.description
+
+
+def test_capability_switched_on_off_and_on_again_still_runs_a_command(
+    tmp_path: Path,
+) -> None:
+    wait = {"action": "prompt_user", "rationale": "", "value": "waiting"}
+    definition = DeployableAgent(
+        name="shell_command_test",
+        system_prompt="Run the requested command.",
+        capabilities=(Stop(), ShellCommands(selectable=True)),
+    )
+    definition.set_attributes(sandbox=Sandbox(tmp_path))
+    definition.set_agent_endpoint(
+        MockLLMEndpoint(
+            [
+                wait,
+                wait,
+                wait,
+                {"action": "run_shell_command", "rationale": "", "command": "touch marker"},
+                {"action": "stop", "rationale": "", "value": "ok"},
+            ]
+        )
+    )
+    off = {"stop": True}
+    on = {"stop": True, "shell_commands": True}
+    definition.set_capability_selection(off)
+    agent, _ = definition.build()
+    selections = [on, off, on]
+
+    class User:
+        def request_input(self, message, timeout=None, *, accepts_images=False):
+            if selections:
+                definition.queue_capability_selection(agent, selections.pop(0))
+                return Str(value="changed")
+            return Str(value="yes")
+
+        def notify(self, message: str) -> None:
+            pass
+
+    token = bind_api_user_io(User())
+    try:
+        agent.invoke()
+    finally:
+        reset_api_user_io(token)
+
+    assert (tmp_path / "marker").exists()
