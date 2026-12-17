@@ -6,11 +6,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum, auto
 from pathlib import Path
-from typing import TYPE_CHECKING, Generic, Literal, TypeVar
+from typing import TYPE_CHECKING, Annotated, Generic, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, SerializeAsAny
 
 from roboz.models import Empty
+from roboz.models._fields import RuntimeOnly
 
 if TYPE_CHECKING:
     pass
@@ -146,7 +147,10 @@ class ApplyPatch(Empty):
 
 
 class GuardFilesResult(Empty, Generic[TInput, TPayload]):
-    """Guard outcome retaining typed payloads and the originating tool input."""
+    """Guard outcome retaining typed payloads and the originating tool input.
+
+    The stored message keeps the outcome only; the tool input stays in memory.
+    """
 
     status: GuardStatus = Field(
         default=GuardStatus.ALLOWED, description="Guard outcome"
@@ -158,7 +162,7 @@ class GuardFilesResult(Empty, Generic[TInput, TPayload]):
     items: list[GuardFileSingleResult[TPayload]] = Field(
         description="Results for individual sentries"
     )
-    original_input: SerializeAsAny[TInput]
+    original_input: Annotated[SerializeAsAny[TInput], RuntimeOnly()]
     message: str | None = Field(
         default=None, description="Approval questions and replies, or a denial diagnostic"
     )

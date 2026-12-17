@@ -14,10 +14,13 @@
   the 100,000-character output limit, which now covers only what is returned
   to the agent. One pipe carries at most 10,000,000 bytes. A large file can be
   written without reading it back: `head -n 400 big | tee -a part | wc -c`.
-- Stored messages of a file-command pipeline record `[N piped bytes]` in place
-  of the piped data, which stays in memory between the commands. The data was
-  stored about four times per pipe. `CommandExecution` can no longer be
-  restored from its JSON with the piped bytes.
+- Stored messages of the guarded tools' internal steps no longer repeat the
+  tool input. A resolve or guard step keeps its checked items and verdicts,
+  and a file-command step keeps that one command's output in a new `output`
+  field. The call's token list, the output so far and piped bytes stay in
+  memory between the steps. A denial shown to the model no longer repeats its
+  call. Embedding 32 images with 450 commands stored 35 MB of messages before
+  and 1.5 MB now.
 - `run_file_command` gains `base64`, with `-w`/`--wrap` and `-d`/`--decode`
   only. It reads one permitted file or piped input and prints to stdout, so a
   file can be embedded as a data URI without a shell:

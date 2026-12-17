@@ -570,6 +570,46 @@ def test_piped_stdout_does_not_count_towards_the_reported_output_limit(
     assert (tmp_path / "copy").stat().st_size == size
 
 
+def test_step_records_keep_their_own_result_and_not_the_whole_call(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "first").write_text("alpha\n")
+    (tmp_path / "second").write_text("beta\n")
+    tools = get_run_file_command(base=tmp_path, default_verdict=ActionVerdict.allow)
+    responses = _invoke(
+        tools,
+        [
+            ("cat", "CMD"),
+            ("first", "PTH"),
+            (";", "CTL"),
+            ("cat", "CMD"),
+            ("second", "PTH"),
+            (";", "CTL"),
+            ("cat", "CMD"),
+            ("first", "PTH"),
+        ],
+    )
+    steps = [r for r in responses if r.get("caller", "").endswith("_file_command")]
+    repeated = {"original_input", "request", "remaining", "accumulated_output", "stdin"}
+    assert not any(repeated & step.keys() for step in steps)
+    outputs = [step["output"] for step in steps if "output" in step]
+    assert len(outputs) == 2
+    assert "alpha" in outputs[0] and "beta" not in outputs[0]
+    assert "beta" in outputs[1] and "alpha" not in outputs[1]
+    checked = [
+        (item["location"], item["verdict"])
+        for step in steps
+        if step["caller"] == "guard_file_command"
+        for item in step["items"]
+    ]
+    assert checked == [
+        (str(tmp_path / "first"), "allow"),
+        (str(tmp_path / "second"), "allow"),
+        (str(tmp_path / "first"), "allow"),
+    ]
+    assert "alpha\n" in _result(responses) and "beta\n" in _result(responses)
+
+
 def test_piped_bytes_are_not_stored_in_messages(tmp_path: Path) -> None:
     size = 30_000
     (tmp_path / "data").write_text("x" * size)
@@ -638,9 +678,10 @@ def test_sequence_history_is_bounded_and_keeps_latest_diagnostics(
         get_run_file_command(base=tmp_path, default_verdict=ActionVerdict.allow),
         tokens,
     )
-    histories = [r["accumulated_output"] for r in responses if "remaining" in r]
-    assert len(calls) == 4 and len(histories) == 3
-    assert all(len(history) <= LIGHT_MAX_CHARS for history in histories)
+    outputs = [r["output"] for r in responses if "output" in r]
+    assert len(calls) == 4 and len(outputs) == 3
+    for step, output in enumerate(outputs):
+        assert f"start-{step}" in output and output.count("start-") == 1
     result = _result(responses)
     assert len(result) <= LIGHT_MAX_CHARS
     assert result.count("earlier command output omitted") == 1
@@ -672,8 +713,8 @@ def test_bounding_history_preserves_full_piped_stdout(tmp_path: Path, monkeypatc
         [*_copy("source", "first"), ("|", "CTL"), *_copy("source", "last")],
     )
     assert inputs == [b"", stdout.encode()]
-    history = next(r["accumulated_output"] for r in responses if "remaining" in r)
-    assert len(history) <= LIGHT_MAX_CHARS
+    output = next(r["output"] for r in responses if "output" in r)
+    assert "[stdout: piped to next command]" in output and stdout not in output
     result = _result(responses)
     assert len(result) <= LIGHT_MAX_CHARS
     assert result.startswith("Overall: success (exit 0)")

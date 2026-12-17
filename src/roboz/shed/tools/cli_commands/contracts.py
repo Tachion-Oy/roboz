@@ -4,11 +4,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from re import Pattern
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import ConfigDict, Field, field_serializer, field_validator
+from pydantic import ConfigDict, Field, field_validator
 
 from roboz.models import Empty
+from roboz.models._fields import RuntimeOnly
 from roboz.shed.models import CommandReady, Operation
 
 type TokenTag = Literal["CMD", "FLG", "ARG", "PTH", "CTL"]
@@ -60,22 +61,18 @@ class FileCommand(Empty):
 
 
 class CommandExecution(Empty):
-    """Execution progress with pipe bytes separate from the ready command's text stdin."""
+    """Execution progress kept in memory; only the last command's output is stored."""
 
-    request: FileCommand | None = None
-    remaining: list[Token]
-    stdin: bytes | None = None
-    accumulated_output: str = ""
-    permission_history: str = ""
-    failure: str | None = None
-    ready: CommandReady | None = None
+    request: Annotated[FileCommand | None, RuntimeOnly()] = None
+    remaining: Annotated[list[Token], RuntimeOnly()]
+    stdin: Annotated[bytes | None, RuntimeOnly()] = None
+    accumulated_output: Annotated[str, RuntimeOnly()] = ""
+    permission_history: Annotated[str, RuntimeOnly()] = ""
+    failure: Annotated[str | None, RuntimeOnly()] = None
+    ready: Annotated[CommandReady | None, RuntimeOnly()] = None
+    output: str = ""
 
-    @field_serializer("stdin", when_used="json")
-    def _stored_stdin(self, stdin: bytes | None) -> str | None:
-        """Record only the size, so pipe bytes stay out of stored messages."""
-        if stdin is None:
-            return None
-        return f"[{len(stdin)} piped bytes]"
+    model_config = ConfigDict(ser_json_bytes="base64", val_json_bytes="base64")
 
 
 @dataclass(frozen=True)
