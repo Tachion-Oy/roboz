@@ -22,6 +22,10 @@
   only. It reads one permitted file or piped input and prints to stdout, so a
   file can be embedded as a data URI without a shell:
   `base64 -w 0 logo.png | tee -a page.html | wc -c`.
+- `run_file_command` gains `sed`, with one script argument and `-n`, `-E` and
+  `-i` only. It always runs with GNU sed's `--sandbox`, so a script cannot run
+  a program or read or write any file but its inputs. `-i` rewrites the input
+  files and requires CREATE and DELETE on them as well as READ.
 
 ## 0.31.3 - 2026-12-17
 

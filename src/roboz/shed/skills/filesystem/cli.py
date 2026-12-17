@@ -32,6 +32,7 @@ Only CTL tokens separate commands; `['&&', 'PTH']` names a literal file.
 Prefer `find`/`ls` for discovery, `rg` for text search (`grep` is also available),
 `wc -l` for size, and `head`/`tail` for bounded reading. Use `cat` for whole files,
 `diff` for comparison, `base64` to encode or decode a file,
+`sed` for line ranges and regex edits,
 `mkdir`/`touch`/`tee` for creation, `cp`/`mv` for transfers,
 and `gio trash`/`rm` for deletion. Use `<<APPLY_PATCH_TOOL>>` for literal patches;
 its input and editing workflow are described below.
@@ -295,6 +296,38 @@ including its newlines; the destination is PTH.
 
 ```json
 {"value": [["mkdir", "CMD"], ["-p", "FLG"], ["notes", "PTH"], ["&&", "CTL"], ["tee", "CMD"], ["line 1\nline 2\n", "ARG"], ["notes/today.txt", "PTH"], ["&&", "CTL"], ["cat", "CMD"], ["notes/today.txt", "PTH"]]}
+```
+
+### Line and regex edits
+
+`sed` takes one script ARG, then input PTHs; without paths it reads stdin.
+Options: `-n`/`--quiet`/`--silent`, `-E`/`-r`/`--regexp-extended`, and
+`-i`/`--in-place` without a backup suffix. Put several commands in the one ARG,
+separated by `;` or newlines. Script files are unsupported.
+
+sed always runs in GNU sandbox mode, which rejects the `e`, `r`, `R`, `w`, and
+`W` commands and the `e` and `w` flags of `s`. A script therefore cannot run a
+program, and reads and writes only its input PTHs.
+
+Without -i sed requires READ on its inputs and prints to stdout. With -i it
+needs at least one PTH, rewrites each one, prints nothing, and also requires
+CREATE and DELETE there. Use `<<APPLY_PATCH_TOOL>>` for one literal replacement.
+
+### Line range
+
+`sed -n '61,80p' report.txt`: print lines 61 to 80.
+
+```json
+{"value": [["sed", "CMD"], ["-n", "FLG"], ["61,80p", "ARG"], ["report.txt", "PTH"]]}
+```
+
+### Edit in place
+
+`sed -i -E 's/^source ([0-9]+)$/item \1/; 21,30d' source.txt`: rename every line
+and delete the last ten, without printing the file.
+
+```json
+{"value": [["sed", "CMD"], ["-i", "FLG"], ["-E", "FLG"], ["s/^source ([0-9]+)$/item \\1/; 21,30d", "ARG"], ["source.txt", "PTH"]]}
 ```
 
 ### Transfers

@@ -14,6 +14,7 @@ from .commands.mv import MV
 from .commands.pwd import PWD
 from .commands.rg import RG
 from .commands.rm import RM
+from .commands.sed import SED
 from .commands.tail import TAIL
 from .commands.tee import TEE
 from .commands.touch import TOUCH
@@ -22,7 +23,7 @@ from .commands.wc import WC
 COMMANDS = {
     spec.name: spec
     for spec in (
-        CP, MV, PWD, CAT, HEAD, TAIL, WC, BASE64, TEE, TOUCH, MKDIR, GREP, RG, LS, FIND, DIFF,
-        GIO, RM,
+        CP, MV, PWD, CAT, HEAD, TAIL, WC, BASE64, SED, TEE, TOUCH, MKDIR, GREP, RG, LS, FIND,
+        DIFF, GIO, RM,
     )
 }

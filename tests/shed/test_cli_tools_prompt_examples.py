@@ -158,6 +158,13 @@ def test_skill_example_executes_as_documented(workspace, example):
             page = (workspace / "page.html").read_text()
             assert page == f"<img src='data:image/png;base64,{encoded}"
             assert f"\n{len(encoded)}\n" in result and encoded not in result
+        case "Line range":
+            assert "\nline 61\n" in result and "line 80\n--- end:" in result
+            assert "line 60\n" not in result and "line 81\n" not in result
+        case "Edit in place":
+            expected = "".join(f"item {i}\n" for i in range(1, 21))
+            assert (workspace / "source.txt").read_text() == expected
+            assert "Command completed with no output" in result
         case _:
             pytest.fail(f"Add behavioral expectations for {example}")
 
