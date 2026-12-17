@@ -14,6 +14,10 @@
   the 100,000-character output limit, which now covers only what is returned
   to the agent. One pipe carries at most 10,000,000 bytes. A large file can be
   written without reading it back: `head -n 400 big | tee -a part | wc -c`.
+- Stored messages of a file-command pipeline record `[N piped bytes]` in place
+  of the piped data, which stays in memory between the commands. The data was
+  stored about four times per pipe. `CommandExecution` can no longer be
+  restored from its JSON with the piped bytes.
 
 ## 0.31.3 - 2026-12-17
 

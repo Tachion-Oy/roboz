@@ -570,6 +570,27 @@ def test_piped_stdout_does_not_count_towards_the_reported_output_limit(
     assert (tmp_path / "copy").stat().st_size == size
 
 
+def test_piped_bytes_are_not_stored_in_messages(tmp_path: Path) -> None:
+    size = 30_000
+    (tmp_path / "data").write_text("x" * size)
+    tools = get_run_file_command(base=tmp_path, default_verdict=ActionVerdict.allow)
+    responses = _invoke(
+        tools,
+        [
+            ("cat", "CMD"),
+            ("data", "PTH"),
+            ("|", "CTL"),
+            ("tee", "CMD"),
+            ("copy", "PTH"),
+            ("|", "CTL"),
+            ("wc", "CMD"),
+            ("-c", "FLG"),
+        ],
+    )
+    assert f"\n{size}\n" in _result(responses)
+    assert len(json.dumps(responses)) < size
+
+
 def test_piped_stdout_over_the_pipe_limit_stops_the_chain(tmp_path: Path) -> None:
     (tmp_path / "huge").write_bytes(b"x" * (MAX_PIPED_OUTPUT_BYTES + 1))
     tools = get_run_file_command(base=tmp_path, default_verdict=ActionVerdict.allow)

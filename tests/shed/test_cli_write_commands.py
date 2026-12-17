@@ -139,7 +139,7 @@ def test_piped_bytes_override_inline_text_and_do_not_leak_to_later_steps(
     assert "ignored" not in result
 
 
-def test_serialized_pipe_bytes_stay_separate_from_prepared_inline_text(
+def test_pipe_bytes_stay_out_of_json_and_separate_from_prepared_inline_text(
     tmp_path: Path,
 ) -> None:
     content = b"\xff\x00\r\n" + "🌍".encode("utf-8")
@@ -159,9 +159,9 @@ def test_serialized_pipe_bytes_stay_separate_from_prepared_inline_text(
     )
     progress = execute(guard(entry(request, []), []), [])
     assert isinstance(progress, CommandExecution)
-    restored = CommandExecution.model_validate_json(progress.model_dump_json())
-    assert restored.stdin == content
-    resolved = continuation(restored, [])
+    assert progress.stdin == content
+    assert progress.model_dump(mode="json")["stdin"] == f"[{len(content)} piped bytes]"
+    resolved = continuation(progress, [])
     assert resolved.original_input.ready.stdin == "inline é"
     assert resolved.original_input.stdin == content
     result = execute(guard(resolved, []), [])
