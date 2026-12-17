@@ -10,6 +10,10 @@
   one sequence.
 - `ShellCommands` returns its chain as one sequence. Switching it off and on
   again during a run no longer ends the run.
+- `run_file_command` no longer counts stdout piped to the next command towards
+  the 100,000-character output limit, which now covers only what is returned
+  to the agent. One pipe carries at most 10,000,000 bytes. A large file can be
+  written without reading it back: `head -n 400 big | tee -a part | wc -c`.
 
 ## 0.31.3 - 2026-12-17
 

@@ -24,7 +24,10 @@ from roboz.shed.tools.cli_commands import (
     Token,
     get_run_file_command,
 )
-from roboz.shed.tools.cli_commands.constants import MAX_COMMAND_OUTPUT_CHARS
+from roboz.shed.tools.cli_commands.constants import (
+    MAX_COMMAND_OUTPUT_CHARS,
+    MAX_PIPED_OUTPUT_BYTES,
+)
 from roboz.tools import stop
 
 
@@ -539,6 +542,52 @@ def test_terminal_failures_never_reach_fallback(
     else:
         assert _result(_invoke(tools, tokens)).startswith("Overall: failure")
     assert len(launched) == 1
+
+
+def test_piped_stdout_does_not_count_towards_the_reported_output_limit(
+    tmp_path: Path,
+) -> None:
+    size = MAX_COMMAND_OUTPUT_CHARS + 50_000
+    (tmp_path / "big").write_text("x" * size)
+    tools = get_run_file_command(base=tmp_path, default_verdict=ActionVerdict.allow)
+    result = _result(
+        _invoke(
+            tools,
+            [
+                ("cat", "CMD"),
+                ("big", "PTH"),
+                ("|", "CTL"),
+                ("tee", "CMD"),
+                ("copy", "PTH"),
+                ("|", "CTL"),
+                ("wc", "CMD"),
+                ("-c", "FLG"),
+            ],
+        )
+    )
+    assert result.startswith("Overall: success (exit 0)")
+    assert f"\n{size}\n" in result
+    assert (tmp_path / "copy").stat().st_size == size
+
+
+def test_piped_stdout_over_the_pipe_limit_stops_the_chain(tmp_path: Path) -> None:
+    (tmp_path / "huge").write_bytes(b"x" * (MAX_PIPED_OUTPUT_BYTES + 1))
+    tools = get_run_file_command(base=tmp_path, default_verdict=ActionVerdict.allow)
+    result = _result(
+        _invoke(
+            tools,
+            [
+                ("cat", "CMD"),
+                ("huge", "PTH"),
+                ("|", "CTL"),
+                ("tee", "CMD"),
+                ("copy", "PTH"),
+            ],
+        )
+    )
+    assert result.startswith("Overall: failure (output too large; exit 0)")
+    assert f"Piped output too large ({MAX_PIPED_OUTPUT_BYTES + 1} bytes" in result
+    assert not (tmp_path / "copy").exists()
 
 
 @pytest.mark.parametrize("terminal_error", [False, True])
