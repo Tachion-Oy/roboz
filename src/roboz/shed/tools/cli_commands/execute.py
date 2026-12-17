@@ -9,8 +9,10 @@ from roboz.shed.models import CommandReady, GuardFilesResult, GuardStatus
 from roboz.shed.tools.cli_commands.constants import (
     ERR_COMMAND_NOT_FOUND,
     ERR_OUTPUT_TOO_LARGE,
+    ERR_PIPED_OUTPUT_TOO_LARGE,
     ERR_TIMEOUT,
     MAX_COMMAND_OUTPUT_CHARS,
+    MAX_PIPED_OUTPUT_BYTES,
     PIPE_OUTPUT_TO_NEXT_COMMAND,
     PIPE_STDIN_FROM_PREVIOUS_COMMAND,
     SUBPROCESS_TIMEOUT_SECONDS,
@@ -81,14 +83,19 @@ def _run_command(
         return subprocess.CompletedProcess(argv, 126, b"", str(error).encode())
 
 
+def _pipes_onward(execution: CommandExecution) -> bool:
+    """Tell whether the current command's stdout feeds the next command."""
+    _, tail = split_command(execution.remaining)
+    return bool(tail and tail[0] == ("|", "CTL"))
+
+
 def _append_result(
     execution: CommandExecution,
     command: str,
     result: subprocess.CompletedProcess[bytes],
 ) -> None:
     """Accumulate reached command frames while keeping piped stdout out of history."""
-    _, tail = split_command(execution.remaining)
-    piped = bool(tail and tail[0] == ("|", "CTL"))
+    piped = _pipes_onward(execution)
     stdout = (result.stdout or b"").decode("utf-8", "backslashreplace")
     stderr = (result.stderr or b"").decode("utf-8", "backslashreplace")
     body = PIPE_OUTPUT_TO_NEXT_COMMAND if piped else stdout
@@ -158,15 +165,25 @@ def _completed_result(
     result: subprocess.CompletedProcess[bytes],
     truncation: TruncationSpec,
 ) -> Str | CommandExecution:
-    """Bound captured output and record the normalized outcome before continuing."""
-    captured_chars = len((result.stdout or b"").decode("utf-8", "backslashreplace")) + len(
-        (result.stderr or b"").decode("utf-8", "backslashreplace")
-    )
-    if captured_chars > MAX_COMMAND_OUTPUT_CHARS:
+    """Bound reported and piped output, then record the outcome before continuing."""
+    stdout = result.stdout or b""
+    stderr = result.stderr or b""
+    piped = _pipes_onward(execution)
+    reported_chars = len(stderr.decode("utf-8", "backslashreplace"))
+    if not piped:
+        reported_chars += len(stdout.decode("utf-8", "backslashreplace"))
+    error = None
+    if piped and len(stdout) > MAX_PIPED_OUTPUT_BYTES:
+        error = ERR_PIPED_OUTPUT_TOO_LARGE.format(
+            actual_bytes=len(stdout), max_bytes=MAX_PIPED_OUTPUT_BYTES
+        )
+    elif reported_chars > MAX_COMMAND_OUTPUT_CHARS:
+        error = ERR_OUTPUT_TOO_LARGE.format(
+            actual_chars=reported_chars, max_chars=MAX_COMMAND_OUTPUT_CHARS
+        )
+    if error is not None:
         return _final_result(
-            ERR_OUTPUT_TOO_LARGE.format(
-                actual_chars=captured_chars, max_chars=MAX_COMMAND_OUTPUT_CHARS
-            ),
+            error,
             f"failure (output too large; exit {result.returncode})",
             truncation,
             execution.permission_history,

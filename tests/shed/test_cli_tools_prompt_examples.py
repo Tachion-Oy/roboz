@@ -146,6 +146,10 @@ def test_skill_example_executes_as_documented(workspace, example):
         case "Inline content":
             assert (workspace / "notes/today.txt").read_text() == "line 1\nline 2\n"
             assert "line 1\nline 2\n" in result
+        case "Large write":
+            expected = "".join(f"line {i}\n" for i in range(1, 81))
+            assert (workspace / "part.txt").read_text() == expected
+            assert f"\n{len(expected)}\n" in result and "line 1\n" not in result
         case _:
             pytest.fail(f"Add behavioral expectations for {example}")
 

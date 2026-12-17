@@ -359,10 +359,23 @@ expansion in its deadline. Each native command has a separate 60-second timeout.
 
 ## Keeping output useful
 
-Per-command stdout plus stderr over 100,000 decoded characters stops the whole
+A command's stdout plus stderr over 100,000 decoded characters stops the whole
 sequence without returning partial command output. Narrow paths/patterns, use
-`rg --count` or `--max-count`, or begin a read with head/tail. A downstream head
-does not prevent an upstream command from exceeding the capture limit.
+`rg --count` or `--max-count`, or begin a read with head/tail.
+
+Stdout piped to the next command is not returned to you and does not count
+towards that limit; only its stderr does. One pipe carries at most 10,000,000
+bytes. tee prints what it writes, so end the pipeline with `wc -c` to write a
+large file without reading it back.
+
+### Large write
+
+`head -n 80 report.txt | tee -a part.txt | wc -c`: append the first 80 lines to
+part.txt and return only the byte count.
+
+```json
+{"value": [["head", "CMD"], ["-n", "FLG"], ["80", "ARG"], ["report.txt", "PTH"], ["|", "CTL"], ["tee", "CMD"], ["-a", "FLG"], ["part.txt", "PTH"], ["|", "CTL"], ["wc", "CMD"], ["-c", "FLG"]]}
+```
 
 The final multi-command report retains the newest output within 40,000 characters
 and explicitly marks omitted earlier output. This report limit does not change
