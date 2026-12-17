@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.32.0 - 2026-12-17
+
 - Breaking: a tool chain must come with the tool that starts it.
   `agent.tool_queue.put` raises `ValueError` for a tool, or a sequence of
   tools, in which every tool is chained to another. `DeployableAgent.build()`
