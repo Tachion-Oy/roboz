@@ -182,4 +182,5 @@ QUOTES: Final[list[str]] = [
     "When I grow up, I want to be a principal or a caterpillar.",
     "I found a moon rock in my nose.",
     "I ated the purple berries.",
+    "A little from column A, a little from column B.",
 ]

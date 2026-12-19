@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.33.1 - 2026-12-19
+
+- Clarify how to combine short flags in the guarded file CLI. The new
+  example uses one tag per token and keeps option values separate.
+
 ## 0.33.0 - 2026-12-19
 
 - Guarded `find -newermt` selects files modified after a calendar date,
