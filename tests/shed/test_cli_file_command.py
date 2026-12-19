@@ -148,7 +148,7 @@ def test_token_rules_define_consumed_values_and_post_option_operands() -> None:
         ([("source", "ARG"), ("target", "PTH")], "Unsupported ARG"),
         ([("-n", "FLG")], "Unsupported FLG"),
         ([("-r", "FLG"), ("--recursive", "FLG")], "Repeated option"),
-        ([("-vt", "FLG")], "Unsupported FLG"),
+        ([("-vt", "FLG"), ("out", "PTH")], "Cannot combine -t"),
         ([("--target-directory=out", "FLG")], "Unsupported FLG"),
         ([("-t", "FLG"), ("out", "ARG")], "following PTH"),
         ([("-v", "FLG"), ("--verbose", "FLG")], "Repeated option"),

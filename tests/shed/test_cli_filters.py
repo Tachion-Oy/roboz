@@ -13,6 +13,7 @@ from roboz.shed.tools.cli_commands.command import resolve_command
     "command, options, content",
     [
         ("sort", ["-n", "-r", "-u"], b"10\n2\n10\n3\n"),
+        ("sort", ["-nr"], b"10\n2\n10\n3\n"),
         ("sort", ["-h"], b"1G\n2K\n10M\n"),
         ("uniq", ["-c", "-d"], b"x\nx\ny\nx\n"),
         ("uniq", ["-u"], b"x\nx\ny\nx\n"),
@@ -53,6 +54,8 @@ def test_filters_match_native_output_without_permissions(tmp_path, command, opti
         ("sort", [("--compress-program=program", "FLG")]),
         ("sort", [("-T", "FLG"), ("tmp", "PTH")]),
         ("sort", [("-n", "FLG"), ("-h", "FLG")]),
+        ("sort", [("-nh", "FLG")]),
+        ("sort", [("-nr", "FLG"), ("-r", "FLG")]),
         ("uniq", [("-", "ARG"), ("out", "PTH")]),
         ("uniq", [("--", "FLG"), ("out", "ARG")]),
         ("uniq", [("-d", "FLG"), ("-u", "FLG")]),

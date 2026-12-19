@@ -200,6 +200,7 @@ def test_touch_then_tee_with_literal_dash_and_control_names(tmp_path: Path) -> N
         [("-a", "FLG"), ("--date", "FLG"), ("@946684800", "ARG")],
         [("-m", "FLG"), ("-t", "FLG"), ("200001020304.05", "ARG")],
         [("-a", "FLG"), ("-m", "FLG"), ("-r", "FLG"), ("reference", "PTH")],
+        [("-am", "FLG"), ("-r", "FLG"), ("reference", "PTH")],
         [
             ("--reference", "FLG"),
             ("reference", "PTH"),
@@ -302,7 +303,6 @@ def test_touch_unmatched_pattern_rejects_before_creating_any_file(
         [("tee", "CMD"), ("*.txt", "PTH")],
         [("touch", "CMD")],
         [("touch", "CMD"), ("-h", "FLG"), ("target", "PTH")],
-        [("touch", "CMD"), ("-am", "FLG"), ("target", "PTH")],
         [("touch", "CMD"), ("-c", "FLG"), ("--no-create", "FLG"), ("target", "PTH")],
         [("touch", "CMD"), ("stray", "ARG")],
         [("touch", "CMD"), ("--date=now", "FLG"), ("target", "PTH")],

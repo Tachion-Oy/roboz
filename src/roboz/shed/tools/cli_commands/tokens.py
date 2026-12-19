@@ -30,6 +30,8 @@ def _expand_short_flags(tokens: list[Token], spec: CommandSpec) -> list[Token]:
             continue
         if len(value) - 1 > len(spec.allowed):
             raise ValueError(f"Too many combined flags for {spec.name}")
+        if spec.name == "sed" and "i" in value:
+            raise ValueError("Pass sed -i separately to avoid a backup suffix")
         for letter in value[1:]:
             flag: Token = ("-" + letter, "FLG")
             rule = _matching_rule(flag, spec)
@@ -75,9 +77,7 @@ def validate_tokens(
     """Validate the command token, argument syntax, and global option conflicts."""
     if not tokens or tokens[0] != spec.command:
         raise ValueError(f"First token must be {list(spec.command)!r}")
-    if spec.combine_short_flags:
-        tokens = _expand_short_flags(tokens, spec)
-    parsed = _parse_arguments(tokens, spec)
+    parsed = _parse_arguments(_expand_short_flags(tokens, spec), spec)
     for left, right in spec.forbidden_pairs:
         if left in parsed.options and right in parsed.options:
             raise ValueError(f"Options {left} and {right} cannot be used together")

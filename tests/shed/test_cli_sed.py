@@ -52,8 +52,9 @@ def notes(tmp_path: Path) -> Path:
     return path
 
 
-def test_sed_prints_a_line_range_with_read_permission_only(tmp_path, notes) -> None:
-    tokens = [("sed", "CMD"), ("-n", "FLG"), ("2,3p", "ARG"), ("notes", "PTH")]
+@pytest.mark.parametrize("flag", ["-n", "-nE"])
+def test_sed_prints_a_line_range_with_read_permission_only(tmp_path, notes, flag) -> None:
+    tokens = [("sed", "CMD"), (flag, "FLG"), ("2,3p", "ARG"), ("notes", "PTH")]
     resolved = resolve_command(tmp_path)(FileCommand(value=tokens), [])
     assert [(item.operation, item.location) for item in resolved.items] == [
         (Operation.READ, notes)
@@ -142,6 +143,7 @@ def test_sandbox_rejects_scripts_that_run_programs_or_touch_other_files(
         [("sed", "CMD"), ("--sandbox", "FLG"), ("d", "ARG"), ("notes", "PTH")],
         [("sed", "CMD"), ("--follow-symlinks", "FLG"), ("d", "ARG"), ("notes", "PTH")],
         [("sed", "CMD"), ("-ni", "FLG"), ("d", "ARG"), ("notes", "PTH")],
+        [("sed", "CMD"), ("-iE", "FLG"), ("d", "ARG"), ("notes", "PTH")],
         [("sed", "CMD"), ("-n", "FLG"), ("--quiet", "FLG"), ("p", "ARG")],
         [("sed", "CMD"), ("--", "FLG"), ("d", "ARG"), ("notes", "PTH")],
     ],
