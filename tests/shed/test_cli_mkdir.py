@@ -245,7 +245,7 @@ def test_mkdir_unsupported_entries_reject_all_operands(
         [("target", "ARG")],
         [("-m", "FLG"), ("700", "ARG"), ("target", "PTH")],
         [("-Z", "FLG"), ("target", "PTH")],
-        [("-pv", "FLG"), ("target", "PTH")],
+        [("-pv", "FLG"), ("--verbose", "FLG"), ("target", "PTH")],
         [("--parents=yes", "FLG"), ("target", "PTH")],
         [("-p", "FLG"), ("--parents", "FLG"), ("target", "PTH")],
         [("-v", "FLG"), ("--verbose", "FLG"), ("target", "PTH")],
@@ -265,14 +265,13 @@ def test_mkdir_argument_errors_leave_no_executable_payload(
     assert resolved.items == []
 
 
-@pytest.mark.parametrize("flag", ["-v", "--verbose"])
-def test_mkdir_verbose_output_can_be_piped(tmp_path: Path, flag) -> None:
+@pytest.mark.parametrize("flags", [["-p", "-v"], ["-p", "--verbose"], ["-pv"]])
+def test_mkdir_verbose_output_can_be_piped(tmp_path: Path, flags) -> None:
     result = _invoke(
         tmp_path,
         [
             ("mkdir", "CMD"),
-            ("-p", "FLG"),
-            (flag, "FLG"),
+            *((flag, "FLG") for flag in flags),
             ("new/child", "PTH"),
             ("|", "CTL"),
             ("tee", "CMD"),

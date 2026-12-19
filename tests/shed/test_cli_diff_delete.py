@@ -53,7 +53,7 @@ def _resolve(base: Path, tokens: list):
 
 def _delete_tokens(command: str) -> list:
     return [("gio", "CMD"), ("trash", "ARG")] if command == "gio" else [
-        ("rm", "CMD"), ("-r", "FLG"), ("-f", "FLG")
+        ("rm", "CMD"), ("-rf", "FLG")
     ]
 
 
@@ -149,7 +149,7 @@ def test_diff_status_controls_chaining(tmp_path: Path, identical) -> None:
     [("gio", "CMD"), ("trash", "ARG"), ("trash", "ARG")],
     [("gio", "CMD"), ("trash", "ARG"), ("--force", "FLG")],
     [("gio", "CMD"), ("trash", "ARG"), ("--", "FLG")],
-    [("rm", "CMD"), ("-rf", "FLG")],
+    [("rm", "CMD"), ("-rf", "FLG"), ("--recursive", "FLG")],
     [("rm", "CMD"), ("-r", "FLG"), ("-R", "FLG")],
     [("rm", "CMD"), ("--force=yes", "FLG")],
     [("rm", "CMD"), ("-i", "FLG")],

@@ -164,8 +164,10 @@ is expanded only after the copy succeeds, so it includes the newly created file.
 
 ## Command reference
 
-Except for ls/find, place separate flags before operands. `--` ends options.
-Unknown, repeated, bundled, and attached options are rejected, except where
+Except for ls/find, place flags before operands. `--` ends options.
+Short flags that take no value may be combined in one FLG, e.g. `grep -nE`
+or `sort -nr`. Keep `sed -i` separate.
+Unknown, repeated, and attached options are rejected, except where
 explicitly supported below. Option values have their own ARG or PTH token.
 
 ### Reading and comparison
@@ -198,11 +200,11 @@ literal file. pwd requires READ on the base.
 
 ### Rank scores
 
-`tail -n +2 scores.tsv | cut -f 2 | sort -n -r`: skip the header and print the
+`tail -n +2 scores.tsv | cut -f 2 | sort -nr`: skip the header and print the
 second tab-separated field, highest score first.
 
 ```json
-{"value": [["tail", "CMD"], ["-n", "FLG"], ["+2", "ARG"], ["scores.tsv", "PTH"], ["|", "CTL"], ["cut", "CMD"], ["-f", "FLG"], ["2", "ARG"], ["|", "CTL"], ["sort", "CMD"], ["-n", "FLG"], ["-r", "FLG"]]}
+{"value": [["tail", "CMD"], ["-n", "FLG"], ["+2", "ARG"], ["scores.tsv", "PTH"], ["|", "CTL"], ["cut", "CMD"], ["-f", "FLG"], ["2", "ARG"], ["|", "CTL"], ["sort", "CMD"], ["-nr", "FLG"]]}
 ```
 
 ### Text search
@@ -225,8 +227,8 @@ rg searches directories recursively and respects local/ancestor `.gitignore`,
 naming a directory does not disable ignores. rg supports `--hidden`, `--no-ignore`,
 and `-uu` (hidden files plus no ignores). Configuration,
 global Git ignores, and Git info/exclude files are disabled.
-Combine value-free short flags (-ni, grep -nE). rg accepts -g/--glob (literal ARG)
-and -M/--max-columns (positive ARG) with optional --max-columns-preview.
+rg accepts -g/--glob (literal ARG) and -M/--max-columns (positive ARG) with
+optional --max-columns-preview.
 
 Recursive searches require READ on the entire candidate tree, including hidden
 and ignored files; rg additionally checks potential local/ancestor ignore files

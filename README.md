@@ -639,7 +639,8 @@ and `|` to pipe stdout. Pipelines bind first; `&&` and `||` run left to right.
 Each reached command gets its own permission checks. Pipes are buffered, and
 earlier file changes are not rolled back if a later command fails.
 
-Command options are separate `FLG` tokens; options taking values use the next
+Short flags that take no value may share one `FLG` token, as in `grep -nE`
+or `sort -nr`. Keep `sed -i` separate. Options taking values use the next
 `ARG` or `PTH` token. `--` ends options. Source paths accept `*` within a path
 component and one recursive `**/` component; unmatched patterns fail. `?` and
 bracket patterns are unsupported, and destinations must be literal paths.
@@ -652,7 +653,7 @@ directory and its descendants.
 | `cat`, `head`, `tail`, `wc`, `base64`, `diff` | `cat -n/-b`; `head/tail -n/-c` (tail also accepts `+N`); `wc -l/-w/-c`; `base64 -w/-d`; `diff -u/-q` | READ on selected files |
 | `sort`, `uniq`, `cut` | `sort -n/-h/-r/-u`, `uniq -c/-d/-u`, `cut -c/-b/-f` with optional `-d` for fields | Stdin only, no filesystem operands |
 | `sed` | `-n/-E/-i`; always run with `--sandbox` | READ on inputs; `-i` also needs CREATE and DELETE on them |
-| `grep`, `rg` | `-n/-i/-F/-m`; `grep -r/-R`; `rg --hidden/--no-ignore/-g/-M/--max-columns-preview`. Combine short flags without values, e.g. `-ni` | READ on selected files or entire search trees, including glob exclusions |
+| `grep`, `rg` | `-n/-i/-F/-m`; `grep -r/-R`; `rg --hidden/--no-ignore/-g/-M/--max-columns-preview` | READ on selected files or entire search trees, including glob exclusions |
 | `cp`, `mv` | `-t/-T/-v/-f`; `cp -r/-R` | READ on copied sources, CREATE on destinations, DELETE on moved sources or overwritten entries |
 | `tee`, `touch`, `mkdir` | `tee -a`; `touch -c/-d/-r`; `mkdir -p/-v` | CREATE on targets; existing file updates also need READ and DELETE |
 | `gio trash`, `rm` | `gio trash`; `rm -r/-f` | DELETE on targets and recursive descendants |

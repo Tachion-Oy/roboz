@@ -148,7 +148,6 @@ class CommandSpec:
     allowed: tuple[TokenRule, ...]
     forbidden_pairs: tuple[tuple[str, str], ...]
     prepare_command: Callable[[ParsedCommand, Path], PreparedCommand]
-    combine_short_flags: bool = False
 
     @property
     def name(self) -> str:

@@ -60,6 +60,7 @@ def _result(responses: list[dict]) -> str:
         ("pwd", []),
         ("pwd", ["--physical"]),
         ("cat", []),
+        ("cat", ["-nb"]),
         ("cat", ["-n", "-b", "-s", "-E", "-T"]),
         (
             "cat",
@@ -126,7 +127,6 @@ def test_reader_output_matches_native_command(tmp_path: Path, command, options) 
     [
         [("pwd", "CMD"), ("file", "PTH")],
         [("pwd", "CMD"), ("-L", "FLG")],
-        [("cat", "CMD"), ("-nb", "FLG")],
         [("cat", "CMD"), ("-n", "FLG"), ("--number", "FLG")],
         [("cat", "CMD"), ("file", "ARG")],
         [("cat", "CMD"), ("file", "PTH"), ("-n", "FLG")],
