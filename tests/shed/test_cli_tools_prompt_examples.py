@@ -118,6 +118,8 @@ def test_skill_example_executes_as_documented(workspace, example):
     result = _run(workspace, example)
     assert result.startswith("Overall: success (exit 0)")
     match example:
+        case "Combined short flags":
+            assert "1\tline 1$\n" in result and "5\tline 5$\n--- end:" in result
         case "Dependent steps":
             assert (workspace / "notes/today.txt").read_text() == ""
         case "Fallback read" | "Skipped pipeline":
