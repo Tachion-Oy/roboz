@@ -23,6 +23,10 @@ Supply one `value` array of ordered `[value, tag]` pairs:
 | `PTH` | File or directory path, including supported path patterns. |
 | `CTL` | One of `&&`, `||`, `;`, or `|`, between commands. |
 
+Each token has exactly one tag. You can combine short flags that take no
+value in one FLG, as in `cat -nE`. Never combine tags or put a flag and its
+value in the same token.
+
 Each JSON example below is one tool payload. Add the agent's usual `action`
 (`<<RUN_FILE_COMMAND_TOOL>>`) and `rationale` fields when invoking it. Send one
 JSON object per invocation; several commands belong in the same `value` array.
@@ -77,6 +81,16 @@ errors stop the sequence, including fallbacks. Earlier writes are never rolled b
 ## Worked chains
 
 The command expressions explain intent; the JSON is what the tool accepts.
+
+### Combined short flags
+
+`head -n 5 report.txt | cat -nE` numbers the first five lines and marks each
+line ending with `$`. For `head`, `-n` takes a count, so `5` gets its own ARG.
+For `cat`, `-n` and `-E` take no values and can share one FLG.
+
+```json
+{"value": [["head", "CMD"], ["-n", "FLG"], ["5", "ARG"], ["report.txt", "PTH"], ["|", "CTL"], ["cat", "CMD"], ["-nE", "FLG"]]}
+```
 
 ### Dependent steps
 
