@@ -188,6 +188,8 @@ def test_explicit_unsupported_operands_fail_preparation(tmp_path: Path, command,
     [("find", "CMD"), ("-follow", "FLG")],
     [("find", "CMD"), ("-exec", "FLG"), ("touch", "ARG")],
     [("find", "CMD"), ("-delete", "FLG")],
+    [("find", "CMD"), ("-printf", "FLG"), ("%p", "ARG")],
+    [("find", "CMD"), ("-newermt", "FLG"), ("reference", "PTH")],
     [("find", "CMD"), ("-fprint", "FLG"), ("out", "ARG")],
     [("find", "CMD"), ("-files0-from", "FLG"), ("-", "ARG")],
     [("find", "CMD"), ("-newer", "FLG"), ("reference", "PTH")],
@@ -246,3 +248,31 @@ def test_find_pth_cannot_become_an_expression(tmp_path: Path, root) -> None:
     result = _invoke(tmp_path, [("find", "CMD"), (root, "PTH")])
     assert result.startswith("Overall: success")
     assert f"./{root}" in result
+
+
+@pytest.mark.parametrize("timestamp", [
+    "2024-02-29", "2024-02-29 12:30", "2024-02-29T12:30Z",
+    "2024-02-29T12:30:01Z", "2024-02-29T12:30:01.123+00:00",
+])
+def test_find_newermt_selects_newer_files(tmp_path, timestamp):
+    for name, modified in [("older", 1600000000), ("newer", 1800000000)]:
+        path = tmp_path / name
+        path.touch()
+        os.utime(path, (modified, modified))
+    result = _invoke(tmp_path, [
+        ("find", "CMD"), ("-type", "FLG"), ("f", "ARG"),
+        ("-newermt", "FLG"), (timestamp, "ARG"),
+    ])
+    assert "\n./newer\n" in result and "./older" not in result
+
+
+@pytest.mark.parametrize("timestamp", [
+    "yesterday", "reference", "2023-02-29", "2024-02-29 24:00",
+    "2024-02-29T12:30:60Z", "2024-02-29T12:30:00+01:00", "2024-02-29 -1 day",
+])
+def test_find_rejects_invalid_or_relative_timestamps(tmp_path, timestamp):
+    resolved = resolve_command(tmp_path)(FileCommand(value=[
+        ("find", "CMD"), ("-newermt", "FLG"), (timestamp, "ARG"),
+    ]), [])
+    assert resolved.original_input.failure
+    assert resolved.original_input.ready is None

@@ -267,7 +267,8 @@ bundled flags such as `-lah` work; after `--` only PTHs are allowed.
 
 `find` takes PTH roots first (default `.`), then FLG predicates/operators and
 ARG values. It supports `-name`, `-iname`, `-path`, `-ipath`, `-type`, `-size`,
-`-mtime`, `-mmin`, `-maxdepth`, `-mindepth` with values; `-empty`, `-depth`,
+`-mtime`, `-mmin`, `-newermt` (YYYY-MM-DD, YYYY-MM-DD HH:MM or ISO UTC),
+`-maxdepth`, `-mindepth` with values; `-empty`, `-depth`,
 `-xdev`, `-print`, `-print0`, `-prune`, `-quit`; implicit AND, `-a`/`-and`,
 `-o`/`-or`, `!`/`-not`, and parentheses as FLGs. Optional `-P` or `--` may
 precede roots. ARG patterns use native *, ?, and bracket matching, without PTH
@@ -286,6 +287,15 @@ actions, indirect root lists, and symlink-following options are unsupported.
 
 ```json
 {"value": [["find", "CMD"], [".", "PTH"], ["-name", "FLG"], ["*.py", "ARG"], ["-print", "FLG"]]}
+```
+
+### Find by modification date
+
+`find src -type f -newermt 2026-01-01`: list regular files under src modified
+after midnight on January 1, 2026, local time.
+
+```json
+{"value": [["find", "CMD"], ["src", "PTH"], ["-type", "FLG"], ["f", "ARG"], ["-newermt", "FLG"], ["2026-01-01", "ARG"]]}
 ```
 
 ### Writing and directory creation
