@@ -225,11 +225,11 @@ class _EmbeddedImages:
         return picture is not None and max(picture.size) < _MIN_IMAGE_SIDE
 
     @staticmethod
-    def _encode(data: bytes, picture: Picture | None) -> tuple[bytes, str]:
-        """Keep plain JPEG bytes; re-encode every other format as PNG."""
+    def _encode(data: bytes | None, picture: Picture | None) -> tuple[bytes, str]:
+        """Keep compatible JPEG bytes when available, otherwise encode as PNG."""
         if picture is None:
             raise ValueError("unsupported image encoding")
-        if data.startswith(JPEG_SIGNATURE) and picture.mode in _JPEG_MODES:
+        if data is not None and data.startswith(JPEG_SIGNATURE) and picture.mode in _JPEG_MODES:
             return data, JPEG_MEDIA_TYPE
         if picture.mode not in _PNG_MODES:
             picture = picture.convert("RGB")
