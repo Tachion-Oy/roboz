@@ -16,8 +16,12 @@ from roboz.shed.tools.cli_commands.command import resolve_command
         ("sort", ["-h"], b"1G\n2K\n10M\n"),
         ("uniq", ["-c", "-d"], b"x\nx\ny\nx\n"),
         ("uniq", ["-u"], b"x\nx\ny\nx\n"),
+        ("cut", ["-c", "-2,4,6-"], b"abcdefg\n"),
+        ("cut", ["-b", "1-2"], b"\xc3\xa9abc\n"),
+        ("cut", ["-d", "-", "-f", "2,4"], b"a-b-c-d\n"),
         ("sort", [], b""),
         ("uniq", [], b""),
+        ("cut", ["-f", "1"], b""),
     ],
 )
 def test_filters_match_native_output_without_permissions(tmp_path, command, options, content):
@@ -25,7 +29,9 @@ def test_filters_match_native_output_without_permissions(tmp_path, command, opti
         base=tmp_path, default_verdict=ActionVerdict.deny
     )
     tokens = [("tee", "CMD"), (content.decode(), "ARG"), ("|", "CTL"), (command, "CMD")]
-    tokens.extend((option, "FLG") for option in options)
+    for index, option in enumerate(options):
+        tag = "ARG" if command == "cut" and index % 2 else "FLG"
+        tokens.append((option, tag))
     tokens.extend([("|", "CTL"), ("wc", "CMD")])
     progress = execute(guard(entry(FileCommand(value=tokens), []), []), [])
     resolved = continuation(progress, [])
@@ -50,6 +56,12 @@ def test_filters_match_native_output_without_permissions(tmp_path, command, opti
         ("uniq", [("-", "ARG"), ("out", "PTH")]),
         ("uniq", [("--", "FLG"), ("out", "ARG")]),
         ("uniq", [("-d", "FLG"), ("-u", "FLG")]),
+        ("cut", []),
+        ("cut", [("-b", "FLG"), ("1", "ARG"), ("-f", "FLG"), ("2", "ARG")]),
+        ("cut", [("-c", "FLG"), ("1", "ARG"), ("-d", "FLG"), (",", "ARG")]),
+        ("cut", [("-f", "FLG"), ("1", "ARG"), ("-d", "FLG"), ("é", "ARG")]),
+        ("cut", [("-f", "FLG"), ("1", "ARG"), ("in", "ARG")]),
+        ("cut", [("-b", "FLG"), ("1", "ARG"), ("in", "PTH")]),
     ],
 )
 def test_filters_reject_unsafe_or_conflicting_arguments(tmp_path, command, arguments):
@@ -57,6 +69,14 @@ def test_filters_reject_unsafe_or_conflicting_arguments(tmp_path, command, argum
         FileCommand(value=[(command, "CMD"), *arguments]), []
     )
     assert resolved.original_input.failure
+    assert resolved.original_input.ready is None
+
+
+@pytest.mark.parametrize("positions", ["0", "00-1", "-", "2-1", "1,,2", "٢", "1-2-3", "--help"])
+def test_cut_rejects_invalid_positions(tmp_path, positions):
+    resolved = resolve_command(tmp_path)(
+        FileCommand(value=[("cut", "CMD"), ("-c", "FLG"), (positions, "ARG")]), []
+    )
     assert resolved.original_input.ready is None
 
 

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Use `cut` on piped input to select bytes, characters or fields. A single-byte
+  delimiter is optional for fields.
+
 - Guarded pipelines support stdin-only `sort` and `uniq` for ordering,
   deduplicating and counting lines. Sorting fails if it needs temporary files.
 
