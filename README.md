@@ -650,7 +650,7 @@ directory and its descendants.
 
 | Commands | Options | Permission checks |
 | --- | --- | --- |
-| `pwd`, `ls`, `find` | `pwd -P`; `ls -l/-a/-h/-R`; `find -name/-type/-maxdepth/-print` | READ on the base or selected roots |
+| `pwd`, `ls`, `find` | `pwd -P`; `ls -l/-a/-h/-R`; `find -name/-type/-maxdepth/-print`, `-newermt` with `YYYY-MM-DD`, `YYYY-MM-DD HH:MM` or ISO UTC | READ on the base or selected roots |
 | `cat`, `head`, `tail`, `wc`, `base64`, `diff` | `cat -n/-b`; `head/tail -n/-c` (tail also accepts `+N`); `wc -l/-w/-c`; `base64 -w/-d`; `diff -u/-q` | READ on selected files |
 | `sort`, `uniq`, `cut` | `sort -n/-h/-r/-u`, `uniq -c/-d/-u`, `cut -c/-b/-f` with optional `-d` for fields | Stdin only, no filesystem operands |
 | `sed` | `-n/-E/-i`; always run with `--sandbox` | READ on inputs; `-i` also needs CREATE and DELETE on them |
