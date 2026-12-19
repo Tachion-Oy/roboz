@@ -401,7 +401,7 @@ sequence without returning partial command output. Narrow paths/patterns, use
 `rg --count` or `--max-count`, or begin a read with head/tail.
 
 Stdout piped to the next command is not returned to you and does not count
-towards that limit; only its stderr does. One pipe carries at most 10,000,000
+towards that limit; only its stderr does. One pipe carries at most 100,000,000
 bytes. tee prints what it writes, so end the pipeline with `wc -c` to write a
 large file without reading it back.
 

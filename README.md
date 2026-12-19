@@ -635,8 +635,10 @@ counts its lines.
 
 Use `&&` for dependent steps, `||` for a fallback, `;` for independent commands,
 and `|` to pipe stdout. Pipelines bind first; `&&` and `||` run left to right.
-Each reached command gets its own permission checks. Pipes are buffered, and
-earlier file changes are not rolled back if a later command fails.
+Each reached command gets its own permission checks. Each pipe buffers up to
+100,000,000 bytes. Piped stdout does not count toward the 100,000-character
+limit on output returned to the agent. Earlier file changes are not rolled
+back if a later command fails.
 
 Command options are separate `FLG` tokens; options taking values use the next
 `ARG` or `PTH` token. `--` ends options. Source paths accept `*` within a path

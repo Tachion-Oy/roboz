@@ -2,7 +2,7 @@
 
 SUBPROCESS_TIMEOUT_SECONDS = 60
 MAX_COMMAND_OUTPUT_CHARS = 100_000
-MAX_PIPED_OUTPUT_BYTES = 10_000_000
+MAX_PIPED_OUTPUT_BYTES = 100_000_000
 
 SUCCESS_NO_OUTPUT = "[success] Command completed with no output: {command}"
 PIPE_STDIN_FROM_PREVIOUS_COMMAND = "[stdin: piped from previous command]"
