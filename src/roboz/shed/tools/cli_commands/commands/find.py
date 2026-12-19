@@ -2,6 +2,7 @@
 
 import re
 import shlex
+from datetime import datetime
 from pathlib import Path
 
 from roboz.shed.models import CommandReady, Operation
@@ -14,12 +15,23 @@ from .writers import inspect_file_path
 
 _VALUE_OPTIONS = (
     "-name", "-iname", "-path", "-ipath", "-type", "-size", "-mtime", "-mmin",
-    "-maxdepth", "-mindepth",
+    "-newermt", "-maxdepth", "-mindepth",
 )
 _EXPRESSION_OPTIONS = (
     "-empty", "-depth", "-xdev", "-print", "-print0", "-prune", "-quit",
     "-a", "-and", "-o", "-or", "!", "-not", "(", ")",
 )
+
+
+def _validate_newermt(value: str) -> None:
+    if not re.fullmatch(
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
+        r"(?: [0-9]{2}:[0-9]{2}|T[0-9]{2}:[0-9]{2}"
+        r"(?::[0-9]{2}(?:\.[0-9]{1,9})?)?(?:Z|\+00:00))?",
+        value,
+    ):
+        raise ValueError("-newermt requires YYYY-MM-DD, YYYY-MM-DD HH:MM or ISO UTC")
+    datetime.fromisoformat(value)
 
 
 def prepare_find(parsed: ParsedCommand, base: Path) -> PreparedCommand:
@@ -55,6 +67,8 @@ def prepare_find(parsed: ParsedCommand, base: Path) -> PreparedCommand:
             argument = next(tokens, None)
             if argument is None or argument[1] != "ARG":
                 raise ValueError(f"{value} requires a following ARG token")
+            if value == "-newermt":
+                _validate_newermt(argument[0])
             argv.append(argument[0])
         token = next(tokens, None)
     return PreparedCommand(

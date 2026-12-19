@@ -2,6 +2,7 @@
 
 import base64
 import json
+import os
 import re
 import shutil
 
@@ -58,6 +59,8 @@ def workspace(tmp_path):
     (tmp_path / "src").mkdir()
     (tmp_path / "src/app.py").write_text("# TODO FIXME TODO\n# todo " + "x" * 100 + "\n")
     (tmp_path / "src/notes.txt").write_text("todo\n")
+    os.utime(tmp_path / "src/app.py", (1800000000, 1800000000))
+    os.utime(tmp_path / "src/notes.txt", (1600000000, 1600000000))
     return tmp_path
 
 
@@ -154,6 +157,8 @@ def test_skill_example_executes_as_documented(workspace, example):
             assert "x" * 74 not in result and "notes.txt" not in result
         case "Find by name":
             assert "./src/app.py" in result
+        case "Find by modification date":
+            assert "src/app.py" in result and "src/notes.txt" not in result
         case "Inline content":
             assert (workspace / "notes/today.txt").read_text() == "line 1\nline 2\n"
             assert "line 1\nline 2\n" in result
