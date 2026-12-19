@@ -55,7 +55,7 @@ def workspace(tmp_path):
     (tmp_path / "logo.png").write_bytes(bytes(range(256)))
     (tmp_path / "page.html").write_text("<img src='data:image/png;base64,")
     (tmp_path / "src").mkdir()
-    (tmp_path / "src/app.py").write_text("# TODO: example\n")
+    (tmp_path / "src/app.py").write_text("# TODO FIXME TODO\n")
     return tmp_path
 
 
@@ -108,7 +108,7 @@ def _run(workspace, example, *, deny_rules=(), ask_rules=(), pipe=None):
 
 @pytest.mark.parametrize("example", EXAMPLES)
 def test_skill_example_executes_as_documented(workspace, example):
-    if example == "Search with alternation" and not shutil.which("rg"):
+    if example == "Count matches" and not shutil.which("rg"):
         pytest.skip("Requires ripgrep")
     result = _run(workspace, example)
     assert result.startswith("Overall: success (exit 0)")
@@ -142,8 +142,8 @@ def test_skill_example_executes_as_documented(workspace, example):
                 workspace / "source.txt"
             ).read_text()
             assert "source 30\n" in result
-        case "Search with alternation":
-            assert "src/app.py:1:# TODO: example" in result
+        case "Count matches":
+            assert re.search(r"\n +1 FIXME\n +2 TODO\n", result)
         case "Find by name":
             assert "./src/app.py" in result
         case "Inline content":

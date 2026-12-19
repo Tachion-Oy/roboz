@@ -38,6 +38,7 @@ readers = FileCommand(
         ("tail", "CMD"),
         ("-", "ARG"),
         ("|", "CTL"),
+        ("sort", "CMD"), ("|", "CTL"), ("uniq", "CMD"), ("|", "CTL"),
         ("wc", "CMD"),
         ("-l", "FLG"),
     ]
