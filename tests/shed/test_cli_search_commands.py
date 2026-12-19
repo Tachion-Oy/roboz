@@ -60,6 +60,8 @@ def _invoke(base: Path, tokens: list, **policy) -> str:
     "options, pattern",
     [
         ([], "needle"),
+        ([("-ni", "FLG")], "needle"),
+        ([("-in", "FLG")], "needle"),
         ([("--line-number", "FLG"), ("--ignore-case", "FLG")], "needle"),
         ([("-F", "FLG")], "a.b"),
         ([("-v", "FLG")], "needle"),
@@ -441,7 +443,10 @@ def test_search_rejects_selected_hardlinks(tmp_path: Path, command, flags) -> No
         [("needle", "ARG"), ("file", "ARG")],
         [("--pre", "FLG"), ("program", "ARG"), ("needle", "ARG")],
         [("-f", "FLG"), ("patterns", "PTH")],
-        [("-ni", "FLG"), ("needle", "ARG")],
+        [("-ni", "FLG"), ("--ignore-case", "FLG"), ("needle", "ARG")],
+        [("-nn", "FLG"), ("needle", "ARG")],
+        [("-nm", "FLG"), ("2", "ARG"), ("needle", "ARG")],
+        [("-nf", "FLG"), ("needle", "ARG")],
         [("-n", "FLG"), ("--line-number", "FLG"), ("needle", "ARG")],
         [("-m", "FLG"), ("-1", "ARG"), ("needle", "ARG")],
         [("-C", "FLG"), ("1", "PTH"), ("needle", "ARG")],
@@ -518,3 +523,67 @@ def test_rg_search_keeps_newlines_in_filenames(tmp_path: Path) -> None:
     )
     assert result.startswith("Overall: success")
     assert "\nneedle\n" in result
+
+
+def test_grep_combines_line_numbers_and_extended_regex(tmp_path):
+    (tmp_path / "source").write_text("first\nfixme\n")
+    result = _invoke(tmp_path, [
+        ("grep", "CMD"), ("-nE", "FLG"), ("todo|fixme", "ARG"), ("source", "PTH"),
+    ])
+    assert "\n2:fixme\n" in result
+
+
+@pytest.mark.parametrize("glob_flag, limit_flag", [("-g", "-M"), ("--glob", "--max-columns")])
+def test_rg_limits_previews_with_literal_glob(tmp_path, glob_flag, limit_flag):
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src/a.md").write_text("TODO " + "x" * 1000 + "\n")
+    (tmp_path / "src/b.txt").write_text("TODO\n")
+    result = _invoke(tmp_path, [
+        ("rg", "CMD"), ("-ni", "FLG"), (glob_flag, "FLG"), ("*.[m]d", "ARG"),
+        (limit_flag, "FLG"), ("12", "ARG"), ("--max-columns-preview", "FLG"),
+        ("todo", "ARG"), ("src", "PTH"),
+    ])
+    assert "a.md:1:TODO xxxxxxx" in result
+    assert "xxxxxxxx" not in result and "b.txt" not in result
+
+
+@pytest.mark.parametrize("denied", ["src/ignored.txt", ".ignore"])
+def test_rg_glob_does_not_narrow_permission_checks(tmp_path, denied):
+    (tmp_path / "src").mkdir()
+    (tmp_path / ".ignore").write_text("ignored.txt\n")
+    (tmp_path / "src/ignored.txt").write_text("hidden needle\n")
+    (tmp_path / "src/visible.md").write_text("public needle\n")
+    result = _invoke(tmp_path, [
+        ("rg", "CMD"), ("-g", "FLG"), ("*.md", "ARG"), ("needle", "ARG"), ("src", "PTH"),
+    ], deny_rules=[PermissionRule(denied, {Operation.READ})])
+    assert f"Denied {Operation.READ}" in result
+    assert "public needle" not in result
+
+
+@pytest.mark.parametrize("glob", ["--", "--pre=program"])
+def test_rg_protects_option_like_globs(tmp_path, glob):
+    resolved = resolve_command(tmp_path)(FileCommand(value=[
+        ("rg", "CMD"), ("-g", "FLG"), (glob, "ARG"), ("-ni", "ARG"),
+    ]), [])
+    assert resolved.original_input.ready.argv[-5:-1] == [f"--glob={glob}", "-e", "-ni", "--"]
+
+
+@pytest.mark.parametrize("command, flags", [
+    ("grep", [("-nEF", "FLG")]),
+    ("rg", [("-HI", "FLG")]),
+    ("rg", [("-nuu", "FLG")]),
+    ("rg", [("-ng", "FLG"), ("*.py", "ARG")]),
+    ("rg", [("-g", "FLG"), ("*.py", "PTH")]),
+    ("rg", [("-g", "FLG"), ("a", "ARG"), ("--glob", "FLG"), ("b", "ARG")]),
+    ("rg", [("-g", "FLG"), ("", "ARG")]),
+    ("rg", [("--max-columns-preview", "FLG")]),
+    ("rg", [("--max-columns", "FLG"), ("0", "ARG")]),
+    ("rg", [("-M", "FLG"), ("٢", "ARG")]),
+    ("rg", [("-M", "FLG"), ("+2", "ARG")]),
+])
+def test_invalid_search_options_leave_no_payload(tmp_path, command, flags):
+    resolved = resolve_command(tmp_path)(FileCommand(value=[
+        (command, "CMD"), *flags, ("needle", "ARG"),
+    ]), [])
+    assert resolved.original_input.failure
+    assert resolved.original_input.ready is None

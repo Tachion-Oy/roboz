@@ -79,6 +79,8 @@ def _result(responses: list[dict]) -> str:
         ("tail", ["--lines", "2", "--quiet"]),
         ("tail", ["-c", "5", "-v"]),
         ("tail", ["-n", "0"]),
+        ("tail", ["-n", "+2"]),
+        ("tail", ["-c", "+5"]),
         ("wc", []),
         ("wc", ["-l", "-w", "-c", "-m", "-L"]),
         ("wc", ["--lines", "--words", "--bytes", "--chars", "--max-line-length"]),
@@ -99,7 +101,7 @@ def test_reader_output_matches_native_command(tmp_path: Path, command, options) 
     )
     tokens = [(command, "CMD")]
     tokens.extend(
-        (option, "ARG" if option.isdecimal() else "FLG") for option in options
+        (option, "ARG" if option.removeprefix("+").isdecimal() else "FLG") for option in options
     )
     tokens.extend((name, "PTH") for name in names)
     entry, guard, execute, _ = get_run_file_command(
@@ -138,7 +140,11 @@ def test_reader_output_matches_native_command(tmp_path: Path, command, options) 
         [("head", "CMD"), ("2", "ARG")],
         [("head", "CMD"), ("-n", "FLG"), ("2", "ARG"), ("-c", "FLG"), ("2", "ARG")],
         [("head", "CMD"), ("-q", "FLG"), ("-v", "FLG")],
-        [("tail", "CMD"), ("-n", "FLG"), ("+2", "ARG")],
+        [("head", "CMD"), ("-n", "FLG"), ("+2", "ARG")],
+        [("tail", "CMD"), ("+2", "ARG")],
+        [("tail", "CMD"), ("-n", "FLG"), ("+0", "ARG")],
+        [("tail", "CMD"), ("-c", "FLG"), ("-2", "ARG")],
+        [("tail", "CMD"), ("-c", "FLG"), ("+2K", "ARG")],
         [("tail", "CMD"), ("-n", "FLG"), ("٢", "ARG")],
         [("tail", "CMD"), ("-f", "FLG")],
         [("tail", "CMD"), ("--quiet", "FLG"), ("--silent", "FLG")],
@@ -305,7 +311,7 @@ def test_base64_encodes_a_guarded_file(tmp_path: Path, options, wrapped: bool) -
     content = bytes(range(256))
     (tmp_path / "image").write_bytes(content)
     tokens = [("base64", "CMD")]
-    tokens.extend((option, "ARG" if option.isdecimal() else "FLG") for option in options)
+    tokens.extend((option, "ARG" if option.removeprefix("+").isdecimal() else "FLG") for option in options)
     tokens.append(("image", "PTH"))
     entry, guard, execute, _ = get_run_file_command(
         base=tmp_path, default_verdict=ActionVerdict.allow
