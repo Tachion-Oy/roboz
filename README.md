@@ -585,7 +585,7 @@ For Linux host execution, use `SafeScripts(socket_path=...)`. See the
 ![Guarded CLI workflow: resolve, check permissions, execute, and guard each subsequent command](https://raw.githubusercontent.com/Tachion-Oy/roboz/093a5377df6c111fb7e290a1078c336b9e53794d/docs/assets/guarded-cli.svg)
 
 The file-command tool supports `cp`, `mv`, `pwd`, `cat`, `head`, `tail`, `wc`,
-`sort`, `uniq`,
+`sort`, `uniq`, `cut`,
 `base64`, `sed`, `tee`, `touch`, `mkdir`, `grep`, `rg`, `ls`, `find`, `diff`,
 `gio trash`, and `rm`. The `Filesystem` capability bundles these commands, the `apply_patch`
 literal-replacement tool, the `read_images` reader, and their instructions into
@@ -650,7 +650,7 @@ directory and its descendants.
 | --- | --- | --- |
 | `pwd`, `ls`, `find` | `pwd -P`; `ls -l/-a/-h/-R`; `find -name/-type/-maxdepth/-print` | READ on the base or selected roots |
 | `cat`, `head`, `tail`, `wc`, `base64`, `diff` | `cat -n/-b`; `head/tail -n/-c`; `wc -l/-w/-c`; `base64 -w/-d`; `diff -u/-q` | READ on selected files |
-| `sort`, `uniq` | `sort -n/-h/-r/-u`, `uniq -c/-d/-u` | Stdin only, no filesystem operands |
+| `sort`, `uniq`, `cut` | `sort -n/-h/-r/-u`, `uniq -c/-d/-u`, `cut -c/-b/-f` with optional `-d` for fields | Stdin only, no filesystem operands |
 | `sed` | `-n/-E/-i`; always run with `--sandbox` | READ on inputs; `-i` also needs CREATE and DELETE on them |
 | `grep`, `rg` | `-n/-i/-F/-m`; `grep -r/-R`; `rg --hidden/--no-ignore` | READ on selected files or search trees |
 | `cp`, `mv` | `-t/-T/-v/-f`; `cp -r/-R` | READ on copied sources, CREATE on destinations, DELETE on moved sources or overwritten entries |

@@ -54,6 +54,7 @@ def workspace(tmp_path):
     (tmp_path / "fallback.txt").write_text("fallback marker\n")
     (tmp_path / "logo.png").write_bytes(bytes(range(256)))
     (tmp_path / "page.html").write_text("<img src='data:image/png;base64,")
+    (tmp_path / "scores.tsv").write_text("Ada\t2\nSam\t10\nLee\t5\n")
     (tmp_path / "src").mkdir()
     (tmp_path / "src/app.py").write_text("# TODO FIXME TODO\n")
     return tmp_path
@@ -142,6 +143,8 @@ def test_skill_example_executes_as_documented(workspace, example):
                 workspace / "source.txt"
             ).read_text()
             assert "source 30\n" in result
+        case "Rank scores":
+            assert "\n10\n5\n2\n--- end:" in result
         case "Count matches":
             assert re.search(r"\n +1 FIXME\n +2 TODO\n", result)
         case "Find by name":

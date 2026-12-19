@@ -179,6 +179,8 @@ explicitly supported below. Option values have their own ARG or PTH token.
   suffixes, and follow mode are unsupported.
 - `sort`: stdin only (-n or -h, -r, -u).
 - `uniq`: stdin only (-c, -d or -u).
+- `cut` (stdin only): -c/-b/-f plus ranges ARG (1,3-5,8-).
+  Only -f allows -d (one byte).
 - `wc`: combine `-l`/`--lines`, `-w`/`--words`, `-c`/`--bytes`, `-m`/`--chars`,
   and `-L`/`--max-line-length`; indirect file lists are unsupported.
 - `base64`: encodes one file or stdin to stdout; `-d`/`--decode` decodes.
@@ -193,6 +195,15 @@ Readers require READ on selected regular files and preserve operand order and
 repeats. Directories, symlinks, hard-linked files, and special files are rejected.
 Omitted reader operands or `['-', 'ARG']` consume stdin; `['-', 'PTH']` names the
 literal file. pwd requires READ on the base.
+
+### Rank scores
+
+`cat scores.tsv | cut -f 2 | sort -n -r`: print the second tab-separated field
+from each line, highest score first.
+
+```json
+{"value": [["cat", "CMD"], ["scores.tsv", "PTH"], ["|", "CTL"], ["cut", "CMD"], ["-f", "FLG"], ["2", "ARG"], ["|", "CTL"], ["sort", "CMD"], ["-n", "FLG"], ["-r", "FLG"]]}
+```
 
 ### Text search
 
