@@ -6,10 +6,8 @@ from roboz.shed.identifiers import APPLY_PATCH_TOOL_NAME, RUN_FILE_COMMAND_TOOL_
 
 _INSTRUCTIONS_TEMPLATE = r"""## File CLI (`<<RUN_FILE_COMMAND_TOOL>>`)
 
-Use this tool to discover, read, search, compare, create, update, copy, move, or
-remove files. Paths may be absolute or relative to the configured working
-directory. That directory is a path shorthand; authorization comes from the
-deployment's allow/deny/ask rules and default verdict.
+Use absolute paths or paths relative to the configured working directory.
+Deployment rules and the default verdict determine access.
 
 ### Input and choosing commands
 
@@ -23,20 +21,13 @@ Supply one `value` array of ordered `[value, tag]` pairs:
 | `PTH` | File or directory path, including supported path patterns. |
 | `CTL` | One of `&&`, `||`, `;`, or `|`, between commands. |
 
-Each JSON example below is one tool payload. Add the agent's usual `action`
-(`<<RUN_FILE_COMMAND_TOOL>>`) and `rationale` fields when invoking it. Send one
-JSON object per invocation; several commands belong in the same `value` array.
-Values are literal strings: do not add shell quoting around spaces or patterns.
-Only CTL tokens separate commands; `['&&', 'PTH']` names a literal file.
+Add `action` (`<<RUN_FILE_COMMAND_TOOL>>`) and `rationale` to each example.
+Send one object per call. Keep spaces and patterns literal without shell quoting.
+Only CTL separates commands. `['&&', 'PTH']` names a file.
 
-Prefer `find`/`ls` for discovery, `rg` for text search (`grep` is also available),
-`wc -l` for size, and `head`/`tail` for bounded reading. Use `cat` for whole files,
-`diff` for comparison, `base64` to encode or decode a file,
-`sed` for line ranges and regex edits,
-`mkdir`/`touch`/`tee` for creation, `cp`/`mv` for transfers,
-and `gio trash`/`rm` for deletion. Use `<<APPLY_PATCH_TOOL>>` for literal patches;
-its input and editing workflow are described below.
-The command set is fixed; Git and arbitrary programs are unavailable.
+Prefer `find`/`ls` for discovery, `rg` for search, `wc -l` for size,
+`head`/`tail` for bounded reads, `sed` for ranges and regex edits, and
+`<<APPLY_PATCH_TOOL>>` for literal patches. Only listed commands are available. Git is unavailable.
 
 ## Chaining and pipelines
 
@@ -177,6 +168,9 @@ explicitly supported below. Option values have their own ARG or PTH token.
   by an unsigned decimal ARG (zero allowed). `-q`/`--quiet`/`--silent` conflicts
   with `-v`/`--verbose`; line and byte counts conflict. Signed counts, size
   suffixes, and follow mode are unsupported.
+- Stdin only, no operands. `sort` accepts `-n` (numeric) or `-h` (human sizes),
+  `-r` (reverse), `-u` (unique). `uniq` groups adjacent equal lines with optional
+  `-c` (count) and `-d` (repeated) or `-u` (single).
 - `wc`: combine `-l`/`--lines`, `-w`/`--words`, `-c`/`--bytes`, `-m`/`--chars`,
   and `-L`/`--max-line-length`; indirect file lists are unsupported.
 - `base64`: encodes one file or stdin to stdout; `-d`/`--decode` decodes.

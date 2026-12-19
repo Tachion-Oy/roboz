@@ -31,6 +31,7 @@ def test_canonical_factory_exposes_one_entry_and_declares_its_executables(tmp_pa
         f"executable:{command}" for command in COMMANDS
     }
     schema = FileCommand.model_json_schema()
+    assert set(schema["$defs"]["CommandName"]["enum"]) == set(COMMANDS)
     assert schema["required"] == ["value"]
     assert (
         not {"chain", "file_commands", "stdin", "remaining", "ready"}
