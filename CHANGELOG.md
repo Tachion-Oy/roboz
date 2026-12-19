@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.33.0 - 2026-12-19
+
 - Guarded `find -newermt` selects files modified after a calendar date,
   local date and time or ISO UTC timestamp.
 
@@ -19,6 +21,9 @@
 
 - Each guarded file-command pipe now carries up to 100,000,000 bytes.
   The limit on output returned to the agent remains 100,000 characters.
+
+- Update pypdf, OpenAI, urllib3, PyYAML and Ruff. Handle missing
+  PDF image data with pypdf 7.4.0.
 
 ## 0.32.0 - 2026-12-17
 
