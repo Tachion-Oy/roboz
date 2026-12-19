@@ -71,8 +71,8 @@ def test_public_contract_accepts_only_tokens_and_rejects_progress() -> None:
     assert "sequence" not in schema["properties"]
     assert "CommandSequence" not in schema.get("$defs", {})
     assert schema["$defs"]["CommandName"]["enum"] == [
-        "cp", "mv", "pwd", "cat", "head", "tail", "wc", "base64", "sed", "tee", "touch", "mkdir", "grep",
-        "rg", "ls", "find", "diff", "gio", "rm",
+        "cp", "mv", "pwd", "cat", "head", "tail", "wc", "sort", "uniq", "base64", "sed", "tee", "touch",
+        "mkdir", "grep", "rg", "ls", "find", "diff", "gio", "rm",
     ]
     assert schema["$defs"]["ControlOperator"]["enum"] == ["&&", "||", ";", "|"]
     with pytest.raises(ValidationError):
@@ -732,3 +732,27 @@ def test_bounding_history_preserves_full_piped_stdout(tmp_path: Path, monkeypatc
     assert result.startswith("Overall: success (exit 0)")
     assert "earlier command output omitted" in result
     assert "latest pipeline output" in result
+
+
+@pytest.mark.parametrize("allowed", [Operation.READ, Operation.CREATE])
+def test_each_filter_is_guarded_between_independent_read_and_write_checks(tmp_path, allowed):
+    (tmp_path / "source").write_text("private,x\nprivate,y\n")
+    tools = get_run_file_command(
+        base=tmp_path,
+        default_verdict=ActionVerdict.deny,
+        allow_rules=[PermissionRule("*", {allowed})],
+    )
+    responses = _invoke(tools, [
+        ("cat", "CMD"), ("source", "PTH"), ("|", "CTL"),
+        ("sort", "CMD"), ("|", "CTL"), ("uniq", "CMD"),
+        ("|", "CTL"), ("tee", "CMD"), ("output", "PTH"),
+    ])
+    assert sum(r["caller"] == "guard_file_command" for r in responses) == 4
+    report = _result(responses)
+    assert "private" not in report
+    if allowed == Operation.READ:
+        assert f"Denied {Operation.CREATE}" in report
+        assert not (tmp_path / "output").exists()
+    else:
+        assert f"Denied {Operation.READ}" in report
+        assert (tmp_path / "output").read_bytes() == b""

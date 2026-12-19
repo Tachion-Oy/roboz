@@ -177,6 +177,8 @@ explicitly supported below. Option values have their own ARG or PTH token.
   by an unsigned decimal ARG (zero allowed). `-q`/`--quiet`/`--silent` conflicts
   with `-v`/`--verbose`; line and byte counts conflict. Signed counts, size
   suffixes, and follow mode are unsupported.
+- `sort`: stdin only (-n or -h, -r, -u).
+- `uniq`: stdin only (-c, -d or -u).
 - `wc`: combine `-l`/`--lines`, `-w`/`--words`, `-c`/`--bytes`, `-m`/`--chars`,
   and `-L`/`--max-line-length`; indirect file lists are unsupported.
 - `base64`: encodes one file or stdin to stdout; `-d`/`--decode` decodes.
@@ -223,12 +225,13 @@ before any file content is read. Every name of a file with multiple hard links
 is rejected; there is no privileged original name.
 Pattern files, preprocessors, and other executable options are unsupported.
 
-### Search with alternation
+### Count matches
 
-`rg -n 'TODO|FIXME' src`: regex alternation stays inside one ARG token.
+`rg -I -o 'TODO|FIXME' src | sort | uniq -c`: count TODO and FIXME separately
+across files in src. Sorting puts equal matches next to each other for uniq.
 
 ```json
-{"value": [["rg", "CMD"], ["-n", "FLG"], ["TODO|FIXME", "ARG"], ["src", "PTH"]]}
+{"value": [["rg", "CMD"], ["-I", "FLG"], ["-o", "FLG"], ["TODO|FIXME", "ARG"], ["src", "PTH"], ["|", "CTL"], ["sort", "CMD"], ["|", "CTL"], ["uniq", "CMD"], ["-c", "FLG"]]}
 ```
 
 ### Discovery

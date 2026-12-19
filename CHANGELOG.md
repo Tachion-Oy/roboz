@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Guarded pipelines support stdin-only `sort` and `uniq` for ordering,
+  deduplicating and counting lines. Sorting fails if it needs temporary files.
+
 - Each guarded file-command pipe now carries up to 100,000,000 bytes.
   The limit on output returned to the agent remains 100,000 characters.
 
