@@ -54,9 +54,10 @@ def workspace(tmp_path):
     (tmp_path / "fallback.txt").write_text("fallback marker\n")
     (tmp_path / "logo.png").write_bytes(bytes(range(256)))
     (tmp_path / "page.html").write_text("<img src='data:image/png;base64,")
-    (tmp_path / "scores.tsv").write_text("Ada\t2\nSam\t10\nLee\t5\n")
+    (tmp_path / "scores.tsv").write_text("Name\tScore\nAda\t2\nSam\t10\nLee\t5\n")
     (tmp_path / "src").mkdir()
-    (tmp_path / "src/app.py").write_text("# TODO FIXME TODO\n")
+    (tmp_path / "src/app.py").write_text("# TODO FIXME TODO\n# todo " + "x" * 100 + "\n")
+    (tmp_path / "src/notes.txt").write_text("todo\n")
     return tmp_path
 
 
@@ -109,7 +110,7 @@ def _run(workspace, example, *, deny_rules=(), ask_rules=(), pipe=None):
 
 @pytest.mark.parametrize("example", EXAMPLES)
 def test_skill_example_executes_as_documented(workspace, example):
-    if example == "Count matches" and not shutil.which("rg"):
+    if example in ("Count matches", "Preview long matches") and not shutil.which("rg"):
         pytest.skip("Requires ripgrep")
     result = _run(workspace, example)
     assert result.startswith("Overall: success (exit 0)")
@@ -147,6 +148,10 @@ def test_skill_example_executes_as_documented(workspace, example):
             assert "\n10\n5\n2\n--- end:" in result
         case "Count matches":
             assert re.search(r"\n +1 FIXME\n +2 TODO\n", result)
+        case "Preview long matches":
+            assert "app.py:1:# TODO FIXME TODO" in result
+            assert "app.py:2:# todo " + "x" * 73 in result
+            assert "x" * 74 not in result and "notes.txt" not in result
         case "Find by name":
             assert "./src/app.py" in result
         case "Inline content":

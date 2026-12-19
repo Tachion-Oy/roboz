@@ -649,10 +649,10 @@ directory and its descendants.
 | Commands | Options | Permission checks |
 | --- | --- | --- |
 | `pwd`, `ls`, `find` | `pwd -P`; `ls -l/-a/-h/-R`; `find -name/-type/-maxdepth/-print` | READ on the base or selected roots |
-| `cat`, `head`, `tail`, `wc`, `base64`, `diff` | `cat -n/-b`; `head/tail -n/-c`; `wc -l/-w/-c`; `base64 -w/-d`; `diff -u/-q` | READ on selected files |
+| `cat`, `head`, `tail`, `wc`, `base64`, `diff` | `cat -n/-b`; `head/tail -n/-c` (tail also accepts `+N`); `wc -l/-w/-c`; `base64 -w/-d`; `diff -u/-q` | READ on selected files |
 | `sort`, `uniq`, `cut` | `sort -n/-h/-r/-u`, `uniq -c/-d/-u`, `cut -c/-b/-f` with optional `-d` for fields | Stdin only, no filesystem operands |
 | `sed` | `-n/-E/-i`; always run with `--sandbox` | READ on inputs; `-i` also needs CREATE and DELETE on them |
-| `grep`, `rg` | `-n/-i/-F/-m`; `grep -r/-R`; `rg --hidden/--no-ignore` | READ on selected files or search trees |
+| `grep`, `rg` | `-n/-i/-F/-m`; `grep -r/-R`; `rg --hidden/--no-ignore/-g/-M/--max-columns-preview`. Combine short flags without values, e.g. `-ni` | READ on selected files or entire search trees, including glob exclusions |
 | `cp`, `mv` | `-t/-T/-v/-f`; `cp -r/-R` | READ on copied sources, CREATE on destinations, DELETE on moved sources or overwritten entries |
 | `tee`, `touch`, `mkdir` | `tee -a`; `touch -c/-d/-r`; `mkdir -p/-v` | CREATE on targets; existing file updates also need READ and DELETE |
 | `gio trash`, `rm` | `gio trash`; `rm -r/-f` | DELETE on targets and recursive descendants |

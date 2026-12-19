@@ -175,8 +175,8 @@ explicitly supported below. Option values have their own ARG or PTH token.
   `-s`/`--squeeze-blank`, `-E`/`--show-ends`, `-T`/`--show-tabs`.
 - `head`/`tail`: ten lines by default; `-n`/`--lines` or `-c`/`--bytes` followed
   by an unsigned decimal ARG (zero allowed). `-q`/`--quiet`/`--silent` conflicts
-  with `-v`/`--verbose`; line and byte counts conflict. Signed counts, size
-  suffixes, and follow mode are unsupported.
+  with `-v`/`--verbose`; line and byte counts conflict. Negative counts, size
+  suffixes, and follow mode are unsupported. Only tail accepts +N (start at N>0).
 - `sort`: stdin only (-n or -h, -r, -u).
 - `uniq`: stdin only (-c, -d or -u).
 - `cut` (stdin only): -c/-b/-f plus ranges ARG (1,3-5,8-).
@@ -198,11 +198,11 @@ literal file. pwd requires READ on the base.
 
 ### Rank scores
 
-`cat scores.tsv | cut -f 2 | sort -n -r`: print the second tab-separated field
-from each line, highest score first.
+`tail -n +2 scores.tsv | cut -f 2 | sort -n -r`: skip the header and print the
+second tab-separated field, highest score first.
 
 ```json
-{"value": [["cat", "CMD"], ["scores.tsv", "PTH"], ["|", "CTL"], ["cut", "CMD"], ["-f", "FLG"], ["2", "ARG"], ["|", "CTL"], ["sort", "CMD"], ["-n", "FLG"], ["-r", "FLG"]]}
+{"value": [["tail", "CMD"], ["-n", "FLG"], ["+2", "ARG"], ["scores.tsv", "PTH"], ["|", "CTL"], ["cut", "CMD"], ["-f", "FLG"], ["2", "ARG"], ["|", "CTL"], ["sort", "CMD"], ["-n", "FLG"], ["-r", "FLG"]]}
 ```
 
 ### Text search
@@ -223,8 +223,10 @@ grep directory inputs require `-r`/`--recursive` or `-R`/`--dereference-recursiv
 rg searches directories recursively and respects local/ancestor `.gitignore`,
 `.ignore`, and `.rgignore`. Explicit files override ignore filtering; explicitly
 naming a directory does not disable ignores. rg supports `--hidden`, `--no-ignore`,
-and the single bundled flag `-uu` (hidden files plus no ignores). Configuration,
+and `-uu` (hidden files plus no ignores). Configuration,
 global Git ignores, and Git info/exclude files are disabled.
+Combine value-free short flags (-ni, grep -nE). rg accepts -g/--glob (literal ARG)
+and -M/--max-columns (positive ARG) with optional --max-columns-preview.
 
 Recursive searches require READ on the entire candidate tree, including hidden
 and ignored files; rg additionally checks potential local/ancestor ignore files
@@ -243,6 +245,16 @@ across files in src. Sorting puts equal matches next to each other for uniq.
 
 ```json
 {"value": [["rg", "CMD"], ["-I", "FLG"], ["-o", "FLG"], ["TODO|FIXME", "ARG"], ["src", "PTH"], ["|", "CTL"], ["sort", "CMD"], ["|", "CTL"], ["uniq", "CMD"], ["-c", "FLG"]]}
+```
+
+### Preview long matches
+
+`rg -ni -g '*.py' -M 80 --max-columns-preview todo src`: search Python files
+for todo in any case. Show line numbers and preview the first 80 columns of
+long matching lines.
+
+```json
+{"value": [["rg", "CMD"], ["-ni", "FLG"], ["-g", "FLG"], ["*.py", "ARG"], ["-M", "FLG"], ["80", "ARG"], ["--max-columns-preview", "FLG"], ["todo", "ARG"], ["src", "PTH"]]}
 ```
 
 ### Discovery
