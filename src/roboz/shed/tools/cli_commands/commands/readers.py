@@ -58,7 +58,10 @@ def prepare_counted_read(parsed: ParsedCommand, base: Path) -> PreparedCommand:
     for option in ("-n", "-c"):
         if option in parsed.options:
             value = parsed.tokens[parsed.options[option] + 1][0]
-            if re.fullmatch(r"[0-9]+", value) is None:
+            if parsed.tokens[0][0] == "tail" and value.startswith("+"):
+                if not re.fullmatch(r"[+]0*[1-9][0-9]*", value):
+                    raise ValueError(f"{option} requires a positive starting offset")
+            elif re.fullmatch(r"[0-9]+", value) is None:
                 raise ValueError(
                     f"{option} requires an unsigned decimal count tagged ARG"
                 )

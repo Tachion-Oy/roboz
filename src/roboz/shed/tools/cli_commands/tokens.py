@@ -18,6 +18,27 @@ def _matching_rule(token: Token, spec: CommandSpec) -> TokenRule:
     raise ValueError(f"Unsupported {tag} token for {spec.name}: {value!r}")
 
 
+def _expand_short_flags(tokens: list[Token], spec: CommandSpec) -> list[Token]:
+    """Keep explicitly supported spellings such as rg -uu intact."""
+    expanded: list[Token] = []
+    for token in tokens:
+        value, tag = token
+        if tag != "FLG" or not re.fullmatch(r"-[a-zA-Z]{2,}", value) or any(
+            rule.tag == tag and rule.pattern.fullmatch(value) for rule in spec.allowed
+        ):
+            expanded.append(token)
+            continue
+        if len(value) - 1 > len(spec.allowed):
+            raise ValueError(f"Too many combined flags for {spec.name}")
+        for letter in value[1:]:
+            flag: Token = ("-" + letter, "FLG")
+            rule = _matching_rule(flag, spec)
+            if rule.option is None or rule.takes is not None:
+                raise ValueError(f"Cannot combine {flag[0]} with other flags")
+            expanded.append(flag)
+    return expanded
+
+
 def _parse_arguments(
     tokens: list[Token], spec: CommandSpec
 ) -> ParsedCommand:
@@ -54,6 +75,8 @@ def validate_tokens(
     """Validate the command token, argument syntax, and global option conflicts."""
     if not tokens or tokens[0] != spec.command:
         raise ValueError(f"First token must be {list(spec.command)!r}")
+    if spec.combine_short_flags:
+        tokens = _expand_short_flags(tokens, spec)
     parsed = _parse_arguments(tokens, spec)
     for left, right in spec.forbidden_pairs:
         if left in parsed.options and right in parsed.options:
