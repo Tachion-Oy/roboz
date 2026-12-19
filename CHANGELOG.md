@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Each guarded file-command pipe now carries up to 100,000,000 bytes.
+  The limit on output returned to the agent remains 100,000 characters.
+
 ## 0.32.0 - 2026-12-17
 
 - Breaking: a tool chain must come with the tool that starts it.
