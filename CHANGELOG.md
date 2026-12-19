@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Guarded `find -newermt` selects files modified after a calendar date,
+  local date and time or ISO UTC timestamp.
+
 - Start `tail` at line or byte `+N`. Combine short search flags such as
   `grep -nE` and `rg -ni`. Ripgrep also accepts a literal glob and column
   limits with optional previews. Globs preserve full-tree permission checks.

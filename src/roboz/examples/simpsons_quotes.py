@@ -185,4 +185,5 @@ QUOTES: Final[list[str]] = [
     "I like the way Snrub thinks!",
     "Ketchup... catsup...",
     "I can see through time!",
+    "Is it about my cube?",
 ]
