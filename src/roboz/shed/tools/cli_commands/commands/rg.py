@@ -110,11 +110,21 @@ RG = CommandSpec(
     command=("rg", "CMD"),
     allowed=(
         *SEARCH_TOKENS,
+        TokenRule(tag="FLG", pattern=re.compile(r"-g|--glob"), option="-g", takes="ARG"),
+        TokenRule(
+            tag="FLG", pattern=re.compile(r"-M|--max-columns"), option="-M", takes="ARG"
+        ),
+        TokenRule(
+            tag="FLG",
+            pattern=re.compile(r"--max-columns-preview"),
+            option="--max-columns-preview",
+        ),
         TokenRule(tag="FLG", pattern=re.compile(r"-I|--no-filename"), option="-I"),
         TokenRule(tag="FLG", pattern=re.compile(r"--hidden"), option="--hidden"),
         TokenRule(tag="FLG", pattern=re.compile(r"--no-ignore"), option="--no-ignore"),
         TokenRule(tag="FLG", pattern=re.compile(r"-uu"), option="-uu"),
     ),
     forbidden_pairs=(("-H", "-I"),),
+    combine_short_flags=True,
     prepare_command=prepare_rg,
 )

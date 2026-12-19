@@ -164,10 +164,9 @@ explicitly supported below. Option values have their own ARG or PTH token.
 - `pwd`: physical base directory; optional `-P`/`--physical`; no operands.
 - `cat`: `-n`/`--number`, `-b`/`--number-nonblank` (overrides -n),
   `-s`/`--squeeze-blank`, `-E`/`--show-ends`, `-T`/`--show-tabs`.
-- `head`/`tail`: ten lines by default; `-n`/`--lines` or `-c`/`--bytes` followed
-  by an unsigned decimal ARG (zero allowed). `-q`/`--quiet`/`--silent` conflicts
-  with `-v`/`--verbose`; line and byte counts conflict. Signed counts, size
-  suffixes, and follow mode are unsupported.
+- `head`/`tail` default to ten lines. Choose `-n`/`--lines` or `-c`/`--bytes`
+  with an unsigned decimal ARG (zero allowed). Only tail accepts `+N` to start
+  at line or byte N (positive). No suffixes or follow mode. `-q`/`--quiet`/`--silent` conflicts with `-v`/`--verbose`.
 - Stdin only, no operands. `sort` accepts `-n` (numeric) or `-h` (human sizes),
   `-r` (reverse), `-u` (unique). `uniq` groups adjacent equal lines with optional
   `-c` (count) and `-d` (repeated) or `-u` (single).
@@ -206,9 +205,12 @@ Without paths they read stdin, except recursive grep searches the base.
 grep directory inputs require `-r`/`--recursive` or `-R`/`--dereference-recursive`.
 rg searches directories recursively and respects local/ancestor `.gitignore`,
 `.ignore`, and `.rgignore`. Explicit files override ignore filtering; explicitly
-naming a directory does not disable ignores. rg supports `--hidden`, `--no-ignore`,
-and the single bundled flag `-uu` (hidden files plus no ignores). Configuration,
-global Git ignores, and Git info/exclude files are disabled.
+naming a directory preserves ignores. rg supports `--hidden`, `--no-ignore`,
+and `-uu` (both). Configuration, global Git ignores and Git info/exclude are disabled.
+
+Combine value-free short flags like `-ni` or grep `-nE`. rg accepts one
+`-g`/`--glob` literal ARG without narrowing permission checks. `-M`/`--max-columns`
+takes a positive ASCII decimal ARG and enables optional `--max-columns-preview`.
 
 Recursive searches require READ on the entire candidate tree, including hidden
 and ignored files; rg additionally checks potential local/ancestor ignore files
@@ -220,12 +222,12 @@ before any file content is read. Every name of a file with multiple hard links
 is rejected; there is no privileged original name.
 Pattern files, preprocessors, and other executable options are unsupported.
 
-### Search with alternation
+### Count matches
 
-`rg -n 'TODO|FIXME' src`: regex alternation stays inside one ARG token.
+`rg -Io -g '*.py' 'TODO|FIXME' src | sort | uniq -c`
 
 ```json
-{"value": [["rg", "CMD"], ["-n", "FLG"], ["TODO|FIXME", "ARG"], ["src", "PTH"]]}
+{"value":[["rg","CMD"],["-Io","FLG"],["-g","FLG"],["*.py","ARG"],["TODO|FIXME","ARG"],["src","PTH"],["|","CTL"],["sort","CMD"],["|","CTL"],["uniq","CMD"],["-c","FLG"]]}
 ```
 
 ### Discovery

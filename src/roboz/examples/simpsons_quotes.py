@@ -184,4 +184,5 @@ QUOTES: Final[list[str]] = [
     "My son is also named Bort.",
     "I like the way Snrub thinks!",
     "Ketchup... catsup...",
+    "I can see through time!",
 ]

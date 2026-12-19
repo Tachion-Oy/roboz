@@ -9,7 +9,7 @@ TAIL = CommandSpec(
     command=("tail", "CMD"),
     allowed=(
         *_READ_TOKENS,
-        TokenRule(tag="ARG", pattern=re.compile(r"[0-9]+")),
+        TokenRule(tag="ARG", pattern=re.compile(r"\+?[0-9]+")),
         TokenRule(
             tag="FLG", pattern=re.compile(r"-n|--lines"), option="-n", takes="ARG"
         ),

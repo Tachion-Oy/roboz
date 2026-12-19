@@ -51,10 +51,20 @@ def search_arguments(parsed: ParsedCommand, base: Path) -> tuple[list[str], list
             value = parsed.tokens[parsed.options[option] + 1][0]
             if re.fullmatch(r"[0-9]+", value) is None:
                 raise ValueError(f"{option} requires an unsigned decimal ARG")
+    if "-M" in parsed.options:
+        limit = parsed.tokens[parsed.options["-M"] + 1][0]
+        if not re.fullmatch(r"0*[1-9][0-9]*", limit):
+            raise ValueError("-M requires a positive decimal ARG")
+    elif "--max-columns-preview" in parsed.options:
+        raise ValueError("--max-columns-preview requires -M or --max-columns")
     first = parsed.operands[0]
-    flags = parsed.argv[1:first]
-    if flags and flags[-1] == "--":
-        flags.pop()
+    flags = parsed.argv[1:parsed.options.get("--", first)]
+    if "-g" in parsed.options:
+        index = parsed.options["-g"]
+        glob = parsed.tokens[index + 1][0]
+        if not glob:
+            raise ValueError("-g requires a nonempty glob ARG")
+        flags[index - 1:index + 1] = [f"--glob={glob}"]
     argv = [parsed.argv[0], *flags, "-e", parsed.tokens[first][0], "--"]
     paths: list[str] = []
     for index in parsed.operands[1:]:

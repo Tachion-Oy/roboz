@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Start `tail` at line or byte `+N`. Combine short search flags such as
+  `grep -nE` and `rg -ni`. Ripgrep also accepts a literal glob and column
+  limits with optional previews. Globs preserve full-tree permission checks.
+
 - Use `cut` on piped input to select bytes, characters or fields. A single-byte
   delimiter is optional for fields.
 
