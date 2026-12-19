@@ -171,6 +171,9 @@ explicitly supported below. Option values have their own ARG or PTH token.
 - Stdin only, no operands. `sort` accepts `-n` (numeric) or `-h` (human sizes),
   `-r` (reverse), `-u` (unique). `uniq` groups adjacent equal lines with optional
   `-c` (count) and `-d` (repeated) or `-u` (single).
+- `cut` also reads only stdin. Choose `-c` characters, `-b` bytes or `-f` fields
+  with a positive position list ARG like `1,3-5,8-`. Only fields allow `-d`
+  with a single-byte delimiter ARG.
 - `wc`: combine `-l`/`--lines`, `-w`/`--words`, `-c`/`--bytes`, `-m`/`--chars`,
   and `-L`/`--max-line-length`; indirect file lists are unsupported.
 - `base64`: encodes one file or stdin to stdout; `-d`/`--decode` decodes.
