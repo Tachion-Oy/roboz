@@ -631,8 +631,20 @@ def test_piped_bytes_are_not_stored_in_messages(tmp_path: Path) -> None:
     assert len(json.dumps(responses)) < size
 
 
+def test_pipe_carries_exactly_100_mb(tmp_path: Path) -> None:
+    with (tmp_path / "data").open("wb") as stream:
+        stream.truncate(100_000_000)
+    tools = get_run_file_command(base=tmp_path, default_verdict=ActionVerdict.allow)
+    result = _result(_invoke(tools, [
+        ("cat", "CMD"), ("data", "PTH"), ("|", "CTL"), ("wc", "CMD"), ("-c", "FLG"),
+    ]))
+    assert result.startswith("Overall: success (exit 0)")
+    assert "\n100000000\n" in result
+
+
 def test_piped_stdout_over_the_pipe_limit_stops_the_chain(tmp_path: Path) -> None:
-    (tmp_path / "huge").write_bytes(b"x" * (MAX_PIPED_OUTPUT_BYTES + 1))
+    with (tmp_path / "huge").open("wb") as stream:
+        stream.truncate(MAX_PIPED_OUTPUT_BYTES + 1)
     tools = get_run_file_command(base=tmp_path, default_verdict=ActionVerdict.allow)
     result = _result(
         _invoke(

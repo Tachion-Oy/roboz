@@ -95,10 +95,11 @@ def _append_result(
     result: subprocess.CompletedProcess[bytes],
 ) -> None:
     """Record this command's frame and add it to the history, without piped stdout."""
-    piped = _pipes_onward(execution)
-    stdout = (result.stdout or b"").decode("utf-8", "backslashreplace")
+    if _pipes_onward(execution):
+        body = PIPE_OUTPUT_TO_NEXT_COMMAND
+    else:
+        body = (result.stdout or b"").decode("utf-8", "backslashreplace")
     stderr = (result.stderr or b"").decode("utf-8", "backslashreplace")
-    body = PIPE_OUTPUT_TO_NEXT_COMMAND if piped else stdout
     if result.returncode != 0:
         body = f"[error] Command failed (exit {result.returncode})\n{body}"
     elif not body:
