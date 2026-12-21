@@ -33,7 +33,7 @@ from roboz.shed.tools.snapshot_conversation_prompts import (
 from roboz.shed.tools.snapshot_normalize import normalize_messages_for_snapshot
 from roboz.exceptions import ExternalCallCancelledError, LLMProviderRequestError
 from roboz.llm import estimate_conversation_tokens, get_truncated_messages_for_context
-from roboz.llm._truncation import select_truncation
+from roboz.llm._truncation import context_distances, select_truncation
 from roboz.models import NO_MESSAGE, NO_TRUNCATION, All, Message, Role, Str, render_content
 from roboz.models.truncation import Severity
 from roboz.runtime import log_with_data
@@ -110,8 +110,9 @@ def _normalize_temporal_messages(
         for message in messages:
             pending.append((row, message))
     normalized: list[Message] = []
-    for index, (row, message) in enumerate(pending):
-        selected = select_truncation(len(pending) - index - 1, message.truncation)
+    distances = context_distances(message for _, message in pending)
+    for (row, message), distance in zip(pending, distances, strict=True):
+        selected = select_truncation(distance, message.truncation)
         image_names = row.image_names
         if message.role != Role.SYSTEM and selected is not None and selected.severity == Severity.STUB:
             image_names = []

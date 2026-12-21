@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator
 from typing import TYPE_CHECKING, Final
 
 from roboz.models import BaseNames, Role, render_content
 from roboz.models.truncation import (
     LIGHT_MAX_CHARS,
+    NO_MESSAGE,
     Severity,
     Truncation,
     TruncationSpec,
@@ -96,6 +97,27 @@ def _truncate_message_for_context(
     return message.model_copy(update=update)
 
 
+def _permanently_hidden(rules: TruncationSpec) -> bool:
+    if isinstance(rules, Truncation):
+        return rules == NO_MESSAGE
+    removals = {rule.threshold for rule in rules if rule.severity == Severity.REMOVE}
+    return 0 in removals and all(
+        rule.threshold < 0 or rule.threshold in removals for rule in rules
+    )
+
+
+def context_distances(messages: Iterable[Message]) -> Iterator[int]:
+    """Count later messages that can enter context, even if they have since expired."""
+    eligible = [
+        message.role == Role.SYSTEM or not _permanently_hidden(message.truncation)
+        for message in messages
+    ]
+    remaining = sum(eligible)
+    for counted in eligible:
+        remaining -= counted
+        yield remaining
+
+
 def get_truncated_messages_for_context(
     messages: list[Message],
     select_rule: Callable[[int, TruncationSpec], Truncation | None] = select_truncation,
@@ -109,12 +131,10 @@ def get_truncated_messages_for_context(
     prior behavior through defaults.
     """
     result: list[Message] = []
-    n = len(messages)
-    for i, message in enumerate(messages):
+    for message, distance in zip(messages, context_distances(messages), strict=True):
         if message.role == Role.SYSTEM:
             result.append(message)
             continue
-        distance = n - 1 - i
         selected = select_rule(distance, message.truncation)
         if selected is None:
             result.append(message)

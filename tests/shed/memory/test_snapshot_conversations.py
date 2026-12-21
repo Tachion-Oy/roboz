@@ -130,7 +130,10 @@ def test_new_logs_preserve_names_for_visible_attachments(
         Message(
             role=Role.USER, images=[image],
             content="" if severity is None else "x" * (LIGHT_MAX_CHARS + 100),
-            truncation=DEFAULT if severity is None else Truncation(threshold=1, severity=severity),
+            truncation=[
+                DEFAULT if severity is None else Truncation(threshold=1, severity=severity),
+                Truncation(threshold=2, severity=Severity.REMOVE),
+            ],
         ),
         message_id="m-1", sequence=1,
     )

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Hidden operations no longer age errors and other messages out of model
+  context or conversation snapshots.
+
 ## 0.33.1 - 2026-12-19
 
 - Clarify how to combine short flags in the guarded file CLI. The new

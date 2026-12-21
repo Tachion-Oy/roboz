@@ -152,7 +152,9 @@ the tool's name or lifecycle events.
 ### Tool Chaining
 This may be used to reduce the number of llm calls, leading to a speed increase, lower cost and fewer AI errors. It also provides a useful way of introducing a guard layer for tool calls, which can be used to restrict agentic actions.
 ### Output Truncation
-A tool’s output can be hidden from the llm, also partially, and this can start to apply after the message has been shown N times.
+A tool’s output can be shortened or removed after a given number of later
+messages. Permanently hidden operations do not count toward this age. Messages
+that expire after entering context still count. The full log stays intact.
 ### Tool outputs are typed
 The contract in RoboZ is that every action in the agentic loop is a tool call and all outputs are typed classes. Raw strings or JSON is never exchanged (unless explicitly opted in) as is and typed classes and validation are present throughout, with designated classes for tasks such as `Invoke` and `Stop`.
 ### LLM Endpoints are instances
