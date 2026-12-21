@@ -2187,7 +2187,7 @@ def test_call_llm_api_reports_control_signals_during_retry_backoff(
                 getattr(pipe, action)()
 
     pipe.add_sink(stop_on_retry)
-    with pytest.raises(error_type):
+    with pytest.raises(error_type), pipe.tool_invocation("summarize"):
         call_llm_api(
             endpoint, [Message(role=Role.USER, content="hello")], pipe=pipe,
             retry_base_delay_s=0.01, retry_max_delay_s=0.01,
@@ -2196,6 +2196,8 @@ def test_call_llm_api_reports_control_signals_during_retry_backoff(
     assert len(client.chat.completions.calls) == 1
     assert [event.kind for event in events] == ["started", "retrying", terminal_kind]
     assert len({event.data["call_id"] for event in events}) == 1
+    assert len({event.data["tool_call_id"] for event in events}) == 1
+    assert events[0].data["tool_call_id"] != events[0].data["call_id"]
 
 
 def test_call_llm_api_mock_endpoint_bypasses_retry() -> None:

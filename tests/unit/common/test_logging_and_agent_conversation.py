@@ -10,6 +10,7 @@ from roboz.runtime.pipe import EventPipe
 from roboz.runtime.persistence import MAX_LOGGED_MESSAGE_CHARS, RunStatus
 from roboz.runtime.sinks import PersistenceSink
 from roboz.tooling.decorators import tool
+from roboz.llm import call_llm_api
 from roboz.llm.endpoints import MockLLMEndpoint
 
 
@@ -195,3 +196,51 @@ def test_agent_creates_conversation_folder_and_saves_messages(
     assert "messages" in data
     assert data["agent_name"] == "agent_other"
     assert data["metadata"]["agent_description"] == "Agent other description."
+
+
+def test_repeated_tools_link_each_model_call_and_message_in_the_log(
+    persisted_pipe: tuple[EventPipe, PersistenceSink],
+) -> None:
+    pipe, sink = persisted_pipe
+    writer = MockLLMEndpoint(["draft", "revision"], model_name="writer")
+    editor = MockLLMEndpoint(["edit", "done"], model_name="editor")
+
+    @tool
+    def revise(input: Empty, messages: list[Message]) -> Empty:
+        for model in (writer, editor):
+            call_llm_api(model, messages, pipe=pipe)
+        return Empty()
+
+    agent = Agent(
+        name="author",
+        event_pipe=pipe,
+        tools=[revise, stop],
+        system_prompt="Revise twice.",
+        agent_endpoint=MockLLMEndpoint([
+            dict(action="revise", rationale="draft"),
+            dict(action="revise", rationale="revision"),
+            dict(action="stop", rationale="done", value="ok"),
+        ]),
+    )
+    agent.invoke()
+
+    assert sink.conversations_location is not None
+    run = json.loads(sink.conversations_location.read_text())
+    ids = [row["tool_call_id"] for row in run["messages"] if row["caller"] == "revise"]
+    assert len(ids) == 2 and ids[0] != ids[1]
+    calls = set()
+    for invocation in ids:
+        events = [
+            event for event in run["runtime_events"]
+            if event["data"]["tool_call_id"] == invocation
+        ]
+        start, draft, written, edit, edited, end = events
+        assert (start["kind"], end["kind"]) == ("started", "succeeded")
+        assert start["data"]["tool"] == end["data"]["tool"] == "revise"
+        for first, last, model in ((draft, written, "writer"), (edit, edited, "editor")):
+            assert first["data"]["call_id"] == last["data"]["call_id"]
+            assert last["data"]["model"] == model
+            assert last["data"]["endpoint"] == "mock"
+            assert last["data"]["duration_ms"] >= 0
+            calls.add(last["data"]["call_id"])
+    assert len(calls) == 4 and calls.isdisjoint(ids)

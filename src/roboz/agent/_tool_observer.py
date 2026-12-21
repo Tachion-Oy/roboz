@@ -10,6 +10,7 @@ from roboz.exceptions import (
     ExternalCallCancelledError,
     ExternalCallInterruptedError,
     LLMProviderRequestError,
+    StopAgent,
 )
 from roboz.models import Empty, Invoke, Message, RuntimeObservation, Stop
 from roboz.runtime._logging import LogScalar, log_with_data
@@ -59,14 +60,11 @@ class ToolInvocationObserver:
             level=RuntimeEventLevel.INFO,
             message="Tool call started",
         )
-        self._pipe.running_tool = tool.name
         try:
             output = tool(input, messages)
         except (Exception, KeyboardInterrupt) as error:
             self._emit_failure(tool=tool, error=error, started=started)
             raise
-        finally:
-            self._pipe.running_tool = None
 
         output_chars = len(output.model_dump_json())
         self._emit(
@@ -155,7 +153,7 @@ def _failure_for(error: BaseException) -> ObservedFailure:
             return ObservedFailure.failed(level=RuntimeEventLevel.WARNING)
         case ExternalCallInterruptedError() | KeyboardInterrupt():
             return ObservedFailure.interrupted(level=RuntimeEventLevel.WARNING)
-        case ExternalCallCancelledError():
+        case ExternalCallCancelledError() | StopAgent():
             return ObservedFailure.cancelled(level=RuntimeEventLevel.WARNING)
         case _:
             return ObservedFailure.failed()

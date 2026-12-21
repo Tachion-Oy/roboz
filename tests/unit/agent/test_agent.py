@@ -32,6 +32,7 @@ from roboz.models import (
     Stop,
     Str,
 )
+from roboz.models._schema import messages_scrubber
 from roboz.models.truncation import ERROR_RETRY, NO_MESSAGE, Severity
 from roboz.runtime import EventPipe, PersistenceSink, RuntimeEvent
 from roboz.runtime.events import MessageDeltaEvent, RunLifecycleEvent
@@ -268,6 +269,13 @@ def test_invoke_llm_cancelled_error_finalizes_run_cancelled(
     data = json.loads(path.read_text(encoding="utf-8"))
     assert data["status"] == "cancelled"
     assert data["ended_at"] is not None
+    started, cancelled = data["runtime_events"][-2:]
+    assert cancelled["kind"] == "cancelled"
+    assert started["data"]["tool_call_id"] == cancelled["data"]["tool_call_id"]
+    assert agent.pipe.running_tool is None
+    after = Message(role=Role.USER, content="after cancellation")
+    agent.pipe(after)
+    assert after.tool_call_id is None
 
 
 def test_invoke_pipe_cancelled_between_tools_stops_before_next_tool(
@@ -390,6 +398,9 @@ def test_invoke_interrupt_prompts_user_and_resumes(bind_user_io) -> None:
     ]
     assert len(follow_up_replies) == 1
     assert marker_index < follow_up_replies[0][0]
+    interrupted_id = messages[marker_index].tool_call_id
+    recovery_id = messages[follow_up_replies[0][0]].tool_call_id
+    assert interrupted_id and recovery_id and interrupted_id != recovery_id
 
 
 def test_invoke_provider_request_error_prompts_user_and_resumes(
@@ -427,6 +438,14 @@ def test_invoke_provider_request_error_prompts_user_and_resumes(
     ]
     assert failure["level"] == "warning"
     assert failure["data"]["error_kind"] == "auth"
+    failed_id = failure["data"]["tool_call_id"]
+    assert notice["data"]["tool_call_id"] == failed_id
+    prompt = next(message for message in messages if message.caller == "prompt_user")
+    assert prompt.tool_call_id and prompt.tool_call_id != failed_id
+    assert [
+        event["kind"] for event in data["runtime_events"]
+        if event["data"].get("tool_call_id") == prompt.tool_call_id
+    ] == ["started", "succeeded"]
     assert notice["level"] == "error"
     assert notice["message"] == (
         "The request to mock/mock failed: the provider rejected the API key. "
@@ -469,7 +488,9 @@ def test_content_filter_refusal_names_the_reason_without_format_repairs(bind_use
 
 
 def test_format_repair_message_stays_in_the_conversation():
+    events = []
     agent = Agent(
+        event_sinks=(events.append,),
         name="format_repair_run",
         tools=[stop],
         system_prompt="system",
@@ -486,6 +507,17 @@ def test_format_repair_message_stays_in_the_conversation():
         message.content for message in messages if message.role == Role.ERROR
     ]
     assert repair_contents == [EMPTY_FIX_PROMPT]
+    _, repair, action, result = messages
+    assert repair.tool_call_id == action.tool_call_id != result.tool_call_id
+    llm = [
+        event.data for event in events
+        if isinstance(event, RuntimeEvent) and event.category == "llm"
+    ]
+    assert {data["tool_call_id"] for data in llm} == {action.tool_call_id}
+    assert len({data["call_id"] for data in llm}) == 2
+    assert all(data["call_id"] != action.tool_call_id for data in llm)
+    assert "tool_call_id" not in Message.model_json_schema()["properties"]
+    assert action.tool_call_id not in json.dumps(messages_scrubber(messages))
 
 
 @pytest.mark.parametrize("mode", [AgentMode.STEERABLE, AgentMode.AUTONOMOUS])
@@ -1265,7 +1297,17 @@ def test_auto_loaded_skills_excluded_from_system_prompt(agent):
 
 
 def test_auto_load_skills_emit_structured_kinds(agent):
+    events = []
+    agent.pipe.add_sink(events.append)
     _, messages = agent.invoke()
+    starts = [
+        event.data for event in events if isinstance(event, RuntimeEvent)
+        and event.category == "tool" and event.kind == "started"
+    ]
+    ids = [data["tool_call_id"] for data in starts]
+    assert len(set(ids)) == len(ids)
+    assert starts[0]["tool"] == "test_auto_skill"
+    assert [m.tool_call_id for m in messages] == [None, None, *ids]
     user_payloads: list[tuple[Message, dict]] = []
     for message in messages:
         if message.role != Role.USER:
@@ -1479,3 +1521,29 @@ def test_agent_info(tmp_path):
     agent.initial_messages = ["This is a test initial User message!"]
     agent.show_agent_info()
     assert not any(p.is_file() for p in tmp_path.rglob("*"))
+
+
+def test_nested_agent_has_independent_tool_invocations():
+    child = Agent(
+        name="child",
+        tools=[stop],
+        system_prompt="child prompt",
+        agent_endpoint=MockLLMEndpoint([dict(action="stop", rationale="", value="ok")]),
+    )
+    child_messages = []
+
+    @tool(default=True)
+    def delegate(input: Empty, messages: list[Message]) -> Stop:
+        output, history = child.invoke()
+        child_messages.extend(history)
+        return output
+
+    parent = Agent(
+        name="parent", agent_endpoint=None, mode=AgentMode.DETERMINISTIC,
+        tools=[delegate],
+    )
+    _, [result] = parent.invoke()
+    system, action, reply = child_messages
+    assert system.tool_call_id is None
+    ids = {action.tool_call_id, reply.tool_call_id, result.tool_call_id}
+    assert None not in ids and len(ids) == 3

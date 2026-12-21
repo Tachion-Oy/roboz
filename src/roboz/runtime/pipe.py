@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from threading import Lock, current_thread
 from typing import Callable, Final, Literal, Sequence
@@ -78,6 +80,7 @@ class EventPipe:
         """Initialize an idle pipe with explicit event sinks."""
         self.dry_run = False
         self.running_tool: str | None = None
+        self._tool_call_id: str | None = None
         self._sinks: list[EventSink] = []
         self._sinks_lock = Lock()
         self._current_agent_name = "unknown"
@@ -249,6 +252,16 @@ class EventPipe:
             )
         )
 
+    @contextmanager
+    def tool_invocation(self, name: str) -> Iterator[None]:
+        """Associate events and messages with one invocation on this pipe."""
+        previous = self.running_tool, self._tool_call_id
+        self.running_tool, self._tool_call_id = name, str(uuid4())
+        try:
+            yield
+        finally:
+            self.running_tool, self._tool_call_id = previous
+
     def start_message(self) -> str:
         """Start streamed message correlation and return its identifier."""
         self._current_message_id = str(uuid4())
@@ -258,6 +271,8 @@ class EventPipe:
     def _emit_message(self, message: Message) -> None:
         """Emit one complete conversation message in sequence order."""
         self._sequence += 1
+        if self._tool_call_id is not None:
+            message.tool_call_id = self._tool_call_id
         message_id = self._current_message_id
         if message_id is not None:
             self._current_message_id = None
@@ -301,6 +316,9 @@ class EventPipe:
         if self.dry_run:
             return
         self._sequence += 1
+        data = observation.data
+        if self._tool_call_id is not None:
+            data = {**(data or {}), "tool_call_id": self._tool_call_id}
         self._emit(
             RuntimeEvent(
                 category=observation.category,
@@ -309,7 +327,7 @@ class EventPipe:
                 message=observation.message,
                 sequence=self._sequence,
                 agent_name=self._current_agent_name,
-                data=observation.data,
+                data=data,
             )
         )
 
