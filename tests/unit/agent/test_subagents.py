@@ -19,7 +19,7 @@ from roboz.agent.subagents import (
 from roboz.llm import MockLLMEndpoint
 from roboz.llm.endpoints import LLMEndpointRoute
 from roboz.models import Empty, Message, Stop, Str, filter_messages, render_content
-from roboz.runtime import EventPipe, default_event_sinks, run_cancellable_external_call
+from roboz.runtime import EventPipe, PersistenceSink, run_cancellable_external_call
 from roboz.skill import Skill
 from roboz.tooling import Tool, tool
 
@@ -180,7 +180,9 @@ def test_subagents_that_do_not_start_are_reported_to_the_parent(
 def test_subagents_save_their_conversations_next_to_their_owner(
     tmp_path: Path,
 ) -> None:
-    owner_sinks = default_event_sinks(data_path=tmp_path / "parent", include_cli=False)
+    owner = PersistenceSink(tmp_path / "parent")
+    owner.custom_metadata = {"project_id": "test"}
+    owner_sinks = (owner,)
     team = SubagentsContext(name="searcher", pipe=EventPipe(event_sinks=owner_sinks))
 
     _delegate(team, MockLLMEndpoint([STOP, STOP]))
@@ -190,7 +192,14 @@ def test_subagents_save_their_conversations_next_to_their_owner(
         "searcher_1",
         "searcher_2",
     ]
-    assert all(any(folder.rglob("*.json")) for folder in tmp_path.iterdir())
+    for folder in tmp_path.iterdir():
+        log, = folder.rglob("*.json")
+        metadata = json.loads(log.read_bytes())["metadata"]["custom"]
+        assert metadata == {
+            "project_id": "test",
+            "agent_type": "root" if folder.name == "parent" else "subagent",
+            "agent_family": "parent" if folder.name == "parent" else "searcher",
+        }
 
 
 def test_starting_again_cancels_the_running_team() -> None:

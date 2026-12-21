@@ -849,6 +849,12 @@ Migration: replace `get_pdf_tool(ctx)` and `pdf_skill(ctx)` with
 
 ### Conversation logs
 
+Each run records its launch type (`root`, `nested`, `background` or `subagent`)
+and family under `metadata.custom.agent_type` and `metadata.custom.agent_family`.
+Parallel workers share the team name as their family. Other agents use their
+own name. Hosts can supply string labels on `PersistenceSink.custom_metadata`.
+Parallel workers inherit these labels. Keep secrets out of persisted metadata.
+
 `PersistenceSink` writes v6 JSON. Message rows carry a nullable `tool_call_id`.
 Runtime observations store invocation metadata in `data`, alongside any LLM
 `call_id`. Use `roboz.shed.tools.memory_files.load_conversation_run(path)` to

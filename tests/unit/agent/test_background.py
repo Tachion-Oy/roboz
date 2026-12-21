@@ -77,6 +77,8 @@ def test_run_background_agent_starts_once_while_thread_alive() -> None:
 
 def test_run_background_agent_respawns_dead_thread() -> None:
     agent = _TestAgent("returning", lambda: None)
+    events = []
+    agent.pipe.add_sink(events.append)
     ctx = BackgroundAgentContext(agent=agent, state=BackgroundAgentState())
     tool = run_background_agent(ctx)
 
@@ -94,6 +96,7 @@ def test_run_background_agent_respawns_dead_thread() -> None:
     assert second.status == "restarted"
     assert first_thread is not second_thread
     assert agent.calls == 2
+    assert [event.agent_type for event in events] == ["background"] * 4
 
 
 def test_run_background_agent_isolates_exceptions_without_logging_their_text(

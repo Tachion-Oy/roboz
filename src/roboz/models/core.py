@@ -23,6 +23,15 @@ if TYPE_CHECKING:
     )
 
 
+class AgentType(StrEnum):
+    """How the current agent invocation was launched."""
+
+    ROOT = "root"
+    NESTED = "nested"
+    BACKGROUND = "background"
+    SUBAGENT = "subagent"
+
+
 class AgentMode(StrEnum):
     """Supported agent execution and interaction modes."""
 
