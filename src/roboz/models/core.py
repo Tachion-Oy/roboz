@@ -33,6 +33,14 @@ class AgentType(StrEnum):
     SUBAGENT = "subagent"
 
 
+class ToolType(StrEnum):
+    """A tool's role in the executing agent's graph."""
+
+    ACTIVE = "active"
+    PASSIVE = "passive"
+    DEFAULT = "default"
+
+
 class AgentMode(StrEnum):
     """Supported agent execution and interaction modes."""
 

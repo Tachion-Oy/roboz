@@ -189,4 +189,5 @@ QUOTES: Final[list[str]] = [
     "You ever see a guy say goodbye to a shoe?",
     "I bent my Wookiee.",
     "There's a crayon in my brain.",
+    "I just think they're neat.",
 ]

@@ -2,7 +2,8 @@ import pytest
 
 from roboz.agent import Agent, OwnAgentContext, inspect_self
 from roboz.llm.endpoints import MockLLMEndpoint
-from roboz.models import Empty, Message, Str
+from roboz.models import Empty, Message, Str, ToolType
+from roboz.runtime import RuntimeEvent
 from roboz.runtime.io import bind_api_user_io, reset_api_user_io
 from roboz.skill.core import Skill
 from roboz.tooling.decorators import tool
@@ -264,10 +265,24 @@ def test_queued_chain_entry_fires(waiting_agent):
         [WAIT_FOR_USER, dict(action="root", rationale=""), STOP],
         rounds=[[(_chain(log), True)]],
     )
+    events = []
+    agent.pipe.add_sink(events.append)
 
     agent.invoke()
 
     assert log == ["root", "follow"]
+    for kind in ("started", "succeeded"):
+        assert {
+            event.data["tool"]: event.data["tool_type"]
+            for event in events if isinstance(event, RuntimeEvent)
+            and event.category == "tool" and event.kind == kind
+        } == {
+            "prompt_llm": ToolType.DEFAULT,
+            "prompt_user": ToolType.ACTIVE,
+            "root": ToolType.ACTIVE,
+            "follow": ToolType.PASSIVE,
+            "stop": ToolType.ACTIVE,
+        }
 
 
 def test_rebuilt_chain_entry_switches_the_registered_chain_off_and_on(waiting_agent):
