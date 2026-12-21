@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- When the previous conversation was cancelled, `startup_memory` skips its
+  pending snapshots and tells the agent to resume that work only on request.
+
 ## 0.34.0 - 2026-12-21
 
 - Write conversation logs in v6 with nullable tool invocation IDs. Startup

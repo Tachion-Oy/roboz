@@ -534,9 +534,11 @@ lifecycle, and filesystem layout.
   `startup_memory(sandbox, agent_name)`. Pass its result to
   `set_initial_messages()` when you build the agent for a new conversation: the
   agent then starts with the memory, the snapshots not yet in memory, and a note
-  on how to search the log of its previous conversation, which says when that
-  one crashed. Clear leftover activity markers with `clear_active_markers()`
-  when the host starts.
+  on how to search the log of its previous conversation. The note identifies
+  crashes and cancellations. If the previous conversation was cancelled, startup
+  skips its pending snapshots and tells the agent to resume its work only on
+  request. Clear leftover activity markers with `clear_active_markers()` when
+  the host starts.
 - `roboz.shed.capabilities` binds reusable behavior to agent configuration.
 - `roboz.shed.tools` contains guarded file commands, patching,
   conversation compaction, snapshots, memory consolidation, and retention.
