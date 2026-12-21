@@ -179,6 +179,13 @@ def test_init(agent):
     assert agent._prompt_llm_tool.default
 
 
+def test_scheduler_rejects_non_default_tool(agent):
+    agent.default_tools = [tool_a]
+
+    with pytest.raises(RuntimeError, match="tool_a.*default=False"):
+        agent.get_next_tool(None, Empty())
+
+
 def test_get_next_tool_invoke_valid(agent):
     output = Invoke(action="tool_a", rationale="test")
     next_tool = agent.get_next_tool(tool_a, output)

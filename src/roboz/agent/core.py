@@ -500,7 +500,7 @@ class Agent(HasExternalDependencies):
             caller=unavailable, chained_to=None, chain_condition=lambda _: True
         ).rename(name)
 
-    def pop_ephemeral_default_tool(self):
+    def pop_ephemeral_default_tool(self) -> Tool:
         """Return the next default tool, starting a new scheduling cycle as needed."""
         if not self._ephemeral_default_tools:
             self._ephemeral_default_tools = [
@@ -508,7 +508,10 @@ class Agent(HasExternalDependencies):
             ]
             if self._prompt_llm_tool is not None:
                 self._ephemeral_default_tools.append(self._prompt_llm_tool)
-        return self._ephemeral_default_tools.pop(0)
+        tool = self._ephemeral_default_tools.pop(0)
+        if not tool.default:
+            raise RuntimeError(f"Scheduled default tool '{tool.name}' has default=False")
+        return tool
 
     def append_and_pipe(self, message: Message):
         """Append a message to conversation state and emit it through the pipe."""

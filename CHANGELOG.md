@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Mark `prompt_llm` as a default tool to match its place in the scheduling cycle.
+- Mark `prompt_llm` as a default tool and reject any tool scheduled as a
+  default with `default=False`.
 
 ## 0.35.0 - 2026-12-21
 
