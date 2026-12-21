@@ -185,4 +185,5 @@ QUOTES: Final[list[str]] = [
     "A little from column A, a little from column B.",
     "A wizard did it.",
     "My eyes! The goggles do nothing!",
+    "Feels like I’m wearing nothing at all!",
 ]

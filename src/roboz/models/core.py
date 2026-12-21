@@ -253,6 +253,7 @@ class Message(RuntimeModel):
     content: str = Field(...)
     images: list[Image] = Field(default_factory=list, repr=False)
     caller: Annotated[str | None, RuntimeOnly()] = None
+    tool_call_id: Annotated[str | None, RuntimeOnly()] = None
     timestamp: Annotated[AwareDatetime, RuntimeOnly()] = Field(
         default_factory=lambda: datetime.now().astimezone()
     )
