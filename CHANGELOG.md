@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Mark `prompt_llm` as a default tool to match its place in the scheduling cycle.
+
 ## 0.35.0 - 2026-12-21
 
 - Record agent type and family on conversation logs. Hosts can supply their own
