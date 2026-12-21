@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.36.0 - 2026-12-22
+
+- Record `ToolType` on tool starts and outcomes so hosts can distinguish
+  active, passive and default invocations in v6 conversation logs.
 - Mark `prompt_llm` as a default tool and reject any tool scheduled as a
   default with `default=False`.
 
