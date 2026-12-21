@@ -101,6 +101,36 @@ def test_prompt_user_returns_reply(bind_user_io):
     assert io.timeouts == [None]
 
 
+@pytest.mark.parametrize("code", [n for n in range(32) if n not in (9, 10, 13)])
+def test_prompt_user_rejects_unexpected_controls(code):
+    with pytest.raises(ValidationError, match="control character"):
+        PromptUser(value=f"before{chr(code)}after")
+
+
+def test_prompt_user_repairs_controls_before_delivery(bind_user_io):
+    io = bind_user_io([Str(value="ok")])
+    corrected = "Häme — 東京 🙂\r\n\tExample: \\u0014"
+    prompt = {"action": "prompt_user", "rationale": "ask"}
+    agent = Agent(
+        name="repair",
+        system_prompt="Ask the user, then stop.",
+        tools=[stop],
+        agent_endpoint=MockLLMEndpoint([
+            {**prompt, "value": "Häme \x14 東京"},
+            {**prompt, "value": corrected},
+            {"action": "stop", "rationale": "done", "value": "ok"},
+        ]),
+    )
+
+    agent.invoke()
+
+    assert io.prompts == [corrected]
+    assert any(
+        message.role == Role.ERROR and "control character" in message.content
+        for message in agent.messages
+    )
+
+
 def test_prompt_user_forwards_timeout(bind_user_io):
     tool = prompt_user("continuing")
     io = bind_user_io([Str(value="hi")])

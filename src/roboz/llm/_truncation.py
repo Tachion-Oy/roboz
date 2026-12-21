@@ -66,13 +66,13 @@ def truncate_content_for_context(content: str, severity: Severity) -> str | None
             stub: dict[str, str] = {"truncated": TRUNCATED_PLACEHOLDER}
             if BaseNames.ACTION_FIELD in data:
                 stub[BaseNames.ACTION_FIELD] = str(data[BaseNames.ACTION_FIELD])
-            return json.dumps(stub)
+            return json.dumps(stub, ensure_ascii=False)
 
         case Severity.LIGHT:
             try:
                 data = json.loads(content)
                 truncated = _truncate_str_values(data, LIGHT_MAX_CHARS)
-                return json.dumps(truncated)
+                return json.dumps(truncated, ensure_ascii=False)
             except (json.JSONDecodeError, TypeError):
                 return (
                     content[:LIGHT_MAX_CHARS] + "..."
