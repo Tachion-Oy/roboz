@@ -31,7 +31,7 @@ class PromptLLMContext(HasExternalDependencies, Materializable):
         return self
 
 
-@factory
+@factory(default=True)
 def prompt_llm(
     input: Empty, messages: list[Message], ctx: PromptLLMContext
 ) -> Invoke:

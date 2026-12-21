@@ -176,6 +176,14 @@ def test_init(agent):
     assert "tool_f" in passive_tool_names
     assert agent._prompt_llm_tool is not None
     assert "prompt_llm" == agent._prompt_llm_tool.name
+    assert agent._prompt_llm_tool.default
+
+
+def test_scheduler_rejects_non_default_tool(agent):
+    agent.default_tools = [tool_a]
+
+    with pytest.raises(RuntimeError, match="tool_a.*default=False"):
+        agent.get_next_tool(None, Empty())
 
 
 def test_get_next_tool_invoke_valid(agent):
