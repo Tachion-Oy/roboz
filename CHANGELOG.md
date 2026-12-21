@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.34.1rc1 - 2026-12-21
+
 - When the previous conversation was cancelled, `startup_memory` skips its
   pending snapshots and tells the agent to resume that work only on request.
 
