@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.33.2 - 2026-12-21
+
 - Keep Unicode readable in truncated JSON. Invalid control characters in
   `prompt_user` text trigger the existing bounded response repair before delivery.
 
