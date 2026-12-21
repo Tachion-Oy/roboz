@@ -1578,4 +1578,5 @@ def test_prompt_outcome_is_observable_but_excluded_from_model_context(tmp_path, 
     assert prompts[2]["image_names"]
     assert "input_outcome" not in json.dumps(run["messages"])
     assert "input_outcome" not in agent.full_system_prompt
-    assert "input_outcome" not in Str.model_json_schema()["properties"]
+    assert "tool_telemetry" not in agent.full_system_prompt
+    assert "tool_telemetry" not in Str.model_json_schema()["properties"]

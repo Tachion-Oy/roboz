@@ -1,5 +1,7 @@
 """Telemetry metadata carried by tool and model outputs."""
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict
 
 
@@ -12,3 +14,11 @@ class LLMTelemetry(BaseModel):
     model: str | None = None
     token_input: int | None = None
     token_output: int | None = None
+
+
+class ToolTelemetry(BaseModel):
+    """Optional typed observations a result contributes to its success event."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    input_outcome: Literal["replied", "timed_out"] | None = None

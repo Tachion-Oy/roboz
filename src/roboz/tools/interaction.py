@@ -2,7 +2,7 @@
 
 from pydantic import ConfigDict, Field, field_validator
 
-from roboz.models import All, Message, Role, Str, StrImage
+from roboz.models import All, Message, Role, Str, StrImage, ToolTelemetry
 from roboz.models.truncation import NO_MESSAGE
 from roboz.runtime.io import interact_with_user
 from roboz.tooling.decorators import factory
@@ -37,8 +37,8 @@ class PromptUser(Str):
 
 def _result(reply: Str | StrImage | None, fallback: str) -> Str | StrImage:
     if reply is None:
-        return Str(value=fallback, input_outcome="timed_out")
-    return reply.model_copy(update={"input_outcome": "replied"})
+        return Str(value=fallback, tool_telemetry=ToolTelemetry(input_outcome="timed_out"))
+    return reply.model_copy(update={"tool_telemetry": ToolTelemetry(input_outcome="replied")})
 
 
 @factory

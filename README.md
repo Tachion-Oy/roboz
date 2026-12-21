@@ -479,6 +479,11 @@ produced it. The action it requests runs under a new ID. Each model call keeps
 its own `call_id` across provider retries. Pass the agent's pipe to helper calls
 to include them. Calls outside a tool have no invocation ID.
 
+All tool results share a typed `ToolTelemetry` contract. The observer adds
+only populated fields from `result.tool_telemetry` to the success event.
+The `RuntimeOnly` marker excludes telemetry from tool schemas and model
+messages. It is also excluded from serialized payloads passed to chained tools.
+
 Completed user prompts record `input_outcome` (`replied` or `timed_out`) on
 the successful tool event. The fallback text alone cannot distinguish a
 timeout from someone typing the same text. This field is runtime-only.

@@ -21,6 +21,7 @@ from roboz.models import (
     Stop,
     Str,
     StrImage,
+    ToolTelemetry,
     TruncationSpec,
 )
 from roboz.models._schema import messages_scrubber
@@ -57,6 +58,19 @@ def test_direct_model_schema_excludes_runtime_metadata(model, properties):
     assert set(schema["properties"]) == properties
     assert set(schema.get("required", [])) <= properties
     assert {"Truncation", "Severity", "MessageKind"}.isdisjoint(schema.get("$defs", {}))
+
+
+def test_tool_telemetry_is_typed_and_separate_from_non_string_payloads():
+    with pytest.raises(ValidationError):
+        ToolTelemetry.model_validate({"input_outcome": "other"})
+    with pytest.raises(ValidationError):
+        ToolTelemetry.model_validate({"duration_ms": 1})
+    result = Int(value=3, tool_telemetry=ToolTelemetry(input_outcome="replied"))
+    assert result.tool_telemetry.model_dump(exclude_none=True) == {"input_outcome": "replied"}
+    assert Empty().tool_telemetry.model_dump(exclude_none=True) == {}
+    assert json.loads(get_finalized_message(result).content) == {"value": 3}
+    assert "tool_telemetry" not in result.model_dump()
+    assert "ToolTelemetry" not in json.dumps(Int.model_json_schema())
 
 
 def test_overridden_runtime_defaults_stay_hidden_in_tool_schemas():

@@ -12,7 +12,7 @@ from roboz.exceptions import (
     LLMProviderRequestError,
     StopAgent,
 )
-from roboz.models import Empty, Invoke, Message, RuntimeObservation, Stop, Str
+from roboz.models import Empty, Invoke, Message, RuntimeObservation, Stop
 from roboz.runtime._logging import LogScalar, log_with_data
 from roboz.runtime.observability import (
     LifecycleKind,
@@ -78,11 +78,7 @@ class ToolInvocationObserver:
                 ),
                 _OUTPUT_TYPE_KEY: type(output).__name__,
                 _OUTPUT_CHARS_KEY: output_chars,
-                **(
-                    {"input_outcome": output.input_outcome}
-                    if isinstance(output, Str) and output.input_outcome is not None
-                    else {}
-                ),
+                **output.tool_telemetry.model_dump(exclude_none=True),
             },
         )
         return output
