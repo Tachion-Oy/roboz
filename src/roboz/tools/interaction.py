@@ -1,6 +1,6 @@
 """Tools for sending messages to and requesting input from users."""
 
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, field_validator
 
 from roboz.models import All, Message, Role, Str, StrImage
 from roboz.models.truncation import NO_MESSAGE
@@ -22,6 +22,17 @@ class PromptUser(Str):
         ),
     )
     model_config = ConfigDict(extra="forbid")
+
+    @field_validator("value")
+    @classmethod
+    def validate_prompt_text(cls, value: str) -> str:
+        """Reject unexpected C0 controls so the model can repair the prompt."""
+        for character in value:
+            if ord(character) < 32 and character not in "\t\r\n":
+                raise ValueError(
+                    f"Replace control character U+{ord(character):04X} with the intended text."
+                )
+        return value
 
 
 @factory

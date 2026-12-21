@@ -299,6 +299,19 @@ def test_graded_age_counts_expired_messages_but_skips_hidden_rules() -> None:
     assert TRUNCATED_PLACEHOLDER in get_truncated_messages_for_context(messages)[0].content
 
 
+@pytest.mark.parametrize("severity", [Severity.LIGHT, Severity.STUB])
+def test_truncated_json_preserves_unicode(severity: Severity) -> None:
+    text = "Häme — 東京 🙂"
+    message = Message(
+        role=Role.ASSISTANT,
+        content=json.dumps({"action": "résumé", "args": [text]}),
+        truncation=Truncation(threshold=0, severity=severity),
+    )
+    [visible] = get_truncated_messages_for_context([message])
+    assert "résumé" in visible.content
+    assert (text in visible.content) == (severity == Severity.LIGHT)
+
+
 def test_empty_messages() -> None:
     """get_messages_for_context([]) returns []."""
     assert get_truncated_messages_for_context([]) == []

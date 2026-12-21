@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Keep Unicode readable in truncated JSON. Invalid control characters in
+  `prompt_user` text trigger the existing bounded response repair before delivery.
+
 - Hidden operations no longer age errors and other messages out of model
   context or conversation snapshots.
 
