@@ -5,6 +5,9 @@
 - Write conversation logs in v6 with nullable tool invocation IDs. Startup
   memory and Librarian snapshots still read v5 logs without rewriting them.
 
+- Correlate tool invocations with their messages and model calls, including
+  automatic skills and recovery prompts, using a runtime-only `tool_call_id`.
+
 ## 0.33.2 - 2026-12-21
 
 - Keep Unicode readable in truncated JSON. Invalid control characters in

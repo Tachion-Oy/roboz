@@ -615,14 +615,15 @@ class Agent(HasExternalDependencies):
             )
             self._init_skill(output)
             tool = self.get_next_tool(self._prompt_llm_tool, output)
-            output = tool(output, self.messages)
-            self.append_and_pipe(
-                get_finalized_message(
-                    output,
-                    tool,
-                    message_kind=MessageKind.AUTO_LOADED_SKILL,
-                )
-            )
+            self._invoke_auxiliary(tool, output, MessageKind.AUTO_LOADED_SKILL)
+
+    def _invoke_auxiliary(
+        self, tool: Tool, input: Invoke | Empty, kind: MessageKind | None = None
+    ) -> None:
+        """Run a startup or recovery tool outside the scheduling loop."""
+        with self.pipe.tool_invocation(tool.name):
+            output = self._tool_invocations.invoke(tool, input, self.messages)
+            self.append_and_pipe(get_finalized_message(output, tool, message_kind=kind))
 
     def _initialize_pipe_for_invoke(self, *, dry_run: bool) -> None:
         """Initialize run metadata from the current endpoint selection.
@@ -649,11 +650,17 @@ class Agent(HasExternalDependencies):
 
     def _advance_by_step(
         self, tool: Tool | None, output: Invoke | Empty
-    ) -> tuple[Tool | None, Invoke | Empty | Stop | Stop]:
+    ) -> tuple[Tool | None, Invoke | Empty | Stop]:
+        self.pipe.raise_if_cancelled()
+        tool = self.get_next_tool(tool, output)
+        self.pipe.raise_if_cancelled()
+        with self.pipe.tool_invocation(tool.name):
+            return self._invoke_step(tool, output)
+
+    def _invoke_step(
+        self, tool: Tool, output: Invoke | Empty
+    ) -> tuple[Tool | None, Invoke | Empty | Stop]:
         try:
-            self.pipe.raise_if_cancelled()
-            tool = self.get_next_tool(tool, output)
-            self.pipe.raise_if_cancelled()
             tool_output = self._tool_invocations.invoke(tool, output, self.messages)
         except (
             LLMProviderRequestError,
@@ -709,9 +716,7 @@ class Agent(HasExternalDependencies):
         if prompt_user_tool is None:
             raise RuntimeError("user interaction tool is unavailable")
         interrupt_input = prompt_user_tool.InputModel(value=INTERRUPT_PROMPT_TO_USER)
-        interrupt_output = prompt_user_tool(interrupt_input, self.messages)
-        message = get_finalized_message(interrupt_output, prompt_user_tool)
-        self.append_and_pipe(message)
+        self._invoke_auxiliary(prompt_user_tool, interrupt_input)
         self._ephemeral_default_tools = []
         return None, Empty()
 
@@ -740,8 +745,7 @@ class Agent(HasExternalDependencies):
         else:
             prompt = ""
         retry_input = prompt_user_tool.InputModel(value=prompt)
-        retry_output = prompt_user_tool(retry_input, self.messages)
-        self.append_and_pipe(get_finalized_message(retry_output, prompt_user_tool))
+        self._invoke_auxiliary(prompt_user_tool, retry_input)
         self._ephemeral_default_tools = []
         return None, Empty()
 

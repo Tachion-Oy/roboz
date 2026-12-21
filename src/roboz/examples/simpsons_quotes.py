@@ -186,4 +186,5 @@ QUOTES: Final[list[str]] = [
     "A wizard did it.",
     "My eyes! The goggles do nothing!",
     "Feels like I’m wearing nothing at all!",
+    "You ever see a guy say goodbye to a shoe?",
 ]

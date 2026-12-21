@@ -470,6 +470,19 @@ capability states `loading`. The separate `AgentCapability` protocol is removed.
 Capability constructors, including Shed's, accept keywords only.
 There are no compatibility aliases, inferred names, or separate registry.
 
+### Tool invocation events
+
+Each agent tool invocation has a fresh `tool_call_id`. Match tool starts and
+outcomes to LLM events by `event.data["tool_call_id"]` and to completed messages
+by `message.tool_call_id`. A `prompt_llm` message belongs to the prompt that
+produced it. The action it requests runs under a new ID. Each model call keeps
+its own `call_id` across provider retries. Pass the agent's pipe to helper calls
+to include them. Calls outside a tool have no invocation ID.
+
+The ID stays out of message content and model schemas. Startup context and
+automatic skill banners have no invocation ID. Each automatic skill and each
+recovery prompt emits its own tool lifecycle.
+
 ## Parallel subagents
 
 `control_subagents` with `operation` `start` starts one copy of the same agent
