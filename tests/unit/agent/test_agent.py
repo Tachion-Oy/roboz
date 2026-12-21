@@ -23,6 +23,8 @@ from roboz.llm.endpoints import MockLLMEndpoint, MockProviderError
 from roboz.llm.prompts import EMPTY_FIX_PROMPT
 from roboz.models import (
     BaseNames,
+    Image,
+    StrImage,
     Empty,
     Int,
     Invoke,
@@ -1551,3 +1553,29 @@ def test_nested_agent_has_independent_tool_invocations():
     assert system.tool_call_id is None
     ids = {action.tool_call_id, reply.tool_call_id, result.tool_call_id}
     assert None not in ids and len(ids) == 3
+
+
+def test_prompt_outcome_is_observable_but_excluded_from_model_context(tmp_path, bind_user_io):
+    same = "The user did not respond"
+    image = Image(url="data:image/png;base64,QQ==")
+    bind_user_io([None, Str(value=same), StrImage(value="photo", images=[image])])
+    ask = dict(action="prompt_user", rationale="ask", value="hello", timeout_seconds=1)
+    agent = Agent(
+        name="root", tools=[stop], system_prompt="Ask three times",
+        agent_endpoint=MockLLMEndpoint([ask, ask, ask, dict(action="stop", rationale="end", value="ok")]),
+        event_sinks=[PersistenceSink(tmp_path)],
+    )
+    agent.invoke()
+    log, = tmp_path.rglob("*.json")
+    run = json.loads(log.read_bytes())
+    outcomes = {
+        e["data"]["tool_call_id"]: e["data"]["input_outcome"]
+        for e in run["runtime_events"] if "input_outcome" in e["data"]
+    }
+    prompts = [m for m in run["messages"] if m["caller"] == "prompt_user"]
+    assert [outcomes[m["tool_call_id"]] for m in prompts] == ["timed_out", "replied", "replied"]
+    assert prompts[0]["content"] == prompts[1]["content"]
+    assert prompts[2]["image_names"]
+    assert "input_outcome" not in json.dumps(run["messages"])
+    assert "input_outcome" not in agent.full_system_prompt
+    assert "input_outcome" not in Str.model_json_schema()["properties"]

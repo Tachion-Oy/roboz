@@ -200,6 +200,9 @@ class Str(Empty):
     """Carry one string value between tools."""
 
     value: str = Field(...)
+    input_outcome: Annotated[Literal["replied", "timed_out"] | None, RuntimeOnly()] = Field(
+        default=None, exclude=True
+    )
     model_config = ConfigDict(extra="forbid")
 
 

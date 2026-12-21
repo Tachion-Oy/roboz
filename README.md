@@ -479,6 +479,10 @@ produced it. The action it requests runs under a new ID. Each model call keeps
 its own `call_id` across provider retries. Pass the agent's pipe to helper calls
 to include them. Calls outside a tool have no invocation ID.
 
+Completed user prompts record `input_outcome` (`replied` or `timed_out`) on
+the successful tool event. The fallback text alone cannot distinguish a
+timeout from someone typing the same text. This field is runtime-only.
+
 The ID stays out of message content and model schemas. Startup context and
 automatic skill banners have no invocation ID. Each automatic skill and each
 recovery prompt emits its own tool lifecycle.
