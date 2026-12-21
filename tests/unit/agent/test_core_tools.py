@@ -45,6 +45,7 @@ def test_prompt_user_at_start_skips_if_assistant_present():
     )
     assert result.value == ""
     assert result.truncation == NO_MESSAGE
+    assert result.tool_telemetry.input_outcome is None
 
 
 def test_prompt_user_at_start_returns_interaction_reply(bind_user_io):
@@ -52,6 +53,7 @@ def test_prompt_user_at_start_returns_interaction_reply(bind_user_io):
     io = bind_user_io([Str(value="from user")])
     out = tool(input=Str(value="question"), messages=[])
     assert out.value == "from user"
+    assert out.tool_telemetry.input_outcome == "replied"
     assert io.prompts == ["m"]
 
 

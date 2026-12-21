@@ -180,8 +180,9 @@ def test_subagents_that_do_not_start_are_reported_to_the_parent(
 def test_subagents_save_their_conversations_next_to_their_owner(
     tmp_path: Path,
 ) -> None:
-    owner = PersistenceSink(tmp_path / "parent")
-    owner.custom_metadata = {"project_id": "test"}
+    owner = PersistenceSink.for_path(
+        tmp_path / "parent", custom_metadata={"project_id": "test"}
+    )
     owner_sinks = (owner,)
     team = SubagentsContext(name="searcher", pipe=EventPipe(event_sinks=owner_sinks))
 

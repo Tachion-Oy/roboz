@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
 from roboz.models._fields import RuntimeModel, RuntimeOnly
+from roboz.models._telemetry import ToolTelemetry
 from roboz.models.truncation import DEFAULT, TruncationSpec
 
 if TYPE_CHECKING:
@@ -156,6 +157,10 @@ class Image(BaseModel):
 
 class AgentBaseModel(RuntimeModel):
     """Runtime metadata shared by values moving through an agent run."""
+
+    tool_telemetry: Annotated[ToolTelemetry, RuntimeOnly()] = Field(
+        default=ToolTelemetry(), exclude=True
+    )
 
     truncation: Annotated[TruncationSpec, RuntimeOnly()] = Field(default=DEFAULT)
     message_kind: Annotated[MessageKind | None, RuntimeOnly()] = None

@@ -78,6 +78,7 @@ class ToolInvocationObserver:
                 ),
                 _OUTPUT_TYPE_KEY: type(output).__name__,
                 _OUTPUT_CHARS_KEY: output_chars,
+                **output.tool_telemetry.model_dump(exclude_none=True),
             },
         )
         return output

@@ -2,7 +2,7 @@
 
 from pydantic import ConfigDict, Field, field_validator
 
-from roboz.models import All, Message, Role, Str, StrImage
+from roboz.models import All, Message, Role, Str, StrImage, ToolTelemetry
 from roboz.models.truncation import NO_MESSAGE
 from roboz.runtime.io import interact_with_user
 from roboz.tooling.decorators import factory
@@ -35,6 +35,12 @@ class PromptUser(Str):
         return value
 
 
+def _result(reply: Str | StrImage | None, fallback: str) -> Str | StrImage:
+    if reply is None:
+        return Str(value=fallback, tool_telemetry=ToolTelemetry(input_outcome="timed_out"))
+    return reply.model_copy(update={"tool_telemetry": ToolTelemetry(input_outcome="replied")})
+
+
 @factory
 def prompt_user(input: PromptUser, messages: list[Message], ctx: str) -> Str | StrImage:
     """Send the user a message and wait for their reply.
@@ -45,7 +51,7 @@ def prompt_user(input: PromptUser, messages: list[Message], ctx: str) -> Str | S
     reply = interact_with_user(
         input.value, with_reply=True, timeout=input.timeout_seconds, accepts_images=True
     )
-    return Str(value=ctx) if reply is None else reply
+    return _result(reply, ctx)
 
 
 @factory
@@ -64,4 +70,4 @@ def prompt_user_at_start(input: All, messages: list[Message], ctx: str) -> Str |
     if any([m.role == Role.ASSISTANT for m in messages]):
         return Str(value="", truncation=NO_MESSAGE)
     reply = interact_with_user(ctx, with_reply=True, accepts_images=True)
-    return Str(value=NO_REPLY) if reply is None else reply
+    return _result(reply, NO_REPLY)

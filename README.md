@@ -479,6 +479,15 @@ produced it. The action it requests runs under a new ID. Each model call keeps
 its own `call_id` across provider retries. Pass the agent's pipe to helper calls
 to include them. Calls outside a tool have no invocation ID.
 
+All tool results share a typed `ToolTelemetry` contract. The observer adds
+only populated fields from `result.tool_telemetry` to the success event.
+The `RuntimeOnly` marker excludes telemetry from tool schemas and model
+messages. It is also excluded from serialized payloads passed to chained tools.
+
+Completed user prompts record `input_outcome` (`replied` or `timed_out`) on
+the successful tool event. The fallback text alone cannot distinguish a
+timeout from someone typing the same text. This field is runtime-only.
+
 The ID stays out of message content and model schemas. Startup context and
 automatic skill banners have no invocation ID. Each automatic skill and each
 recovery prompt emits its own tool lifecycle.
@@ -852,7 +861,8 @@ Migration: replace `get_pdf_tool(ctx)` and `pdf_skill(ctx)` with
 Each run records its launch type (`root`, `nested`, `background` or `subagent`)
 and family under `metadata.custom.agent_type` and `metadata.custom.agent_family`.
 Parallel workers share the team name as their family. Other agents use their
-own name. Hosts can supply string labels on `PersistenceSink.custom_metadata`.
+own name. Hosts can pass string labels through the `PersistenceSink` constructor’s
+`custom_metadata` argument.
 Parallel workers inherit these labels. Keep secrets out of persisted metadata.
 
 `PersistenceSink` writes v6 JSON. Message rows carry a nullable `tool_call_id`.

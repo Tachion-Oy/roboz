@@ -1,5 +1,6 @@
 """Public data models shared across Roboz subsystems."""
 
+from roboz.models._telemetry import ToolTelemetry
 from roboz.models.core import (
     BOOTSTRAP_MESSAGE_KINDS,
     AgentBaseModel,
@@ -73,6 +74,7 @@ __all__ = [
     "Strs",
     "AgentMode",
     "AgentType",
+    "ToolTelemetry",
     "Truncation",
     "TruncationSpec",
     "filter_messages",

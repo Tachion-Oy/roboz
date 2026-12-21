@@ -118,11 +118,12 @@ class PersistenceSink:
         data_path: Path,
         *,
         detail_predicate: PersistenceDetailPredicate | None = None,
+        custom_metadata: Mapping[str, str] | None = None,
     ):
-        """Initialize a sink rooted at a directory with an optional detail filter."""
+        """Initialize a log sink with optional detail filtering and host labels."""
         if data_path.exists() and not data_path.is_dir():
             raise ValueError("data_path must be a folder")
-        self.custom_metadata: Mapping[str, str] = {}
+        self.custom_metadata: Mapping[str, str] = dict(custom_metadata or {})
         self._data_path = data_path
         self._detail_predicate = detail_predicate
         self.conversations_location: Path | None = None
@@ -134,12 +135,13 @@ class PersistenceSink:
         data_path: Path,
         *,
         detail_predicate: PersistenceDetailPredicate | None = None,
+        custom_metadata: Mapping[str, str] | None = None,
     ) -> "PersistenceSink":
-        """Create a sink, optionally filtering message/runtime details.
+        """Create a sink with optional host labels and message/runtime filtering.
 
         Run lifecycle events always persist so status remains authoritative.
         """
-        return cls(data_path, detail_predicate=detail_predicate)
+        return cls(data_path, detail_predicate=detail_predicate, custom_metadata=custom_metadata)
 
     @property
     def data_path(self) -> Path:

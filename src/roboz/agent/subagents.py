@@ -166,10 +166,10 @@ def control_subagents(
     def member_sinks(name: str) -> list[PersistenceSink]:
         if owner_logs is None:
             return []
-        sink = PersistenceSink(owner_logs.parent / name)
-        if owner_sink is not None:
-            sink.custom_metadata = dict(owner_sink.custom_metadata)
-        return [sink]
+        return [PersistenceSink(
+            owner_logs.parent / name,
+            custom_metadata=owner_sink.custom_metadata if owner_sink else None,
+        )]
 
     def announce(name: str, event: PipeEvent) -> None:
         if isinstance(event, RunLifecycleEvent) and event.kind == "stopped":

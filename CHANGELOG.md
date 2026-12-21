@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.35.0 - 2026-12-21
+
+- Record agent type and family on conversation logs. Hosts can supply their own
+  labels via the persistence sink when starting a run.
+- Record whether a user answered a prompt or the runtime supplied a timeout
+  fallback. Tool telemetry stays out of agent context.
+
 ## 0.34.1 - 2026-12-21
 
 - When the previous conversation was cancelled, `startup_memory` skips its
