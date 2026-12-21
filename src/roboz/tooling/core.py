@@ -8,7 +8,7 @@ from logging import getLogger
 from typing import Any, Callable, Sequence, Type, get_type_hints
 
 from roboz._naming import validate_public_name
-from roboz.models import Empty, Invoke, Message, Stop
+from roboz.models import Empty, Invoke, Message, Stop, ToolType
 from roboz.models._schema import get_constituent_types
 from roboz.tooling._protocols import FactoryToolFuncProtocol, ToolFuncProtocol
 from roboz.tooling.context import Materializable
@@ -55,6 +55,13 @@ class Tool[TInput: Empty, TOutput: Empty | Invoke | Stop]:
         self.chain(chained_to=chained_to, chain_condition=chain_condition)
         self._id = _id if _id is not None else str(uuid.uuid4())
         self._context = _context
+
+    @property
+    def tool_type(self) -> ToolType:
+        """Classify this tool by its scheduling flag and current chain parents."""
+        if self.default:
+            return ToolType.DEFAULT
+        return ToolType.PASSIVE if self.chained_to else ToolType.ACTIVE
 
     @property
     def name(self) -> str:

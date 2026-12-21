@@ -33,6 +33,7 @@ from roboz.models import (
     Role,
     Stop,
     Str,
+    ToolType,
 )
 from roboz.models._schema import messages_scrubber
 from roboz.models.truncation import ERROR_RETRY, NO_MESSAGE, Severity
@@ -281,6 +282,7 @@ def test_invoke_llm_cancelled_error_finalizes_run_cancelled(
     assert data["ended_at"] is not None
     started, cancelled = data["runtime_events"][-2:]
     assert cancelled["kind"] == "cancelled"
+    assert started["data"]["tool_type"] == cancelled["data"]["tool_type"] == "active"
     assert started["data"]["tool_call_id"] == cancelled["data"]["tool_call_id"]
     assert agent.pipe.running_tool is None
     after = Message(role=Role.USER, content="after cancellation")
@@ -359,9 +361,11 @@ def test_invoke_cancelled_during_message_stream_is_not_reported_as_success() -> 
 
 def test_invoke_interrupt_prompts_user_and_resumes(bind_user_io) -> None:
     call_counts["raise_interrupted_once"].clear()
+    events = []
     io = bind_user_io([Str(value="detour reply")])
     agent = Agent(
         name="interrupt_resume_run",
+        event_sinks=[events.append],
         tools=[raise_interrupted_once, stop],
         system_prompt="system",
         agent_endpoint=MockLLMEndpoint(
@@ -411,6 +415,10 @@ def test_invoke_interrupt_prompts_user_and_resumes(bind_user_io) -> None:
     interrupted_id = messages[marker_index].tool_call_id
     recovery_id = messages[follow_up_replies[0][0]].tool_call_id
     assert interrupted_id and recovery_id and interrupted_id != recovery_id
+    assert [
+        event.data["tool_type"] for event in events if isinstance(event, RuntimeEvent)
+        and event.category == "tool" and event.kind == "interrupted"
+    ] == [ToolType.ACTIVE]
 
 
 def test_invoke_provider_request_error_prompts_user_and_resumes(
@@ -449,13 +457,17 @@ def test_invoke_provider_request_error_prompts_user_and_resumes(
     assert failure["level"] == "warning"
     assert failure["data"]["error_kind"] == "auth"
     failed_id = failure["data"]["tool_call_id"]
+    assert [
+        event["data"]["tool_type"] for event in data["runtime_events"]
+        if event["category"] == "tool" and event["kind"] == "failed"
+    ] == ["default"]
     assert notice["data"]["tool_call_id"] == failed_id
     prompt = next(message for message in messages if message.caller == "prompt_user")
     assert prompt.tool_call_id and prompt.tool_call_id != failed_id
     assert [
-        event["kind"] for event in data["runtime_events"]
+        (event["kind"], event["data"]["tool_type"]) for event in data["runtime_events"]
         if event["data"].get("tool_call_id") == prompt.tool_call_id
-    ] == ["started", "succeeded"]
+    ] == [("started", "active"), ("succeeded", "active")]
     assert notice["level"] == "error"
     assert notice["message"] == (
         "The request to mock/mock failed: the provider rejected the API key. "
@@ -1317,6 +1329,11 @@ def test_auto_load_skills_emit_structured_kinds(agent):
     ids = [data["tool_call_id"] for data in starts]
     assert len(set(ids)) == len(ids)
     assert starts[0]["tool"] == "test_auto_skill"
+    assert starts[0]["tool_type"] == ToolType.ACTIVE
+    assert {data["tool_type"] for data in starts if data["tool"] == "default_tool"} == {
+        ToolType.DEFAULT
+    }
+    assert "tool_type" not in json.dumps(messages_scrubber(messages))
     assert [m.tool_call_id for m in messages] == [None, None, *ids]
     user_payloads: list[tuple[Message, dict]] = []
     for message in messages:

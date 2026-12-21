@@ -479,6 +479,11 @@ produced it. The action it requests runs under a new ID. Each model call keeps
 its own `call_id` across provider retries. Pass the agent's pipe to helper calls
 to include them. Calls outside a tool have no invocation ID.
 
+Every tool start and outcome records `event.data["tool_type"]` using
+`roboz.models.ToolType`. Scheduled defaults (including `prompt_llm`) are
+`default`, downstream tools with chain parents are `passive`, and other
+tools are `active`. This runtime metadata stays out of prompts and tool schemas.
+
 All tool results share a typed `ToolTelemetry` contract. The observer adds
 only populated fields from `result.tool_telemetry` to the success event.
 The `RuntimeOnly` marker excludes telemetry from tool schemas and model

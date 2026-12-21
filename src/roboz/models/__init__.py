@@ -27,6 +27,7 @@ from roboz.models.core import (
     Str,
     StrImage,
     Strs,
+    ToolType,
 )
 from roboz.models.messages import filter_messages, render_content
 from roboz.models.truncation import (
@@ -75,6 +76,7 @@ __all__ = [
     "AgentMode",
     "AgentType",
     "ToolTelemetry",
+    "ToolType",
     "Truncation",
     "TruncationSpec",
     "filter_messages",

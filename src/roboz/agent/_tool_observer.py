@@ -12,7 +12,7 @@ from roboz.exceptions import (
     LLMProviderRequestError,
     StopAgent,
 )
-from roboz.models import Empty, Invoke, Message, RuntimeObservation, Stop
+from roboz.models import Empty, Invoke, Message, RuntimeObservation, Stop, ToolType
 from roboz.runtime._logging import LogScalar, log_with_data
 from roboz.runtime.observability import (
     LifecycleKind,
@@ -28,6 +28,7 @@ logger = getLogger(__name__)
 
 _AGENT_KEY: Final[str] = "agent"
 _TOOL_KEY: Final[str] = "tool"
+_TOOL_TYPE_KEY: Final[str] = "tool_type"
 _DURATION_MS_KEY: Final[str] = "duration_ms"
 _OUTPUT_TYPE_KEY: Final[str] = "output_type"
 _OUTPUT_CHARS_KEY: Final[str] = "output_chars"
@@ -53,9 +54,11 @@ class ToolInvocationObserver:
         input: Invoke | Empty,
         messages: list[Message],
     ) -> Invoke | Empty | Stop:
+        tool_type = tool.tool_type
         started = time.monotonic()
         self._emit(
             tool=tool,
+            tool_type=tool_type,
             kind=LifecycleKind.STARTED,
             level=RuntimeEventLevel.INFO,
             message="Tool call started",
@@ -63,12 +66,13 @@ class ToolInvocationObserver:
         try:
             output = tool(input, messages)
         except (Exception, KeyboardInterrupt) as error:
-            self._emit_failure(tool=tool, error=error, started=started)
+            self._emit_failure(tool=tool, tool_type=tool_type, error=error, started=started)
             raise
 
         output_chars = len(output.model_dump_json())
         self._emit(
             tool=tool,
+            tool_type=tool_type,
             kind=LifecycleKind.SUCCEEDED,
             level=RuntimeEventLevel.INFO,
             message="Tool call succeeded",
@@ -87,12 +91,14 @@ class ToolInvocationObserver:
         self,
         *,
         tool: Tool[Any, Any],
+        tool_type: ToolType,
         error: BaseException,
         started: float,
     ) -> None:
         failure = _failure_for(error)
         self._emit(
             tool=tool,
+            tool_type=tool_type,
             kind=failure.kind,
             level=failure.level,
             message=f"Tool call {failure.kind}",
@@ -108,12 +114,13 @@ class ToolInvocationObserver:
         self,
         *,
         tool: Tool[Any, Any],
+        tool_type: ToolType,
         kind: RuntimeEventKind,
         level: RuntimeEventLevel,
         message: str,
         data: dict[str, object] | None = None,
     ) -> None:
-        observation = {_TOOL_KEY: tool.name, **(data or {})}
+        observation = {_TOOL_KEY: tool.name, _TOOL_TYPE_KEY: tool_type, **(data or {})}
         log_data: dict[str, LogScalar] = {_AGENT_KEY: self._agent_name}
         log_data.update(
             (key, value)
