@@ -304,13 +304,14 @@ def test_populated_runtime_metadata_survives_storage_but_stays_out_of_agent_payl
     }
     output = model.model_validate(payload | metadata)
     message = get_finalized_message(output, schema_scrub_test_tool)
+    message.tool_call_id = "tool-1"
     expected_caller = None if role == Role.ASSISTANT else schema_scrub_test_tool.name
 
     assert json.loads(message.content) == payload
     assert message.caller == expected_caller
     assert message.model_dump(mode="json", exclude={"timestamp"}) == {
         "role": role, "content": message.content, "images": [],
-        "caller": expected_caller, **metadata,
+        "caller": expected_caller, "tool_call_id": "tool-1", **metadata,
     }
     assert messages_scrubber([message]) == [{
         "role": role, "content": render_content(message), "images": [],

@@ -278,7 +278,7 @@ def test_truncation_keeps_or_removes_whole_images(severity):
 @pytest.mark.parametrize("role", [Role.USER, Role.ASSISTANT])
 def test_image_logs_store_only_names(role):
     message = Message(
-        role=role, content="Inspect",
+        role=role, content="Inspect", tool_call_id="inspect-1",
         images=[
             Image.from_bytes(b"named bytes", media_type="image/png", name="uploads/chart.png"),
             Image(url="https://example.com/photos/chart.jpg?token=secret"),
@@ -297,6 +297,6 @@ def test_image_logs_store_only_names(role):
     assert "images" not in json.loads(serialized)["messages"][0]
     assert message == original
     restored = ConversationRun.model_validate_json(serialized)
-    assert restored.schema_version == 5
+    assert restored.schema_version == 6
     assert restored.messages[0].image_names == ["chart.png", "chart.jpg", "image-3"]
     assert logged_row_to_message(restored.messages[0]) == message.model_copy(update={"images": []})

@@ -51,6 +51,7 @@ class LoggedMessageRow(BaseModel):
     role: Role
     content: str
     caller: str | None = None
+    tool_call_id: str | None = None
     image_names: list[str] = Field(default_factory=list)
     truncation: TruncationSpec
     message_kind: MessageKind | None = None
@@ -81,7 +82,7 @@ class ConversationRun(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    schema_version: Literal[5] = 5
+    schema_version: Literal[6] = 6
     conversation_id: str
     agent_name: str
     parent_conversation_id: str | None = None
@@ -132,6 +133,7 @@ def message_to_logged_row(
         role=message.role,
         content=_logged_content(message.content),
         caller=message.caller,
+        tool_call_id=message.tool_call_id,
         image_names=[
             image.filename or f"image-{index}"
             for index, image in enumerate(message.images, start=1)
@@ -151,6 +153,7 @@ def logged_row_to_message(row: LoggedMessageRow) -> Message:
         role=row.role,
         content=row.content,
         caller=row.caller,
+        tool_call_id=row.tool_call_id,
         timestamp=datetime.fromisoformat(row.created_at),
         truncation=row.truncation,
         message_kind=row.message_kind,
