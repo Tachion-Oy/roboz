@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -122,6 +122,7 @@ class PersistenceSink:
         """Initialize a sink rooted at a directory with an optional detail filter."""
         if data_path.exists() and not data_path.is_dir():
             raise ValueError("data_path must be a folder")
+        self.custom_metadata: Mapping[str, str] = {}
         self._data_path = data_path
         self._detail_predicate = detail_predicate
         self.conversations_location: Path | None = None
@@ -182,7 +183,14 @@ class PersistenceSink:
             conversation_id=cid,
             agent_name=event.agent_name,
             started_at=utc_iso_z(started),
-            metadata=RunMetadata(agent_description=event.agent_description),
+            metadata=RunMetadata(
+                agent_description=event.agent_description,
+                custom={
+                    **self.custom_metadata,
+                    "agent_type": event.agent_type,
+                    "agent_family": event.agent_family or event.agent_name,
+                },
+            ),
         )
         self._write_run(self.conversations_location)
         mark_conversation_active(

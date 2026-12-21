@@ -40,6 +40,7 @@ class BackgroundAgentContext(HasExternalDependencies):
     """Agent and caller-owned background state, fresh for each new context."""
 
     agent: Agent
+    team_name: str | None = None
     state: BackgroundAgentState = field(default_factory=BackgroundAgentState)
 
     def external_dependencies(self) -> tuple[ExternalDependency, ...]:
@@ -75,7 +76,8 @@ def _invoke_agent(ctx: BackgroundAgentContext) -> None:
         threading.current_thread().name,
     )
     try:
-        agent.invoke()
+        with agent.pipe.background_run(ctx.team_name):
+            agent.invoke()
     except Exception as error:  # noqa: BLE001
         logger.error(
             "Background agent failed (name=%s, error_type=%s)",

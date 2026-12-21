@@ -38,7 +38,7 @@ from roboz.runtime.events import (
 )
 from roboz.runtime._external import ControlSignal
 from roboz.runtime.persistence import RunStatus
-from roboz.models import Role
+from roboz.models import AgentType, Role
 
 
 def _get_active_agent_stack() -> tuple[str, ...]:
@@ -84,6 +84,8 @@ class EventPipe:
         self._sinks: list[EventSink] = []
         self._sinks_lock = Lock()
         self._current_agent_name = "unknown"
+        self._agent_type = AgentType.ROOT
+        self._agent_family: str | None = None
         self._current_agent_description: str | None = None
         self._current_api_name: str | None = None
         self._current_model_name: str | None = None
@@ -124,6 +126,17 @@ class EventPipe:
                 return sink_data_path
         return None
 
+    @contextmanager
+    def background_run(self, team_name: str | None) -> Iterator[None]:
+        """Scope the launch identity to this background invocation."""
+        previous = self._agent_type, self._agent_family
+        self._agent_type = AgentType.SUBAGENT if team_name else AgentType.BACKGROUND
+        self._agent_family = team_name
+        try:
+            yield
+        finally:
+            self._agent_type, self._agent_family = previous
+
     def initialize(
         self,
         *,
@@ -157,6 +170,8 @@ class EventPipe:
         self._sequence += 1
         stack_before = _get_active_agent_stack()
         parent_agent_name = stack_before[-1] if stack_before else None
+        if self._agent_type in (AgentType.ROOT, AgentType.NESTED):
+            self._agent_type = AgentType.NESTED if parent_agent_name else AgentType.ROOT
         log_data: dict[str, LogScalar] = {
             _AGENT_KEY: self._current_agent_name,
             _PARENT_KEY: parent_agent_name,
@@ -184,6 +199,8 @@ class EventPipe:
                 sequence=self._sequence,
                 agent_description=self._current_agent_description,
                 parent_agent_name=parent_agent_name,
+                agent_type=self._agent_type,
+                agent_family=self._agent_family or self._current_agent_name,
                 api_name=api_name,
                 model_name=model_name,
                 max_context_tokens=max_context_tokens,
@@ -216,6 +233,8 @@ class EventPipe:
                 sequence=self._sequence,
                 agent_description=self._current_agent_description,
                 parent_agent_name=parent_agent_name,
+                agent_type=self._agent_type,
+                agent_family=self._agent_family or self._current_agent_name,
                 status=status,
                 api_name=self._current_api_name,
                 model_name=self._current_model_name,

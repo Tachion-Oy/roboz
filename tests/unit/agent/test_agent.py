@@ -1524,7 +1524,9 @@ def test_agent_info(tmp_path):
 
 
 def test_nested_agent_has_independent_tool_invocations():
+    events = []
     child = Agent(
+        event_sinks=[events.append],
         name="child",
         tools=[stop],
         system_prompt="child prompt",
@@ -1543,6 +1545,8 @@ def test_nested_agent_has_independent_tool_invocations():
         tools=[delegate],
     )
     _, [result] = parent.invoke()
+    assert events[0].agent_type == events[-1].agent_type == "nested"
+    assert events[0].agent_family == "child"
     system, action, reply = child_messages
     assert system.tool_call_id is None
     ids = {action.tool_call_id, reply.tool_call_id, result.tool_call_id}

@@ -12,7 +12,7 @@ from roboz.runtime.observability import (
     RuntimeEventLevel,
 )
 from roboz.runtime.persistence.schema import RunStatus
-from roboz.models import Role
+from roboz.models import AgentType, Role
 
 
 @dataclass(frozen=True)
@@ -39,6 +39,8 @@ class RunLifecycleEvent:
     max_context_tokens: int | None = None
     temperature: float | None = None
     output_format: Literal["text", "json"] | None = None
+    agent_type: AgentType = AgentType.ROOT
+    agent_family: str | None = None
 
 
 @dataclass(frozen=True)

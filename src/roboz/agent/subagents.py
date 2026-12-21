@@ -19,7 +19,7 @@ from roboz.dependencies import ExternalDependency, dedupe_external_dependencies
 from roboz.models import AgentMode, Empty, Message, Str, Strs
 from roboz.runtime.events import PipeEvent, RunLifecycleEvent
 from roboz.runtime.pipe import EventPipe
-from roboz.runtime.sinks import default_event_sinks
+from roboz.runtime.sinks import PersistenceSink
 from roboz.skill import Skill
 from roboz.tooling.context import HasExternalDependencies
 from roboz.tooling.core import Tool
@@ -159,6 +159,17 @@ def control_subagents(
     names = [f"{ctx.name}_{number}" for number in range(1, len(input.subgoals) + 1)]
     roster = [f"{name}: {goal}" for name, goal in zip(names, input.subgoals)]
     owner_logs = ctx.pipe.data_path
+    owner_sink = next(
+        (sink for sink in ctx.pipe.event_sinks if isinstance(sink, PersistenceSink)), None
+    )
+
+    def member_sinks(name: str) -> list[PersistenceSink]:
+        if owner_logs is None:
+            return []
+        sink = PersistenceSink(owner_logs.parent / name)
+        if owner_sink is not None:
+            sink.custom_metadata = dict(owner_sink.custom_metadata)
+        return [sink]
 
     def announce(name: str, event: PipeEvent) -> None:
         if isinstance(event, RunLifecycleEvent) and event.kind == "stopped":
@@ -167,6 +178,7 @@ def control_subagents(
     share = share_note(ctx)
     ctx.team = [
         BackgroundAgentContext(
+            team_name=ctx.name,
             agent=Agent(
                 name=name,
                 mode=AgentMode.AUTONOMOUS,
@@ -178,10 +190,7 @@ def control_subagents(
                 skills=ctx.skills,
                 event_sinks=[
                     partial(announce, name),
-                    *default_event_sinks(
-                        data_path=owner_logs and owner_logs.parent / name,
-                        include_cli=False,
-                    ),
+                    *member_sinks(name),
                 ],
             )
         )
