@@ -1,4 +1,4 @@
-"""A new conversation starts with everything the previous ones left behind."""
+"""A new conversation starts with project memory and relevant pending snapshots."""
 
 import json
 import re
@@ -76,6 +76,23 @@ def test_every_snapshot_is_returned_before_the_first_memory(sandbox: Sandbox) ->
     assert startup_memory(sandbox, _AGENT) == (sandbox.project_memory_dir(), snapshot)
 
 
+def test_startup_skips_only_snapshots_of_the_cancelled_conversation(
+    sandbox: Sandbox,
+) -> None:
+    log = _conversation(sandbox, status=RunStatus.CANCELLED)
+    snapshots = sandbox.project_snapshots_dir()
+    _write(snapshots / log.stem, minute=1, text="Finish the draft.")
+    unrelated = _write(snapshots / "other", minute=2)
+    _write(snapshots / log.stem, minute=3, text="The draft is still unfinished.")
+
+    *paths, note = startup_memory(sandbox, _AGENT)
+
+    assert paths == [sandbox.project_memory_dir(), unrelated]
+    assert isinstance(note, str)
+    assert "cancelled" in note
+    assert "Do not resume" in note
+
+
 def test_crash_note_names_the_log_and_what_is_covered(sandbox: Sandbox) -> None:
     log = _crash(sandbox, Message(role=Role.USER, content="hello"))
 
@@ -84,8 +101,9 @@ def test_crash_note_names_the_log_and_what_is_covered(sandbox: Sandbox) -> None:
     assert log.relative_to(sandbox.resolved_root).as_posix() in note
     assert "None of it is in memory or the snapshots, only in its log" in note
 
-    _write(sandbox.project_snapshots_dir() / log.stem, minute=1, covered=41)
-    note = startup_memory(sandbox, _AGENT)[-1]
+    snapshot = _write(sandbox.project_snapshots_dir() / log.stem, minute=1, covered=41)
+    *paths, note = startup_memory(sandbox, _AGENT)
+    assert snapshot in paths
     assert isinstance(note, str)
     assert "cover it up to sequence number 41;" in note
 
@@ -188,9 +206,11 @@ def test_searches_after_an_ended_conversation_cover_its_whole_log(
         ),
         status=status,
     )
-    _write(sandbox.project_snapshots_dir() / log.stem, minute=1, covered=99)
+    snapshot = _write(sandbox.project_snapshots_dir() / log.stem, minute=1, covered=99)
 
-    note = startup_memory(sandbox, _AGENT)[-1]
+    *paths, note = startup_memory(sandbox, _AGENT)
+    if status != RunStatus.CANCELLED:
+        assert snapshot in paths
     assert isinstance(note, str)
     assert log.relative_to(sandbox.resolved_root).as_posix() in note
     assert "crashed" not in note and "unexpectedly" not in note

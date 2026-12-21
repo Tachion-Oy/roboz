@@ -45,8 +45,9 @@ are in folders by agent, year, month and day in UTC.
 def startup_memory(sandbox: Sandbox, agent_name: str) -> tuple[Path | str, ...]:
     """Return initial messages that bring a new conversation up to date.
 
-    They are the memory folder, the snapshots not yet in memory, and a note on
-    searching the log of ``agent_name``'s previous conversation.
+    Include the memory folder, pending snapshots, and a note on searching the
+    log of ``agent_name``'s previous conversation. If it was cancelled, omit
+    its snapshots.
     """
     memory_root = sandbox.project_memory_dir()
     snapshot_root = sandbox.project_snapshots_dir()
@@ -60,7 +61,14 @@ def startup_memory(sandbox: Sandbox, agent_name: str) -> tuple[Path | str, ...]:
     opening = f"It started at {run.started_at}. Its log"
     printed = "the whole conversation"
     missing = "[0-9]+"
-    if run.status is RunStatus.RUNNING:
+    if run.status is RunStatus.CANCELLED:
+        waiting = [path for path in waiting if path.parent.name != run.conversation_id]
+        heading = "The previous conversation was cancelled"
+        opening = (
+            f"It started at {run.started_at}. Do not resume its unfinished work "
+            "unless the user asks you to. Its log"
+        )
+    elif run.status is RunStatus.RUNNING:
         heading = "The previous conversation crashed"
         printed = "only what memory and the snapshots lack"
         coverage = _NOT_COVERED
