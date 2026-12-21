@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from roboz.models import render_content
 from roboz.llm._truncation import (
     TRUNCATED_PLACEHOLDER,
+    estimate_conversation_tokens,
     get_truncated_messages_for_context,
     select_truncation,
 )
@@ -30,9 +31,11 @@ from roboz.models import (
 from roboz.models._serialization import get_finalized_message
 from roboz.models.truncation import (
     DEFAULT,
+    ERROR_RETRY,
     GRADED,
     GRADED_REMOVE_DISTANCE,
     GRADED_STUB_DISTANCE,
+    NO_MESSAGE,
     NO_TRUNCATION,
     Severity,
     Truncation,
@@ -261,6 +264,39 @@ def test_pathstr_light() -> None:
     data = json.loads(result[0].content)
     assert "..." in data.get("value", "")
     assert len(data.get("value", "")) <= LIGHT_MAX_CHARS + 20
+
+
+def test_only_context_eligible_messages_age_errors() -> None:
+    error = Message(role=Role.ERROR, content="validation failed", truncation=ERROR_RETRY)
+    hidden = Message(role=Role.USER, content="internal", truncation=NO_MESSAGE)
+    reply = Message(role=Role.ASSISTANT, content="retry")
+    messages = [error] + [hidden] * 94 + [reply] * 6
+
+    assert get_truncated_messages_for_context(messages) == [error] + [reply] * 6
+    assert estimate_conversation_tokens(messages) == estimate_conversation_tokens(
+        [error] + [reply] * 6
+    )
+
+    messages.extend([reply] * 93)
+    assert get_truncated_messages_for_context(messages)[0] == error
+    messages.append(reply)
+    assert get_truncated_messages_for_context(messages) == [reply] * 100
+    assert messages[:95] == [error] + [hidden] * 94
+
+
+def test_graded_age_counts_expired_messages_but_skips_hidden_rules() -> None:
+    first = _huge_value_message(GRADED, value_len=8)
+    hidden = Message(role=Role.USER, content="hidden", truncation=[NO_MESSAGE])
+    temporary = Message(
+        role=Role.USER, content="temporary",
+        truncation=Truncation(threshold=1, severity=Severity.REMOVE),
+    )
+    reply = Message(role=Role.USER, content="reply")
+    messages = [first, hidden, temporary] + [reply] * (GRADED_STUB_DISTANCE - 2)
+
+    assert get_truncated_messages_for_context(messages)[0] == first
+    messages.append(reply)
+    assert TRUNCATED_PLACEHOLDER in get_truncated_messages_for_context(messages)[0].content
 
 
 def test_empty_messages() -> None:
