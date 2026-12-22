@@ -190,4 +190,5 @@ QUOTES: Final[list[str]] = [
     "I bent my Wookiee.",
     "There's a crayon in my brain.",
     "I just think they're neat.",
+    "The waiting game sucks. Let's play Hungry Hungry Hippos.",
 ]

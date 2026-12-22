@@ -29,11 +29,13 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.12.10"
+          python-version: ${{ matrix.python }}
       - name: Install native file-command test dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y ripgrep libglib2.0-bin zsh
       - run: uv sync --locked --dev
+      - run: uv run python --version | grep -F 'Python ${{ matrix.python }}.'
       - run: >-
           uv run pytest --cov-report=xml:reports/coverage.xml
           --cov-report=json:reports/coverage.json --junitxml=reports/pytest.xml
