@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Startup memory and Librarian snapshots now skip v5 conversation logs.
+
 - Breaking: `get_completion` no longer accepts `active_tools`. Use the agent
   for action selection and `get_completion` for text or model-validated JSON.
 
