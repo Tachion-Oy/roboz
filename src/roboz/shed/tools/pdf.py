@@ -1,13 +1,14 @@
 """Read PDF text and optionally its images or rendered pages through a guarded tool."""
 
+from collections.abc import Iterator
+from contextlib import closing
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 from threading import Lock
 from typing import Literal
 
-from PIL.Image import Image as Picture
-# pypdfium2 ships no stubs; pyright infers its types from the sources.
+import png  # pyright: ignore[reportMissingTypeStubs]
 import pypdfium2 as pdfium  # pyright: ignore[reportMissingTypeStubs]
 from pydantic import Field
 from pypdf import PdfReader
@@ -53,10 +54,14 @@ MAX_RENDER_SIDE = 1600
 MAX_RENDER_SCALE = 2.0
 PdfImages = Literal["none", "embedded", "pages"]
 _MIN_IMAGE_SIDE = 64
-_JPEG_MODES = {"L", "RGB"}
-_PNG_MODES = {"1", "L", "LA", "P", "RGB", "RGBA"}
+_JPEG_SPACES = {
+    pdfium.raw.FPDF_COLORSPACE_DEVICEGRAY,
+    pdfium.raw.FPDF_COLORSPACE_DEVICERGB,
+    pdfium.raw.FPDF_COLORSPACE_CALGRAY,
+    pdfium.raw.FPDF_COLORSPACE_CALRGB,
+}
 _SUFFIXES = {JPEG_MEDIA_TYPE: ".jpg", PNG_MEDIA_TYPE: ".png"}
-_DECODE_ERRORS = (OSError, ValueError, KeyError, NotImplementedError, PyPdfError)
+_DECODE_ERRORS = (OSError, ValueError, pdfium.PdfiumError, png.Error)
 _PDFIUM_LOCK = Lock()
 
 
@@ -136,12 +141,10 @@ def _read(
         images: list[Image] = []
         report = IMAGES_NOT_INTERPRETED
         if with_images and input.images != "none":
-            collector = (
-                _EmbeddedImages(reader, input.detail, pipe)
-                if input.images == "embedded"
-                else _RenderedPages(input.path, input.detail, pipe)
-            )
-            report = collector.collect(pages)
+            mode = _EmbeddedImages if input.images == "embedded" else _RenderedPages
+            collector = mode(input.detail, pipe)
+            with _PDFIUM_LOCK, pdfium.PdfDocument(stream) as document:
+                report = collector.collect(document, pages)
             images = collector.images
         output = f"PDF: {total} pages. {report}\n"
         notice = "\n[Text truncated; request a smaller page range.]"
@@ -157,48 +160,94 @@ def _read(
         return output, images
 
 
+def _png_rows(bitmap: pdfium.PdfBitmap) -> Iterator[bytearray]:
+    """Drop row padding and convert PDFium's embedded BGRA pixels to RGBA."""
+    data = memoryview(bitmap.buffer).cast("B")
+    row_bytes = bitmap.width * bitmap.n_channels
+    for y in range(bitmap.height):
+        start = y * bitmap.stride
+        row = bytearray(data[start:start + row_bytes])
+        if bitmap.mode == "BGRA":
+            row[0::4], row[2::4] = row[2::4], row[0::4]
+        yield row
+
+
+def _png(bitmap: pdfium.PdfBitmap) -> bytes:
+    """Encode RGB pages and BGRA images while their PDFium buffers are alive."""
+    match bitmap.mode:
+        case "RGB":
+            mode = "RGB"
+        case "BGRA":
+            mode = "RGBA"
+        case _:
+            raise ValueError(f"unsupported PDF bitmap format: {bitmap.mode}")
+    output = BytesIO()
+    png.from_array(_png_rows(bitmap), mode, {"height": bitmap.height}).write(output)
+    return output.getvalue()
+
+
+def _is_opaque(bitmap: pdfium.PdfBitmap) -> bool:
+    """A PDF soft mask can make a JPEG transparent on the page."""
+    if bitmap.mode != "BGRA":
+        return False
+    alpha = memoryview(bitmap.buffer).cast("B")[3::4].tobytes()
+    return alpha.count(255) == len(alpha)
+
+
 class _EmbeddedImages:
     """Collect distinct embedded images from a page range, up to the cap."""
 
-    def __init__(
-        self, reader: PdfReader, detail: ImageDetail, pipe: EventPipe | None
-    ) -> None:
-        self._reader = reader
+    def __init__(self, detail: ImageDetail, pipe: EventPipe | None) -> None:
         self._detail: ImageDetail = detail
         self._pipe = pipe
         self._seen: set[bytes] = set()
         self._lines: list[str] = []
         self.images: list[Image] = []
 
-    def collect(self, pages: range) -> str:
+    def collect(self, document: pdfium.PdfDocument, pages: range) -> str:
         """Attach images in page order and report every attached or failed one."""
-        slots = (
-            (page, position)
-            for page in pages
-            for position in range(len(self._reader.pages[page].images))
-        )
-        for page, position in slots:
+        for index in pages:
+            with closing(document[index]) as page:
+                if self._collect_page(page, index):
+                    self._lines.append(IMAGE_CAP_NOTICE)
+                    break
+        return "\n".join((f"Attached {len(self.images)} embedded images.", *self._lines))
+
+    def _collect_page(self, page: pdfium.PdfPage, index: int) -> bool:
+        """Return whether a distinct image exceeded the attachment limit."""
+        pictures = (obj for obj in page.get_objects() if isinstance(obj, pdfium.PdfImage))
+        for position, picture in enumerate(pictures):
             if self._pipe is not None:
                 self._pipe.raise_if_cancelled()
             try:
-                encoded = self._extract(page, position)
+                encoded = self._extract(picture)
             except _DECODE_ERRORS as error:
-                self._lines.append(f"- {self._label(page, position)}: could not be read ({error})")
+                self._lines.append(f"- {self._label(index, position)}: could not be read ({error})")
                 continue
             if encoded is None or not self._is_new(encoded[0]):
                 continue
             if len(self.images) == MAX_PDF_IMAGES:
-                self._lines.append(IMAGE_CAP_NOTICE)
-                break
-            self._attach(encoded, page, position)
-        return "\n".join((f"Attached {len(self.images)} embedded images.", *self._lines))
+                return True
+            self._attach(encoded, index, position)
+        return False
 
-    def _extract(self, page: int, position: int) -> tuple[bytes, str] | None:
-        """Decode one embedded image; None for icons too small to be worth attaching."""
-        embedded = self._reader.pages[page].images[position]
-        if self._is_icon(embedded.image):
+    @staticmethod
+    def _extract(picture: pdfium.PdfImage) -> tuple[bytes, str] | None:
+        """Keep compatible JPEGs and render other images at their native resolution."""
+        width, height = picture.get_px_size()
+        if max(width, height) < _MIN_IMAGE_SIDE:
             return None
-        return self._encode(embedded.data, embedded.image)
+        picture.set_matrix(pdfium.PdfMatrix(width, 0, 0, height, 0, 0))
+        bitmap = picture.get_bitmap(render=True, scale_to_original=False)
+        if (
+            picture.get_filters(skip_simple=True) == ["DCTDecode"]
+            and picture.get_metadata().colorspace in _JPEG_SPACES
+            and _is_opaque(bitmap)
+        ):
+            data = bytes(picture.get_data(decode_simple=True))
+            if data.startswith(JPEG_SIGNATURE):
+                return data, JPEG_MEDIA_TYPE
+        return _png(bitmap), PNG_MEDIA_TYPE
 
     def _is_new(self, data: bytes) -> bool:
         """Record the image bytes, reporting whether they had not been seen before."""
@@ -220,45 +269,22 @@ class _EmbeddedImages:
     def _label(page: int, position: int) -> str:
         return f"page {page + 1}, image {position + 1}"
 
-    @staticmethod
-    def _is_icon(picture: Picture | None) -> bool:
-        return picture is not None and max(picture.size) < _MIN_IMAGE_SIDE
-
-    @staticmethod
-    def _encode(data: bytes | None, picture: Picture | None) -> tuple[bytes, str]:
-        """Keep compatible JPEG bytes when available, otherwise encode as PNG."""
-        if picture is None:
-            raise ValueError("unsupported image encoding")
-        if data is not None and data.startswith(JPEG_SIGNATURE) and picture.mode in _JPEG_MODES:
-            return data, JPEG_MEDIA_TYPE
-        if picture.mode not in _PNG_MODES:
-            picture = picture.convert("RGB")
-        buffer = BytesIO()
-        picture.save(buffer, format="PNG")
-        return buffer.getvalue(), PNG_MEDIA_TYPE
-
 
 class _RenderedPages:
     """Render each page of a range as one image, up to the cap."""
 
-    def __init__(self, path: str, detail: ImageDetail, pipe: EventPipe | None) -> None:
-        self._path = path
+    def __init__(self, detail: ImageDetail, pipe: EventPipe | None) -> None:
         self._detail: ImageDetail = detail
         self._pipe = pipe
         self._lines: list[str] = []
         self.images: list[Image] = []
 
-    def collect(self, pages: range) -> str:
+    def collect(self, document: pdfium.PdfDocument, pages: range) -> str:
         """Attach rendered pages in order and report every failed one."""
-        with _PDFIUM_LOCK:
-            document = pdfium.PdfDocument(self._path)
-            try:
-                for index in pages[:MAX_PDF_IMAGES]:
-                    if self._pipe is not None:
-                        self._pipe.raise_if_cancelled()
-                    self._attach(document, index)
-            finally:
-                document.close()
+        for index in pages[:MAX_PDF_IMAGES]:
+            if self._pipe is not None:
+                self._pipe.raise_if_cancelled()
+            self._attach(document, index)
         if len(pages) > MAX_PDF_IMAGES:
             self._lines.append(PAGE_CAP_NOTICE)
         summary = f"Rendered {len(self.images)} pages as images. {PAGES_TAKE_PRECEDENCE}"
@@ -267,7 +293,7 @@ class _RenderedPages:
     def _attach(self, document: pdfium.PdfDocument, index: int) -> None:
         try:
             data = self._render(document, index)
-        except (pdfium.PdfiumError, OSError, ValueError) as error:
+        except _DECODE_ERRORS as error:
             self._lines.append(f"- page {index + 1}: could not be rendered ({error})")
             return
         self.images.append(Image.from_bytes(
@@ -277,20 +303,12 @@ class _RenderedPages:
     @staticmethod
     def _render(document: pdfium.PdfDocument, index: int) -> bytes:
         """Render one page within the size bounds and encode it as PNG."""
-        page = document[index]
-        try:
+        with closing(document[index]) as page:
             width, height = page.get_size()
             scale = min(MAX_RENDER_SCALE, MAX_RENDER_SIDE / max(width, height, 1))
-            # The untyped default scale=1 makes pyright infer int; PDFium takes floats.
-            bitmap = page.render(scale=scale)  # pyright: ignore[reportArgumentType]
-            try:
-                buffer = BytesIO()
-                bitmap.to_pil().save(buffer, format="PNG")
-                return buffer.getvalue()
-            finally:
-                bitmap.close()
-        finally:
-            page.close()
+            bitmap = page.render(scale=scale, rev_byteorder=True)  # pyright: ignore[reportArgumentType]
+            with closing(bitmap):
+                return _png(bitmap)
 
 
 @factory

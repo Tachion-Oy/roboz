@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The PDF tool now uses PDFium for embedded images and PyPNG for PNG output.
+  RoboZ no longer requires Pillow.
+
 ## 0.36.0 - 2026-12-22
 
 - Record `ToolType` on tool starts and outcomes so hosts can distinguish

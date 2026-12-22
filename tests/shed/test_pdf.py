@@ -1,13 +1,14 @@
 """The PDF tool reads text under the existing guards."""
 
 import base64
-from io import BytesIO
 import json
 
+import png
 import pytest
-from PIL import Image as PILImage
 from pypdf import PdfWriter
-from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+from pypdf.generic import (
+    ArrayObject, ByteStringObject, DecodedStreamObject, DictionaryObject, NameObject, NumberObject,
+)
 
 from roboz.deployment import DeployableAgent, SkillLoading
 from roboz.llm import MockLLMEndpoint
@@ -110,28 +111,84 @@ def test_read_errors_are_tool_results(options, tmp_path, kind, expected):
     assert isinstance(result, Str) and expected in result.value
 
 
+RED_JPEG = base64.b64decode(
+    "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRof"
+    "Hh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwh"
+    "MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAAR"
+    "CABAAEADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAA"
+    "AAAAAAAA/8QAFgEBAQEAAAAAAAAAAAAAAAAAAAUH/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/a"
+    "AAwDAQACEQMRAD8AkAEVpgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/9k="
+)
+
+
+def picture(data, size=(64, 64), space=NameObject("/DeviceRGB")):
+    image = DecodedStreamObject()
+    image.update({
+        NameObject("/Type"): NameObject("/XObject"),
+        NameObject("/Subtype"): NameObject("/Image"),
+        NameObject("/Width"): NumberObject(size[0]),
+        NameObject("/Height"): NumberObject(size[1]),
+        NameObject("/BitsPerComponent"): NumberObject(8),
+        NameObject("/ColorSpace"): space,
+    })
+    image.set_data(data)
+    return image
+
+
+def red():
+    image = picture(RED_JPEG)
+    image[NameObject("/Filter")] = NameObject("/DCTDecode")
+    return image
+
+
 def write_image_pdf(path, pictures):
-    pictures[0].save(path, save_all=True, append_images=pictures[1:])
-
-
-def red(size=(120, 90)):
-    return PILImage.new("RGB", size, (200, 30, 30))
+    writer = PdfWriter()
+    for image in pictures:
+        if "/SMask" in image:
+            image[NameObject("/SMask")] = writer._add_object(image["/SMask"])
+        page = writer.add_blank_page(width=120, height=90)
+        page[NameObject("/Resources")] = DictionaryObject({
+            NameObject("/XObject"): DictionaryObject({NameObject("/I"): writer._add_object(image)}),
+        })
+        content = DecodedStreamObject()
+        content.set_data(b"q 30 0 0 20 10 10 cm /I Do Q")
+        page.replace_contents(content)
+    writer.write(path)
 
 
 def test_images_attach_distinct_embedded_pictures(options, tmp_path):
-    palette = PILImage.new("P", (100, 100), 3)
-    write_image_pdf(tmp_path / "figures.pdf", [red(), palette, red(), red((10, 10))])
+    palette = ArrayObject([
+        NameObject("/Indexed"), NameObject("/DeviceRGB"), NumberObject(1),
+        ByteStringObject(b"\x00\x00\x00\x11\x55\x22"),
+    ])
+    indexed = picture(b"\x01" * (101 * 70), (101, 70), palette)
+    icon = picture(bytes(10 * 10 * 3), (10, 10))
+    write_image_pdf(tmp_path / "figures.pdf", [red(), indexed, red(), icon])
     result = invoke(options, path="figures.pdf", images="embedded", detail="low")
     assert isinstance(result, StrImage)
     assert [(image.name, image.detail) for image in result.images] == [
         ("page1-image1.jpg", "low"), ("page2-image1.png", "low"),
     ]
     assert result.images[0].url.startswith(f"data:{JPEG_MEDIA_TYPE};")
+    assert image_bytes(result.images[0]) == RED_JPEG
     assert result.images[1].url.startswith(f"data:{PNG_MEDIA_TYPE};")
+    width, height, rows, _ = decoded(result.images[1])
+    assert (width, height) == (101, 70)
+    assert tuple(next(iter(rows))[:4]) == (17, 85, 34, 255)
+
+
+def test_embedded_jpeg_with_soft_mask_becomes_transparent_png(options, tmp_path):
+    image = red()
+    image[NameObject("/SMask")] = picture(b"\x80" * 64**2, space=NameObject("/DeviceGray"))
+    write_image_pdf(tmp_path / "masked.pdf", [image])
+    [attached] = invoke(options, path="masked.pdf", images="embedded").images
+    assert attached.name == "page1-image1.png"
+    _, _, rows, _ = decoded(attached)
+    assert next(iter(rows))[3] == 128
 
 
 def test_images_stop_at_the_cap(options, tmp_path):
-    pictures = [PILImage.new("RGB", (80, 80), (i * 10, 0, 0)) for i in range(MAX_PDF_IMAGES + 1)]
+    pictures = [picture(bytes([i, 0, 0]) * 64**2) for i in range(MAX_PDF_IMAGES + 1)]
     write_image_pdf(tmp_path / "many.pdf", pictures)
     result = invoke(options, path="many.pdf", images="embedded")
     assert isinstance(result, StrImage) and len(result.images) == MAX_PDF_IMAGES
@@ -175,8 +232,12 @@ def write_vector_chart(path, pages=1, size=(612, 792)):
     writer.write(path)
 
 
+def image_bytes(image):
+    return base64.b64decode(image.url.split(",", 1)[1])
+
+
 def decoded(image):
-    return PILImage.open(BytesIO(base64.b64decode(image.url.split(",", 1)[1])))
+    return png.Reader(bytes=image_bytes(image)).asRGBA8()
 
 
 def test_pages_render_vector_graphics_that_embedded_misses(options, tmp_path):
@@ -188,10 +249,10 @@ def test_pages_render_vector_graphics_that_embedded_misses(options, tmp_path):
     [image] = result.images
     assert (image.name, image.detail) == ("page1.png", "high")
     assert image.url.startswith(f"data:{PNG_MEDIA_TYPE};")
-    picture = decoded(image).convert("RGB")
-    width, height = picture.size
-    assert picture.getpixel((5, height - 5)) == (255, 0, 0)
-    assert picture.getpixel((width - 5, 5)) == (255, 255, 255)
+    _, _, rows, _ = decoded(image)
+    pixels = list(rows)
+    assert tuple(pixels[-1][:4]) == (255, 0, 0, 255)
+    assert tuple(pixels[0][-4:]) == (255, 255, 255, 255)
 
 
 def test_pages_render_only_the_selected_range(options, tmp_path):
@@ -204,7 +265,8 @@ def test_pages_render_only_the_selected_range(options, tmp_path):
 def test_pages_fit_the_render_bound(options, tmp_path, size):
     write_vector_chart(tmp_path / "chart.pdf", size=size)
     [image] = invoke(options, path="chart.pdf", images="pages").images
-    assert max(decoded(image).size) <= MAX_RENDER_SIDE
+    width, height, _, _ = decoded(image)
+    assert max(width, height) <= MAX_RENDER_SIDE
 
 
 def test_pages_stop_at_the_cap(options, tmp_path):

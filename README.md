@@ -831,9 +831,10 @@ Text is always returned. `images` chooses what else is attached, with an
 optional `detail` of `auto`, `low`, or `high`:
 
 - `"none"` (default) attaches nothing.
-- `"embedded"` attaches the pictures stored inside the PDF, such as photos and
-  scanned pages, at their own resolution but without the surrounding page.
-  JPEG images keep their original bytes; other formats are re-encoded as PNG.
+- `"embedded"` uses PDFium to find pictures on the selected pages, such as photos
+  and scans. It attaches them at their own resolution without the surrounding page.
+  Compatible opaque JPEGs keep their original bytes. Other images, including
+  pictures with transparency, are encoded as PNG.
   Images under 64 pixels on both sides and repeated images are skipped. Charts,
   diagrams, and tables drawn as vector graphics are not stored pictures and
   are not attached.
