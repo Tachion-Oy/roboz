@@ -76,7 +76,7 @@ remove the exception then. Local, weekly, manual and release audits still fail
 on every reported vulnerability.
 
 CI also builds and checks distributions, tests independent installations, and
-runs portable core checks. The
+runs portable core checks on Windows. Releases require these checks on macOS too. The
 [verification workflow](.github/workflows/verify.yml) is the source of truth for
 the complete gate. All applicable automated checks, including linting and type
 checking, and the aggregate **CI** check must pass before merging.
