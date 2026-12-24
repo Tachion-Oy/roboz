@@ -27,7 +27,7 @@ def orchestrator(
     initial_messages: Sequence[Path | str] = (),
 ) -> DeployableAgent:
     """Configure the orchestrator for an already-configured sandbox."""
-    sandbox.project_dir()
+    _ = sandbox.project
     agent = DeployableAgent(
         name="orchestrator",
         description="Coordinates ongoing user goals and specialist agents.",

@@ -18,7 +18,7 @@ from roboz.shed.tools.snapshot_conversation_prompts import SnapshotSection
 
 @pytest.fixture
 def historical_log(tmp_path: Path) -> Path:
-    path = Sandbox(tmp_path, scope="project").project_logs_dir() / "writer" / "old.json"
+    path = Sandbox(tmp_path, scope="project").logs / "writer" / "old.json"
     path.parent.mkdir(parents=True)
     stamp = "2026-01-01T00:00:00Z"
     path.write_text(
@@ -87,9 +87,9 @@ def test_memory_and_snapshot_can_use_v5(tmp_path: Path, historical_log: Path) ->
     assert isinstance(note, str) and historical_log.name in note
     ctx = SnapshotConversationsContext(
         endpoint=MockLLMEndpoint([{"value": "\n".join([*SnapshotSection, "Draft."])}]),
-        conversation_root=sandbox.project_logs_dir(),
-        snapshot_root=sandbox.project_snapshots_dir(),
-        memory_root=sandbox.project_memory_dir(),
+        conversation_root=sandbox.logs,
+        snapshot_root=sandbox.snapshots,
+        memory_root=sandbox.memory,
         agent_names={"writer"},
         token_growth_threshold=1,
         max_chars=10_000,

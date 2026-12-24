@@ -355,9 +355,9 @@ class ConversationSnapshots(Capability):
             snapshot_conversations(
                 SnapshotConversationsContext(
                     endpoint=endpoint,
-                    conversation_root=sandbox.project_logs_dir(),
-                    snapshot_root=sandbox.project_snapshots_dir(),
-                    memory_root=sandbox.project_memory_dir(),
+                    conversation_root=sandbox.logs,
+                    snapshot_root=sandbox.snapshots,
+                    memory_root=sandbox.memory,
                     agent_names=set(watched_agent_names),
                     token_growth_threshold=self.token_growth_threshold,
                     max_chars=self.max_chars,
@@ -428,9 +428,9 @@ class MemoryConsolidation(Capability):
             consolidate_memory(
                 ConsolidateMemoryContext(
                     endpoint=endpoint,
-                    snapshot_root=sandbox.project_snapshots_dir(),
-                    memory_root=sandbox.project_memory_dir(),
-                    conversation_root=sandbox.project_logs_dir(),
+                    snapshot_root=sandbox.snapshots,
+                    memory_root=sandbox.memory,
+                    conversation_root=sandbox.logs,
                     agent_names=set(watched_agent_names),
                     min_pending_snapshots=self.min_pending_snapshots,
                     max_pending_age_seconds=self.max_pending_age_seconds,
@@ -470,14 +470,14 @@ class ArtifactRetention(Capability):
         return (
             purge_files(
                 PurgeFilesContext(
-                    folders=[sandbox.project_logs_dir()],
+                    folders=[sandbox.logs],
                     pattern="*.json",
                     max_files=self.max_log_files,
                 )
             ).copy(name=PURGE_LOGS_TOOL_NAME),
             purge_files(
                 PurgeFilesContext(
-                    folders=[sandbox.project_snapshots_dir()],
+                    folders=[sandbox.snapshots],
                     pattern="*.md",
                     max_files=self.max_snapshot_files,
                     prune_empty_directories=True,
@@ -485,7 +485,7 @@ class ArtifactRetention(Capability):
             ).copy(name=PURGE_SNAPSHOTS_TOOL_NAME),
             purge_files(
                 PurgeFilesContext(
-                    folders=[sandbox.project_memory_dir()],
+                    folders=[sandbox.memory],
                     pattern="*.md",
                     max_files=self.max_memory_files,
                 )
@@ -524,7 +524,7 @@ class MaintenanceCadence(Capability):
         return (
             stop_when_watched_agents_inactive(
                 StopWhenWatchedAgentsInactiveContext(
-                    conversation_root=sandbox.project_logs_dir(),
+                    conversation_root=sandbox.logs,
                     agent_names=set(watched_agent_names),
                 )
             ).copy(name=STOP_WHEN_WATCHED_AGENTS_INACTIVE_TOOL_NAME),
@@ -532,7 +532,7 @@ class MaintenanceCadence(Capability):
                 SleepContext(
                     pipe=pipe,
                     seconds=self.seconds,
-                    conversation_root=sandbox.project_logs_dir(),
+                    conversation_root=sandbox.logs,
                     agent_names=set(watched_agent_names),
                 ),
                 default=True,

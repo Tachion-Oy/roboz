@@ -49,11 +49,11 @@ def startup_memory(sandbox: Sandbox, agent_name: str) -> tuple[Path | str, ...]:
     log of ``agent_name``'s previous conversation. If it was cancelled, omit
     its snapshots.
     """
-    memory_root = sandbox.project_memory_dir()
-    snapshot_root = sandbox.project_snapshots_dir()
+    memory_root = sandbox.memory
+    snapshot_root = sandbox.snapshots
     watermark, _ = latest_timestamped_file(memory_root, suffix=MARKDOWN_SUFFIX)
     waiting = [path for _, path in pending_snapshots(snapshot_root, watermark)]
-    previous = _previous_conversation(sandbox.project_logs_dir(), agent_name)
+    previous = _previous_conversation(sandbox.logs, agent_name)
     if previous is None:
         return (memory_root, *waiting)
     run, log = previous
