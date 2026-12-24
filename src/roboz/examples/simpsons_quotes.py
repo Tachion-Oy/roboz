@@ -37,6 +37,7 @@ QUOTES: Final[list[str]] = [
     "D'oh!",
     "Everything's coming up Milhouse!",
     "Go banana!",
+    "Ketchup. Catsup. Ketchup. Catsup.",
     "Yoink!",
     "Ha-ha!",
     "Smell ya later!",
