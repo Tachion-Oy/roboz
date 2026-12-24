@@ -135,6 +135,7 @@ QUOTES: Final[list[str]] = [
     "I didn't do it.",
     "Okily dokily!",
     "Lousy Smarch weather.",
+    "I am the Lizard Queen!",
     "Stupid like a fox!",
     "Can I borrow a feeling?",
     "Bake him away, toys.",

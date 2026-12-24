@@ -69,6 +69,16 @@ def test_audit_exception_is_limited_to_pr_and_main_ci(
     assert audit["env"]["SOURCE_SHA"] == "${{ inputs.source-sha }}"
 
 
+def test_macos_verification_is_required_only_for_release_candidates():
+    portable = workflow("verify.yml")["jobs"]["portable-core"]
+    assert portable["strategy"]["matrix"]["os"] == (
+        "${{ fromJSON(inputs.source-sha != '' "
+        """&& '["windows-latest", "macos-latest"]' || '["windows-latest"]') }}"""
+    )
+    assert portable["runs-on"] == "${{ matrix.os }}"
+    assert "continue-on-error" not in portable
+
+
 def test_release_requires_manual_validation_before_production_upload():
     release = workflow("release.yml")
     jobs = release["jobs"]
