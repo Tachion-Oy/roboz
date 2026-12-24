@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Breaking: `get_completion` no longer accepts `active_tools`. Use the agent
+  for action selection and `get_completion` for text or model-validated JSON.
+
+- Check a model reply against the agent's current tool schemas with
+  `agent.accepts_action(reply)`. Prompting with no actions now fails before a model call.
 - Breaking: select a project and use `project`, `logs`, `snapshots`, `memory` and
   `artifact(name)` for resolved Sandbox paths, including external storage.
 
