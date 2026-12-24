@@ -1172,7 +1172,7 @@ def test_default_tools_run_in_order():
     assert calls == ["d1", "d2", "entry", "d1", "d2"]
 
 
-def test_default_only_tools_are_ordered_chain_roots():
+def test_consecutive_defaults_pass_their_outputs_in_order():
     calls: list[str] = []
 
     @tool(default=True)
@@ -1180,7 +1180,7 @@ def test_default_only_tools_are_ordered_chain_roots():
         calls.append("first")
         return Str(value="first output")
 
-    @tool(chained_to=first)
+    @tool(default=True)
     def after_first(input: Str, messages: list[Message]) -> Empty:
         calls.append("after_first")
         return Empty()
@@ -1190,13 +1190,13 @@ def test_default_only_tools_are_ordered_chain_roots():
         calls.append("second")
         return Int(value=2)
 
-    @tool(chained_to=second)
+    @tool(default=True)
     def after_second(input: Int, messages: list[Message]) -> Stop:
         calls.append("after_second")
         return Stop(value="done")
 
     agent = Agent(
-        name="default_chain_roots",
+        name="consecutive_defaults",
         mode=AgentMode.DETERMINISTIC,
         tools=[first, after_first, second, after_second],
         agent_endpoint=None,
@@ -1204,12 +1204,29 @@ def test_default_only_tools_are_ordered_chain_roots():
 
     assert first.id not in agent.active_tools | agent.passive_tools
     assert second.id not in agent.active_tools | agent.passive_tools
-    assert set(agent.passive_tools) == {after_first.id, after_second.id}
+    assert not agent.passive_tools
 
     result, _ = agent.invoke()
 
     assert result.value == "done"
     assert calls == ["first", "after_first", "second", "after_second"]
+
+
+def test_chain_checks_each_parent_using_the_bound_factory_default():
+    @tool(chained_to=[noop_entry, default_emit_integration])
+    def bypass(input: Str, messages: list[Message]) -> Invoke:
+        return Invoke(action="stop", rationale="skip the model")
+
+    def build(parent):
+        return Agent(
+            name="multiple_parents", tools=[noop_entry, parent, bypass, stop],
+            system_prompt="Test defaults.", agent_endpoint=MockLLMEndpoint([]),
+        )
+
+    with pytest.raises(ValueError, match="bypass.*default tool 'default_emit_integration'"):
+        build(default_emit_integration([0]))
+    agent = build(default_emit_integration([0], default=False))
+    assert bypass.id in agent.passive_tools
 
 
 def test_default_tool_cannot_be_chained_downstream():

@@ -70,7 +70,7 @@ def test_build_preserves_loading_scheduling_and_chain_identity():
     built_pipes = []
     received_agents = []
 
-    class ScheduledChain(Capability):
+    class MixedTools(Capability):
         def __init__(self):
             super().__init__(name="chain")
 
@@ -82,9 +82,8 @@ def test_build_preserves_loading_scheduling_and_chain_identity():
             built_pipes.append(pipe)
             received_agents.append(agent)
 
-            @tool(default=True)
+            @tool
             def begin(input: Empty, messages: list[Message]) -> Str:
-                calls.append("default")
                 return Str(value="handoff")
 
             @tool(chained_to=begin)
@@ -92,14 +91,14 @@ def test_build_preserves_loading_scheduling_and_chain_identity():
                 calls.append(input.value)
                 return Empty()
 
-            return ([begin, finish],)
+            return (_recording("default", calls, default=True), [begin, finish])
 
     definition = DeployableAgent(
         name="test",
         system_prompt="Exercise the capabilities.",
         capabilities=(
             _Returns(name="stop", value=stop),
-            ScheduledChain(),
+            MixedTools(),
             _Returns(
                 name="research",
                 loading=SkillLoading.ON_DEMAND,
@@ -124,6 +123,7 @@ def test_build_preserves_loading_scheduling_and_chain_identity():
         MockLLMEndpoint(
             [
                 {"action": "research", "rationale": "load instructions"},
+                {"action": "begin", "rationale": "run the chain"},
                 {"action": "stop", "rationale": "done", "value": "ok"},
                 {"action": "research", "rationale": "load instructions"},
                 {"action": "stop", "rationale": "done", "value": "ok"},
@@ -139,10 +139,10 @@ def test_build_preserves_loading_scheduling_and_chain_identity():
     assert received_agents == [definition, definition]
     assert agent.pipe is not second.pipe
     assert agent.default_tools[0] is not second.default_tools[0]
-    assert agent.tools[2].chained_to[0] is agent.default_tools[0]
+    assert agent.tools[3].chained_to[0] is agent.tools[2]
     result, messages = agent.invoke()
     assert result.value == "ok"
-    assert calls == ["default", "handoff", "default", "handoff"]
+    assert calls == ["default", "default", "handoff", "default"]
     text = "\n".join(message.content for message in messages)
     assert "AUTO_LOADED_MARKER" in text and "ON_DEMAND_MARKER" in text
 
@@ -688,29 +688,35 @@ def test_queued_default_tool_capability_runs_uncalled_and_switches_off(changing_
     assert "extra" not in {t.name for t in agent.active_tools.values()}
 
 
-def test_queued_default_chain_switches_on_off_and_on_again(changing_run):
-    log: list[str] = []
+def test_default_chain_is_rejected_before_build_or_selection(changing_run):
+    root, follow = _chain_returned_tool_by_tool()
+    root.default = True
 
-    def chain():
-        root = _recording("extra", log, default=True)
-
-        @tool(chained_to=root)
-        def follow(input: Str, messages: list[Message]) -> Str:
-            log.append("follow")
-            return input
-
-        return ((follow, root),)
-
-    _, agent = changing_run(
-        [WAIT_FOR_USER, WAIT_FOR_USER, WAIT_FOR_USER, STOP],
-        _Rebuilds(name="extra", selectable=True, make=chain),
-        [[ON], [OFF], [ON]],
+    definition, agent = changing_run(
+        [], _Returns(name="extra", selectable=True, value=(follow, root)), []
     )
+    with pytest.raises(ValueError, match="follow.*default tool 'extra'"):
+        definition.queue_capability_selection(agent, ON)
+    assert agent.tool_queue.empty()
+    assert definition.capability_selection == OFF
 
-    agent.invoke()
+    definition.set_capability_selection(ON)
+    with pytest.raises(ValueError, match="follow.*default tool 'extra'"):
+        definition.build()
 
-    assert log == ["extra", "follow", "extra", "follow"]
-    assert [t.name for t in agent.default_tools] == ["extra"]
+
+def test_pending_default_rejects_the_whole_selection(changing_run):
+    root, follow = _chain_returned_tool_by_tool()
+    root.default = True
+
+    skill = Skill(name="guide", description="Guide.", instructions="Help.", tools=[follow])
+    extra = _Rebuilds(name="extra", selectable=True, make=lambda: (stop.copy(), skill))
+    definition, agent = changing_run([], extra, [])
+    agent.tool_queue.put((root, True))
+    with pytest.raises(ValueError, match="follow.*default tool 'extra'"):
+        definition.queue_capability_selection(agent, ON)
+    assert agent.tool_queue.qsize() == 1
+    assert definition.capability_selection == OFF
 
 
 def _skill_with_a_default_tool(log: list[str]) -> Capability:

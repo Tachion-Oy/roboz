@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from logging import getLogger
 from pathlib import Path
-from queue import SimpleQueue
+from queue import Queue
+from threading import RLock
 from typing import Any, Literal, Sequence, TypedDict, Unpack
 
 from rich.console import Console
@@ -99,20 +101,32 @@ class AgentInputs(TypedDict, total=False):
     event_pipe: EventPipe | None
 
 
-class _ToolQueue(SimpleQueue[tuple[Tool | Sequence[Tool] | Skill, bool]]):
-    """Queue of tools, chains, and skills for a running agent to add or switch."""
+type _QueueEntry = tuple[Tool | Sequence[Tool] | Skill, bool]
 
-    def put(
-        self,
-        item: tuple[Tool | Sequence[Tool] | Skill, bool],
-        block: bool = True,
-        timeout: float | None = None,
-    ) -> None:
-        """Queue a value with its availability, refusing chained tools on their own."""
-        value = item[0]
-        if not isinstance(value, Skill):
-            Tool.require_chain_start(value)
-        super().put(item, block, timeout)
+
+class _ToolQueue(Queue[_QueueEntry]):
+    """Synchronize batch validation with registration by the agent thread."""
+
+    def __init__(self, agent: Agent) -> None:
+        super().__init__()
+        self.agent = agent
+        self.registration = RLock()
+
+    def snapshot(self) -> tuple[_QueueEntry, ...]:
+        """Read the pending entries in order."""
+        with self.mutex:
+            return tuple(self.queue)
+
+    def put_many(self, entries: Sequence[_QueueEntry]) -> None:
+        """Publish a capability change only after validating the entire batch."""
+        with self.registration:
+            self.agent._queued_tool_changes((*self.snapshot(), *entries))
+            for entry in entries:
+                super().put(entry)
+
+    def put(self, item: _QueueEntry, block: bool = True, timeout: float | None = None) -> None:
+        """Validate one entry together with the other pending changes."""
+        self.put_many([item])
 
 
 class Agent(HasExternalDependencies):
@@ -124,13 +138,9 @@ class Agent(HasExternalDependencies):
     run-scoped, process-scoped, or agent-specific callbacks before creating the
     agent; Agent does not construct or distinguish those scopes.
 
-    Tools whose ``default`` is set are scheduler-owned chain roots, kept in
-    ``default_tools``. The scheduler runs them in configuration order whenever the
-    current tool has no chained successor, then repeats that sequence in the next
-    cycle. A downstream tool may declare ``chained_to=default_tool``; when that
-    branch ends, scheduling resumes with the next default. A default tool cannot
-    itself declare ``chained_to`` because defaults cannot be downstream tools.
-    Default tools remain hidden from the model-facing active and passive registries.
+    The scheduler runs defaults in configuration order when an ordinary
+    chain ends. Defaults are hidden from the model and cannot participate in
+    chains in either direction. Model-driven cycles end with prompt_llm.
     """
 
     def __init__(
@@ -178,7 +188,7 @@ class Agent(HasExternalDependencies):
         self.messages: list[Message] = []
         self._skills: dict[str, Skill] = {}
         self._loaded_skills: set[Skill] = set()
-        self.tool_queue = _ToolQueue()
+        self.tool_queue = _ToolQueue(self)
         self.loaded_from_queue: list[str] = []
         self.unavailable: set[str] = set()
         self._ephemeral_default_tools: list[Tool] = []
@@ -190,6 +200,7 @@ class Agent(HasExternalDependencies):
         self._init_tools(tools=all_tools, skill=None)
 
         if skills is not None:
+            self._validate_default_chains([t for skill in skills for t in skill.tools])
             self._skills = {skill.name: skill for skill in skills}
 
         self.full_system_prompt = self._get_full_system_prompt(
@@ -314,10 +325,6 @@ class Agent(HasExternalDependencies):
 
     def _init_tools(self, *, tools: Sequence[Tool], skill: Skill | None):
         for t in self.default_tools:
-            if t.chained_to:
-                raise ValueError(
-                    f"Default tool '{t.name}' cannot declare chained_to"
-                )
             if any(
                 issubclass(output_type, Invoke)
                 for output_type in get_constituent_types(t.OutputModel)
@@ -397,8 +404,22 @@ class Agent(HasExternalDependencies):
             )
             raise ValueError
 
+    def _validate_default_chains(self, tools: Collection[Tool]) -> None:
+        """Reject chain links involving defaults, using bound tool identities."""
+        scheduled = {tool.id: tool for tool in self.default_tools}
+        scheduled.update((tool.id, tool) for tool in tools if tool.default)
+        for candidate in tools:
+            if candidate.default and candidate.chained_to:
+                raise ValueError(f"Default tool '{candidate.name}' cannot declare chained_to")
+            for parent in candidate.chained_to or ():
+                if (default := scheduled.get(parent.id)) is not None:
+                    raise ValueError(
+                        f"Tool '{candidate.name}' cannot follow default tool '{default.name}'"
+                    )
+
     def _validate_tool_chains(self, tools: set[Tool]) -> None:
-        """This does the heavy lifting for tool chains."""
+        """Validate chain identities and the input and output types of each link."""
+        self._validate_default_chains(tools)
         active_names = [t.name for t in tools if not t.chained_to]
         if len(active_names) != len(set(active_names)):
             raise ValueError(f"Duplicate tool name {active_names=}")
@@ -424,7 +445,8 @@ class Agent(HasExternalDependencies):
         self, tool: Tool[Empty, Any] | None, output: Invoke | Empty | Stop | Stop
     ) -> Tool:
         """Resolve the unique active, chained, or default tool for an output."""
-        self._load_queued_tools()
+        with self.tool_queue.registration:
+            self._load_queued_tools()
         chained_tools = []
         if isinstance(output, Invoke):
             if output.action in self.unavailable:
@@ -451,37 +473,60 @@ class Agent(HasExternalDependencies):
         logger.error(f"Many True next links in {[c.name for c in chained_tools]}")
         raise RuntimeError
 
-    def _load_queued_tools(self) -> None:
-        """Apply everything in the tool queue in one step.
+    def _queued_tool_changes(
+        self, entries: Sequence[_QueueEntry]
+    ) -> tuple[list[Tool | Skill], set[str]]:
+        """Validate new definitions and compute availability after the batch."""
+        added: list[Tool | Skill] = []
+        candidates = [t for skill in self._skills.values() for t in skill.tools]
+        unavailable = self.unavailable.copy()
+        skill_names = set(self._skills)
+        chain_roots = {t.name for t in (*self.active_tools.values(), *self.default_tools)}
+        known = self.active_tools | self.passive_tools
+        for item, available in entries:
+            if isinstance(item, Skill):
+                names = {item.name, *(t.name for t in item.tools if not t.chained_to)}
+                if available and item.name not in skill_names:
+                    added.append(item)
+                    candidates.extend(item.tools)
+                    skill_names.add(item.name)
+            else:
+                chain = Tool.to_tool_list([item])
+                Tool.require_chain_start(chain)
+                names = {t.name for t in chain if not t.chained_to}
+                new = [t for t in chain if t.id not in known]
+                if available and new and not names & chain_roots:
+                    added.extend(new)
+                    candidates.extend(new)
+                    chain_roots |= names
+            if available:
+                unavailable -= names
+            else:
+                unavailable |= names
 
-        An entry the agent lacks is registered; one it has, known by its name
-        or its chain root's name, is only switched on or off.
-        """
+        self._validate_default_chains(candidates)
+        return added, unavailable
+
+    def _load_queued_tools(self) -> None:
+        """Register new definitions and apply availability changes in one step."""
+        entries = self.tool_queue.snapshot()
+        if not entries:
+            return
+        added, unavailable = self._queued_tool_changes(entries)
         tools: list[Tool] = []
         default_tools: list[Tool] = []
         skills: dict[str, Skill] = {}
-        registered = {t.name for t in (*self.active_tools.values(), *self.default_tools)}
-        while not self.tool_queue.empty():
-            item, available = self.tool_queue.get_nowait()
+        for item in added:
             if isinstance(item, Skill):
-                names = {item.name, *(t.name for t in item.tools if not t.chained_to)}
-                known = self._skills | skills
-                if available and item.name not in known:
-                    skills[item.name] = item
-                    tools.append(item.get_skill_as_tool())
+                skills[item.name] = item
+                tools.append(item.get_skill_as_tool())
             else:
-                chain = Tool.to_tool_list([item])
-                names = {t.name for t in chain if not t.chained_to}
-                known = self.active_tools | self.passive_tools
-                new = [t for t in chain if t.id not in known]
-                if available and new and not names & registered:
-                    for t in new:
-                        (default_tools if t.default else tools).append(t)
-                    registered |= names
-            if available:
-                self.unavailable -= names
-            else:
-                self.unavailable |= names
+                (default_tools if item.default else tools).append(item)
+        for _ in entries:
+            self.tool_queue.get_nowait()
+            self.tool_queue.task_done()
+        self.unavailable.clear()
+        self.unavailable.update(unavailable)
         if not tools and not default_tools:
             return
         self.default_tools += default_tools

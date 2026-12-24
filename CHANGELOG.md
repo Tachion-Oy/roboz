@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Breaking: default tools cannot have chained followers. Use consecutive defaults
+  for scheduled work or start a chain with an ordinary tool.
+
 ## 0.36.0 - 2026-12-22
 
 - Record `ToolType` on tool starts and outcomes so hosts can distinguish

@@ -8,7 +8,7 @@
   <p><strong>Chain tools. Skip calls.</strong></p>
 </div>
 
-RoboZ is a framework for building llm powered agents. The main idea is that every tool may be chained conditionally to a subsequent tool thus allowing easy injection of deterministic flows into agentic processes.
+RoboZ is a framework for building llm powered agents. The main idea is that ordinary tools may be chained conditionally to a subsequent tool thus allowing easy injection of deterministic flows into agentic processes.
 
 [![CI](https://github.com/Tachion-Oy/roboz/actions/workflows/ci.yml/badge.svg)](https://github.com/Tachion-Oy/roboz/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/roboz.svg)](https://pypi.org/project/roboz/)
@@ -121,9 +121,9 @@ An agent is a loop that calls tools. Everything is defined as a tool: Skills,  b
 **A tool can be triggered in three ways:**
 - **Invoked by an agent**: The `prompt_llm` tool asks an LLM what to do next and its `Invoke` output always calls another tool. It is constructed internally for `AgentMode.STEERABLE` and `AgentMode.AUTONOMOUS` agents, but it is still just a tool.
 - **By chaining**. After an invoked tool has fired RoboZ checks if a chained tool with a *true* chain condition exists (for more than one *true* condition for a fork you get a runtime error). If yes, the output is passed on and the process repeats until the first broken chain or all chained tools are exhausted
-- **As default tools**. Defaults are called in order when no tools in a chain are left. A default cannot itself be chained to, so it cannot declare `chained_to`. The `prompt_llm` is then typically the last default tool for agentic processes. A tool is a default tool when its definition says so: `@tool(default=True)` or `@factory(default=True)`; pass it in `tools` like any other.
+- **As default tools**. Defaults are called in order when no tools in a chain are left. A default cannot declare `chained_to` or be the target of such a link. The `prompt_llm` is then typically the last default tool for agentic processes. A tool is a default tool when its definition says so: `@tool(default=True)` or `@factory(default=True)`; pass it in `tools` like any other.
 
-The traditional agentic approach is then a special case of a RoboZ agent if one just has the `prompt_llm` as the default with no chaining. An `AgentMode.DETERMINISTIC` agent has no `prompt_llm`; its default tools perform tasks directly, allowing deterministic branching through chaining. This is useful for a background agent that performs periodic maintenance work. `AgentMode.STEERABLE` agents may ask the user for input, while `AgentMode.AUTONOMOUS` agents cannot.
+The traditional agentic approach is then a special case of a RoboZ agent if one just has the `prompt_llm` as the default with no chaining. An `AgentMode.DETERMINISTIC` agent has no `prompt_llm`; its default tools perform tasks directly in sequence. This is useful for a background agent that performs periodic maintenance work. `AgentMode.STEERABLE` agents may ask the user for input, while `AgentMode.AUTONOMOUS` agents cannot.
 
 **Tools can be added and switched off while the agent runs.** A host puts `(item, available)` into `agent.tool_queue` from any thread, for example while the agent waits for the user's reply, where `item` is a tool, a tool chain or a skill; a default tool is queued like any other. A chain is queued as one sequence: `put` raises `ValueError` for a tool, or a sequence of tools, in which every tool is chained to another. Before the agent picks its next tool it applies everything queued in one step. An available item is added, and a queued skill loads on demand. The agent knows a tool by its name and a chain by the name of its root, so a copy of one it already has only switches that one on or off. An unavailable item stays registered but a call to it answers that the user switched it off; queue it as available to switch it back on. The model learns what changed by calling `inspect_self`, a tool bound to its own agent:
 
@@ -169,7 +169,7 @@ To see the above in practice see the [complex example](https://github.com/Tachio
 
 In the code example below we illustrate some of the features that make RoboZ different from other frameworks.
 
-**Tool chaining** is usually introduced via the decorator argument `chained_to`, which points from a downstream tool to the upstream tool whose output becomes its input (tools also possess a `.chain` method). The input/output contract must respect the class inheritance structure, so the upstream output must be a subclass of the downstream input. A possible `chain_condition` can be passed in, which by definition has access to the tool's input argument and returns a boolean. The chain condition must evaluate to at most one `true` condition, but it can evaluate to `false` on all links, in which case scheduling resumes with the next configured default. Defaults may be referenced as upstream parents, but cannot declare `chained_to` themselves. `AgentMode.STEERABLE` and `AgentMode.AUTONOMOUS` construct a `prompt_llm` tool backed by the agent endpoint; `AgentMode.DETERMINISTIC` uses the configured default tools.
+**Tool chaining** is usually introduced via the decorator argument `chained_to`, which points from a downstream tool to the upstream tool whose output becomes its input (tools also possess a `.chain` method). The input/output contract must respect the class inheritance structure, so the upstream output must be a subclass of the downstream input. A possible `chain_condition` can be passed in, which by definition has access to the tool's input argument and returns a boolean. The chain condition must evaluate to at most one `true` condition, but it can evaluate to `false` on all links, in which case scheduling resumes with the next configured default. Keep defaults outside chains. For work that always runs together in a default cycle, use consecutive defaults. For conditional chaining, start with an ordinary tool. `AgentMode.STEERABLE` and `AgentMode.AUTONOMOUS` construct a `prompt_llm` tool backed by the agent endpoint; `AgentMode.DETERMINISTIC` uses the configured default tools.
 
 The `escalate` is an example of a **tool factory**, which accepts context parameter `ctx` which is added to the tool's closure and calling the factory with a context argument returns a tool. A very common use case is a tool with an endpoint as a context. In RoboZ all llm **endpoints are instances**, so it is easy to have a specific endpoint for a tool, that is different from that of the agent, below we construct deterministic mock endpoints so that no API keys are required for the examples. Factories have precisely the same chaining arguments in their decorator as a tool.
 
@@ -449,8 +449,10 @@ single ready-made tool, is a subclass: pass its
 name and settings to `super().__init__(...)`, and implement
 `build(agent, pipe)`. Override `required_attributes` when the builder needs owner
 configuration. Return a tuple of runtime tools, chains, or intact skills in
-construction order. A tool chain is one sequence inside that tuple; multiple
-entries of a default tool capability are scheduled as separate roots. A returned
+construction order. A tool chain is one sequence inside that tuple. Multiple
+default tools are scheduled separately in declaration order. Linking a tool
+to a default raises `ValueError` on construction or queueing, even if the
+chain condition would be false. A returned
 tool, or sequence of tools, in which every tool is chained to another raises
 `ValueError` when the agent is built and when the capability is switched on in a
 running agent. Deployment

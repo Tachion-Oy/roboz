@@ -202,11 +202,10 @@ class DeployableAgent(HasExternalDependencies):
                     (value, capability.name in is_on)
                     for value in self._capability_values(capability, agent.pipe)
                 )
+            agent.tool_queue.put_many(entries)
         except Exception:
             self._capability_selection = previous
             raise
-        for entry in entries:
-            agent.tool_queue.put(entry)
 
     def resolve_capabilities(self) -> dict[str, bool | SkillLoading]:
         """Return effective choices for every declared capability.
