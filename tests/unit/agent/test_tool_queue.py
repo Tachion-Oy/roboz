@@ -371,6 +371,28 @@ def test_chain_entries_whose_followers_share_a_name_are_both_added(waiting_agent
     assert log == ["root", "follow", "other", "follow"]
 
 
+@pytest.mark.parametrize("available", [False, True])
+def test_availability_change_uses_the_registered_tool_definition(waiting_agent, available):
+    @factory
+    def root(input: Empty, messages: list[Message], ctx: None) -> Str:
+        return Str(value="hello")
+
+    @tool(chained_to=root)
+    def follow(input: Str, messages: list[Message]) -> Str:
+        return input
+
+    ordinary = root(None)
+    skill = _skill([]).copy(tools=[follow])
+    agent = waiting_agent([STOP], rounds=[], tools=(ordinary,), skills=(skill,))
+    agent.tool_queue.put((root(None, default=True), available))
+
+    agent.invoke()
+
+    assert agent.active_tools[ordinary.id] is ordinary
+    assert not agent.default_tools
+    assert ("root" not in agent.unavailable) is available
+
+
 def test_copy_of_a_default_tool_is_not_added(waiting_agent):
     agent = waiting_agent([STOP], rounds=[], wait_by_default=True)
     agent.tool_queue.put((agent.default_tools[0].copy(), True))

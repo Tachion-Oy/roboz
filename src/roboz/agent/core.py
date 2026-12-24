@@ -112,23 +112,15 @@ class _ToolQueue(Queue[_QueueEntry]):
         self.agent = agent
         self.registration = RLock()
 
-    def validate(self, entries: Sequence[_QueueEntry] = ()) -> None:
-        """Check registered and pending links while holding the registration lock."""
-        tools = [t for skill in self.agent._skills.values() for t in skill.tools]
+    def snapshot(self) -> tuple[_QueueEntry, ...]:
+        """Read the pending entries in order."""
         with self.mutex:
-            pending = tuple(self.queue)
-        for value, _ in (*pending, *entries):
-            if isinstance(value, Skill):
-                tools.extend(value.tools)
-            else:
-                Tool.require_chain_start(value)
-                tools.extend(Tool.to_tool_list([value]))
-        self.agent._validate_default_chains(tools)
+            return tuple(self.queue)
 
     def put_many(self, entries: Sequence[_QueueEntry]) -> None:
         """Publish a capability change only after validating the entire batch."""
         with self.registration:
-            self.validate(entries)
+            self.agent._queued_tool_changes((*self.snapshot(), *entries))
             for entry in entries:
                 super().put(entry)
 
@@ -454,9 +446,7 @@ class Agent(HasExternalDependencies):
     ) -> Tool:
         """Resolve the unique active, chained, or default tool for an output."""
         with self.tool_queue.registration:
-            if not self.tool_queue.empty():
-                self.tool_queue.validate()
-                self._load_queued_tools()
+            self._load_queued_tools()
         chained_tools = []
         if isinstance(output, Invoke):
             if output.action in self.unavailable:
@@ -483,38 +473,60 @@ class Agent(HasExternalDependencies):
         logger.error(f"Many True next links in {[c.name for c in chained_tools]}")
         raise RuntimeError
 
-    def _load_queued_tools(self) -> None:
-        """Apply everything in the tool queue in one step.
+    def _queued_tool_changes(
+        self, entries: Sequence[_QueueEntry]
+    ) -> tuple[list[Tool | Skill], set[str]]:
+        """Validate new definitions and compute availability after the batch."""
+        added: list[Tool | Skill] = []
+        candidates = [t for skill in self._skills.values() for t in skill.tools]
+        unavailable = self.unavailable.copy()
+        skill_names = set(self._skills)
+        chain_roots = {t.name for t in (*self.active_tools.values(), *self.default_tools)}
+        known = self.active_tools | self.passive_tools
+        for item, available in entries:
+            if isinstance(item, Skill):
+                names = {item.name, *(t.name for t in item.tools if not t.chained_to)}
+                if available and item.name not in skill_names:
+                    added.append(item)
+                    candidates.extend(item.tools)
+                    skill_names.add(item.name)
+            else:
+                chain = Tool.to_tool_list([item])
+                Tool.require_chain_start(chain)
+                names = {t.name for t in chain if not t.chained_to}
+                new = [t for t in chain if t.id not in known]
+                if available and new and not names & chain_roots:
+                    added.extend(new)
+                    candidates.extend(new)
+                    chain_roots |= names
+            if available:
+                unavailable -= names
+            else:
+                unavailable |= names
 
-        An entry the agent lacks is registered; one it has, known by its name
-        or its chain root's name, is only switched on or off.
-        """
+        self._validate_default_chains(candidates)
+        return added, unavailable
+
+    def _load_queued_tools(self) -> None:
+        """Register new definitions and apply availability changes in one step."""
+        entries = self.tool_queue.snapshot()
+        if not entries:
+            return
+        added, unavailable = self._queued_tool_changes(entries)
         tools: list[Tool] = []
         default_tools: list[Tool] = []
         skills: dict[str, Skill] = {}
-        registered = {t.name for t in (*self.active_tools.values(), *self.default_tools)}
-        while not self.tool_queue.empty():
-            item, available = self.tool_queue.get_nowait()
-            self.tool_queue.task_done()
+        for item in added:
             if isinstance(item, Skill):
-                names = {item.name, *(t.name for t in item.tools if not t.chained_to)}
-                known = self._skills | skills
-                if available and item.name not in known:
-                    skills[item.name] = item
-                    tools.append(item.get_skill_as_tool())
+                skills[item.name] = item
+                tools.append(item.get_skill_as_tool())
             else:
-                chain = Tool.to_tool_list([item])
-                names = {t.name for t in chain if not t.chained_to}
-                known = self.active_tools | self.passive_tools
-                new = [t for t in chain if t.id not in known]
-                if available and new and not names & registered:
-                    for t in new:
-                        (default_tools if t.default else tools).append(t)
-                    registered |= names
-            if available:
-                self.unavailable -= names
-            else:
-                self.unavailable |= names
+                (default_tools if item.default else tools).append(item)
+        for _ in entries:
+            self.tool_queue.get_nowait()
+            self.tool_queue.task_done()
+        self.unavailable.clear()
+        self.unavailable.update(unavailable)
         if not tools and not default_tools:
             return
         self.default_tools += default_tools
