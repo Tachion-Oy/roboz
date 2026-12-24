@@ -251,7 +251,8 @@ def test_find_pth_cannot_become_an_expression(tmp_path: Path, root) -> None:
 
 
 @pytest.mark.parametrize("timestamp", [
-    "2024-02-29", "2024-02-29 12:30", "2024-02-29T12:30Z",
+    "2024-02-29", "2024-02-29 00:00", "2024-02-29 12:30", "2024-02-29T12:30Z",
+    "2024-02-29T23:59:59Z",
     "2024-02-29T12:30:01Z", "2024-02-29T12:30:01.123+00:00",
 ])
 def test_find_newermt_selects_newer_files(tmp_path, timestamp):
@@ -268,6 +269,7 @@ def test_find_newermt_selects_newer_files(tmp_path, timestamp):
 
 @pytest.mark.parametrize("timestamp", [
     "yesterday", "reference", "2023-02-29", "2024-02-29 24:00",
+    "2024-02-29T24:00:00Z",
     "2024-02-29T12:30:60Z", "2024-02-29T12:30:00+01:00", "2024-02-29 -1 day",
 ])
 def test_find_rejects_invalid_or_relative_timestamps(tmp_path, timestamp):

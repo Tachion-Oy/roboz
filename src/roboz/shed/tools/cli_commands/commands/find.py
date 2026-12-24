@@ -24,9 +24,10 @@ _EXPRESSION_OPTIONS = (
 
 
 def _validate_newermt(value: str) -> None:
+    hour_minute = r"(?:[01][0-9]|2[0-3]):[0-5][0-9]"
     if not re.fullmatch(
         r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
-        r"(?: [0-9]{2}:[0-9]{2}|T[0-9]{2}:[0-9]{2}"
+        rf"(?: {hour_minute}|T{hour_minute}"
         r"(?::[0-9]{2}(?:\.[0-9]{1,9})?)?(?:Z|\+00:00))?",
         value,
     ):

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Shed's `find -newermt` now rejects `24:00` consistently on Python 3.13 and 3.14.
+
 ## 0.36.0 - 2026-12-22
 
 - Record `ToolType` on tool starts and outcomes so hosts can distinguish
