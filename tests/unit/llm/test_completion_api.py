@@ -83,8 +83,9 @@ def test_endpoint_and_callback_are_exclusive_before_execution(
     assert endpoint.mock_responses == ["unused"]
 
 
-def test_endpoint_structured_completion_repairs_invalid_output() -> None:
-    endpoint = MockLLMEndpoint(["plain text", {"wrong": "schema"}, {"value": "valid"}])
+@pytest.mark.parametrize("invalid", ["plain text", "9" * 5000], ids=["text", "integer"])
+def test_endpoint_structured_completion_repairs_invalid_output(invalid: str) -> None:
+    endpoint = MockLLMEndpoint([invalid, {"wrong": "schema"}, {"value": "valid"}])
     attempts = Mock()
 
     result = get_completion(

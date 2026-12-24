@@ -17,6 +17,8 @@ from roboz.tools import stop
     [
         ("plain text", False),
         ("[]", False),
+        pytest.param('{"value":' + "9" * 5000 + "}", False, id="oversized-integer"),
+        pytest.param('{"value":' + "[" * 5000, False, id="deep-nesting"),
         ('{"action":"stop"}', False),
         ('{"action":"unknown","rationale":"done"}', False),
         ('{"action":"stop","rationale":"done","extra":1}', False),

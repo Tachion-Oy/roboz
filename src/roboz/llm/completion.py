@@ -82,9 +82,17 @@ def decode_raw_JSON(
     for tag in labels_to_ignore:
         raw_response = raw_response.split(tag)[-1]
     cleaned = _strip_outer_code_fences(raw_response).lstrip()
-    decoder = json.JSONDecoder()
+
+    def decode(value: str) -> tuple[object, int]:
+        try:
+            return json.JSONDecoder().raw_decode(value)
+        except JSONDecodeError:
+            raise
+        except (ValueError, RecursionError) as error:
+            raise JSONDecodeError("JSON decoder limit exceeded", value, 0) from error
+
     try:
-        decoded, i = decoder.raw_decode(cleaned)
+        decoded, i = decode(cleaned)
     except JSONDecodeError:
         object_start = cleaned.find("{")
         if object_start <= 0:
@@ -94,7 +102,7 @@ def decode_raw_JSON(
             object_start,
         )
         cleaned = cleaned[object_start:]
-        decoded, i = decoder.raw_decode(cleaned)
+        decoded, i = decode(cleaned)
     if not isinstance(decoded, dict):
         raise JSONDecodeError("Expected a JSON object", cleaned, 0)
     if cleaned[i:].strip().startswith(("{", "[")):
