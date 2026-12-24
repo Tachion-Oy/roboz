@@ -33,6 +33,42 @@ def test_ci_cannot_publish_and_keeps_shared_verification():
             )
 
 
+@pytest.mark.parametrize(
+    ("event", "ref", "source_sha", "allow_exception"),
+    [
+        ("pull_request", "refs/pull/1/merge", "", True),
+        ("push", "refs/heads/main", "", True),
+        ("push", "refs/heads/feature", "", False),
+        ("schedule", "refs/heads/main", "", False),
+        ("workflow_dispatch", "refs/heads/main", "", False),
+        ("workflow_dispatch", "refs/heads/main", "abc123", False),
+        ("push", "refs/heads/main", "abc123", False),
+    ],
+)
+def test_audit_exception_is_limited_to_pr_and_main_ci(
+    event, ref, source_sha, allow_exception
+):
+    steps = workflow("verify.yml")["jobs"]["quality"]["steps"]
+    audit = next(step for step in steps if "uv audit" in step.get("run", ""))
+    result = subprocess.run(
+        ["bash", "-e", "-c", 'uv() { printf "%s\\n" "$@"; return 17; }\n' + audit["run"]],
+        env={
+            **os.environ,
+            "GITHUB_EVENT_NAME": event,
+            "GITHUB_REF": ref,
+            "SOURCE_SHA": source_sha,
+        },
+        capture_output=True,
+        text=True,
+    )
+    expected = ["audit", "--locked", "--preview-features", "audit"]
+    if allow_exception:
+        expected += ["--ignore-until-fixed", "GHSA-rr9w-vmjp-9cg9"]
+    assert result.stdout.splitlines() == expected
+    assert result.returncode == 17
+    assert audit["env"]["SOURCE_SHA"] == "${{ inputs.source-sha }}"
+
+
 def test_release_requires_manual_validation_before_production_upload():
     release = workflow("release.yml")
     jobs = release["jobs"]

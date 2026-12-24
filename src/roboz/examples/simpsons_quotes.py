@@ -49,6 +49,7 @@ QUOTES: Final[list[str]] = [
     "Worst episode ever.",
     "Don't have a cow, man!",
     "Excellent!",
+    "I call it a car hole.",
     "Won't somebody please think of the children?",
     "Thank you, come again!",
     "I, for one, welcome our new insect overlords.",
