@@ -56,7 +56,6 @@ from roboz.runtime import LOG_DATA_ATTRIBUTE
 from roboz.runtime.observability import LifecycleKind, RuntimeEventLevel
 from roboz.runtime.pipe import EventPipe
 from roboz.runtime.sinks import PersistenceSink
-from roboz.tooling.core import Tool
 
 class _UnusedModels:
     def list(self, **kwargs):
@@ -178,106 +177,6 @@ def test_reprompt_on_error_unhandled():
         _reprompt_on_error("raw", error)
 
 
-def test_get_tool_call_completion_retry_success():
-    mock_tool = MagicMock(spec=Tool)
-    mock_tool.name = "mock_tool"
-    mock_tool.InputModel = MockInput
-
-    call_llm = Mock(
-        side_effect=[
-            ("invalid json", {}),
-            (
-                '{"action": "mock_tool", "rationale": "valid after retry", "arg": "val"}',
-                {},
-            ),
-        ]
-    )
-
-    result = get_completion(
-        messages=[Message(role=Role.USER, content="hi")],
-        active_tools=[mock_tool],
-        call_llm_api=call_llm,
-        tries=3,
-    )
-    assert result == {
-        "action": "mock_tool",
-        "rationale": "valid after retry",
-        "arg": "val",
-    }
-    assert call_llm.call_count == 2
-
-
-def test_get_tool_call_completion_retries_non_object_json() -> None:
-    mock_tool = MagicMock(spec=Tool)
-    mock_tool.name = "mock_tool"
-    mock_tool.InputModel = MockInput
-    call_llm = Mock(
-        side_effect=[
-            ("[]", {}),
-            (
-                '{"action": "mock_tool", "rationale": "valid", "arg": "val"}',
-                {},
-            ),
-        ]
-    )
-
-    result = get_completion(
-        messages=[Message(role=Role.USER, content="hi")],
-        active_tools=[mock_tool],
-        call_llm_api=call_llm,
-        tries=2,
-    )
-
-    assert result["action"] == "mock_tool"
-    assert call_llm.call_count == 2
-
-
-def test_get_tool_call_completion_retry_when_rationale_missing():
-    mock_tool = MagicMock(spec=Tool)
-    mock_tool.name = "mock_tool"
-    mock_tool.InputModel = MockInput
-
-    call_llm = Mock(
-        side_effect=[
-            ('{"action": "mock_tool", "arg": "val"}', {}),
-            (
-                '{"action": "mock_tool", "rationale": "retry with rationale", "arg": "val"}',
-                {},
-            ),
-        ]
-    )
-
-    result = get_completion(
-        messages=[Message(role=Role.USER, content="hi")],
-        active_tools=[mock_tool],
-        call_llm_api=call_llm,
-        tries=3,
-    )
-
-    assert result == {
-        "action": "mock_tool",
-        "rationale": "retry with rationale",
-        "arg": "val",
-    }
-    assert call_llm.call_count == 2
-
-
-def test_get_tool_call_completion_failure():
-    mock_tool = MagicMock(spec=Tool)
-    mock_tool.name = "mock_tool"
-
-    call_llm = Mock(return_value=("invalid json", {}))
-
-    with pytest.raises(LLMOutputFormatError):
-        get_completion(
-            messages=[Message(role=Role.USER, content="hi")],
-            active_tools=[mock_tool],
-            call_llm_api=call_llm,
-            tries=2,
-        )
-    assert call_llm.call_count == 2
-
-
 def test_get_completion_does_not_retry_on_cancellation() -> None:
     call_llm = Mock(side_effect=LLMCallCancelledError("cancelled"))
     with pytest.raises(LLMCallCancelledError):
@@ -388,25 +287,9 @@ def test_get_completion_can_reprompt_without_echoing_large_invalid_response():
     assert "Previous message:" not in repair_message.content
 
 
-def test_get_tool_call_completion_with_both_tools_and_output_model_raises():
-    mock_tool = MagicMock(spec=Tool)
-    mock_tool.name = "mock_tool"
-    call_llm = Mock(return_value=('{"arg": "val"}', {}))
-
-    with pytest.raises(
-        ValueError, match="active_tools and LlmOutputModel cannot both be given"
-    ):
-        get_completion(
-            messages=[Message(role=Role.USER, content="hi")],
-            active_tools=[mock_tool],
-            call_llm_api=call_llm,
-            LlmOutputModel=MockInput,
-        )
-
-
-def test_get_tool_call_completion_empty_messages():
+def test_get_completion_empty_messages():
     with pytest.raises(ValueError, match="Messages cannot be empty"):
-        get_completion(messages=[], active_tools=[], call_llm_api=Mock())
+        get_completion(messages=[], call_llm_api=Mock())
 
 
 def test_get_llm_call_completion_passes_all_messages_to_api() -> None:

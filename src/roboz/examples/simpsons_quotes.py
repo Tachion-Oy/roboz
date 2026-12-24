@@ -39,6 +39,7 @@ QUOTES: Final[list[str]] = [
     "Go banana!",
     "Yoink!",
     "Where's my burrito?",
+    "Lisa, I want to buy your rock.",
     "Ha-ha!",
     "Smell ya later!",
     "Now with vitamin R!",

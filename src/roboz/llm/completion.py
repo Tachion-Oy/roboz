@@ -27,19 +27,17 @@ from roboz.llm.prompts import (
     JSON_FIX_PROMPT,
     PYDANTIC_FIX_PROMPT,
 )
-from roboz.models import BaseNames, Invoke, Message, Role
+from roboz.models import Message, Role
 from roboz.models._serialization import reduce_escapes
 from roboz.models.truncation import ERROR_RETRY
 from roboz.runtime._logging import LogScalar, log_with_data
 from roboz.runtime.pipe import EventPipe
-from roboz.tooling.core import Tool
 
 logger = logging.getLogger(__name__)
 
 
 type JSONValue = None | bool | int | float | str | list[JSONValue] | JSONDict
 type JSONDict = dict[str, JSONValue]
-type AnyTool = Tool[Any, Any]
 type _CompletionCaller = Callable[[list[Message]], tuple[str, LLMTelemetryDict]]
 
 
@@ -84,9 +82,17 @@ def decode_raw_JSON(
     for tag in labels_to_ignore:
         raw_response = raw_response.split(tag)[-1]
     cleaned = _strip_outer_code_fences(raw_response).lstrip()
-    decoder = json.JSONDecoder()
+
+    def decode(value: str) -> tuple[object, int]:
+        try:
+            return json.JSONDecoder().raw_decode(value)
+        except JSONDecodeError:
+            raise
+        except (ValueError, RecursionError) as error:
+            raise JSONDecodeError("JSON decoder limit exceeded", value, 0) from error
+
     try:
-        decoded, i = decoder.raw_decode(cleaned)
+        decoded, i = decode(cleaned)
     except JSONDecodeError:
         object_start = cleaned.find("{")
         if object_start <= 0:
@@ -96,7 +102,7 @@ def decode_raw_JSON(
             object_start,
         )
         cleaned = cleaned[object_start:]
-        decoded, i = decoder.raw_decode(cleaned)
+        decoded, i = decode(cleaned)
     if not isinstance(decoded, dict):
         raise JSONDecodeError("Expected a JSON object", cleaned, 0)
     if cleaned[i:].strip().startswith(("{", "[")):
@@ -108,7 +114,6 @@ def decode_raw_JSON(
 def get_completion(
     *,
     LlmOutputModel: None = None,
-    active_tools: None = None,
     messages: list[Message],
     endpoint: EndpointLike | None = None,
     call_llm_api: _CompletionCaller | None = None,
@@ -124,23 +129,6 @@ def get_completion(
 def get_completion(
     *,
     LlmOutputModel: type[BaseModel],
-    active_tools: Sequence[AnyTool] | None = None,
-    messages: list[Message],
-    endpoint: EndpointLike | None = None,
-    call_llm_api: _CompletionCaller | None = None,
-    error_pipe: EventPipe | None = None,
-    on_attempt_start: Callable[[], None] | None = None,
-    tries: int = 5,
-    include_raw_response_in_reprompt: bool = True,
-    truncate_for_context: Callable[[list[Message]], list[Message]] = ...,
-) -> JSONDict: ...
-
-
-@overload
-def get_completion(
-    *,
-    active_tools: Sequence[AnyTool],
-    LlmOutputModel: type[BaseModel] | None = None,
     messages: list[Message],
     endpoint: EndpointLike | None = None,
     call_llm_api: _CompletionCaller | None = None,
@@ -159,7 +147,6 @@ def get_completion(
     call_llm_api: _CompletionCaller | None = None,
     error_pipe: EventPipe | None = None,
     on_attempt_start: Callable[[], None] | None = None,
-    active_tools: Sequence[AnyTool] | None = None,
     LlmOutputModel: type[BaseModel] | None = None,
     tries: int = 5,
     include_raw_response_in_reprompt: bool = True,
@@ -173,11 +160,9 @@ def get_completion(
     standard non-streaming API implementation; a callback can customize transport,
     streaming, cancellation, or timeouts.
 
-    With neither an output model nor a tool list, return the transport's text
-    verbatim. Raw mode does not decode JSON or retry output-format errors, and
-    telemetry is logged rather than included in the string. An explicit output
-    model or tool list returns the existing validated dictionary with telemetry.
-    Even an empty tool list requests structured action selection.
+    By default, return the transport's text verbatim without format repairs.
+    With an output model, return the validated JSON dictionary including
+    available telemetry. Agents select actions through their own prompt tool.
 
     ``LlmOutputModel`` validates responses; callers supply the prompt instructions
     describing the required JSON. Repair messages are appended to ``messages``,
@@ -195,19 +180,16 @@ def get_completion(
         call_llm_api = partial(_call_llm_api, endpoint)
     assert call_llm_api is not None
 
-    if active_tools is None and LlmOutputModel is None and tries > 0:
+    if tries <= 0:
+        raise LLMOutputFormatError
+    if LlmOutputModel is None:
         messages_to_send = truncate_for_context(messages)
         if on_attempt_start is not None:
             on_attempt_start()
         raw_response, _ = call_llm_api(messages_to_send)
         return raw_response
 
-    if active_tools and LlmOutputModel is not None:
-        raise ValueError("active_tools and LlmOutputModel cannot both be given")
-
     def parse(raw: str) -> JSONDict:
-        if LlmOutputModel is None:
-            return _parse_action(raw, active_tools or ())
         response = decode_raw_JSON(raw)
         LlmOutputModel(**cast(dict[str, Any], response))
         return response
@@ -304,20 +286,6 @@ def _structured_completion(
             continue
     logger.error("LLM response validation attempts exhausted (attempts=%d)", tries)
     raise LLMOutputFormatError
-
-
-def _parse_action(raw_response: str, tools: Sequence[AnyTool]) -> JSONDict:
-    """Validate the action envelope and the selected tool's input separately."""
-    response = decode_raw_JSON(raw_response)
-    action = Invoke.model_validate(response)
-    for tool in tools:
-        if tool.name == action.action:
-            inputs = response.copy()
-            del inputs[BaseNames.ACTION_FIELD]
-            del inputs[BaseNames.RATIONALE_FIELD]
-            tool.InputModel(**cast(dict[str, Any], inputs))
-            return response
-    raise NonexistentTool
 
 
 _ERROR_PROMPTS: Mapping[type[Exception], str] = {

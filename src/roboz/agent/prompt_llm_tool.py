@@ -9,8 +9,8 @@ from pydantic import ValidationError
 from roboz.dependencies import ExternalDependency
 from roboz.exceptions import NonexistentTool
 from roboz.llm import EndpointLike, call_llm_api
-from roboz.llm.completion import _parse_action, _structured_completion
-from roboz.models import Empty, Invoke, Message, MessageDelta
+from roboz.llm.completion import JSONDict, _structured_completion, decode_raw_JSON
+from roboz.models import BaseNames, Empty, Invoke, Message, MessageDelta
 from roboz.runtime.pipe import EventPipe
 from roboz.tooling.context import HasExternalDependencies, Materializable
 from roboz.tooling.core import Tool
@@ -36,6 +36,20 @@ class PromptLLMContext(HasExternalDependencies, Materializable):
         if isinstance(self.endpoint, Materializable):
             self.endpoint.materialize()
         return self
+
+
+def _parse_action(raw_response: str, tools: tuple[Tool, ...]) -> JSONDict:
+    """Validate the action envelope and the selected tool's input separately."""
+    response = decode_raw_JSON(raw_response)
+    action = Invoke.model_validate(response)
+    for tool in tools:
+        if tool.name == action.action:
+            inputs = response.copy()
+            del inputs[BaseNames.ACTION_FIELD]
+            del inputs[BaseNames.RATIONALE_FIELD]
+            tool.InputModel.model_validate(inputs)
+            return response
+    raise NonexistentTool
 
 
 def _accepts_action(reply: str, tools: tuple[Tool, ...]) -> bool:
