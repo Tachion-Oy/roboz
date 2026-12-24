@@ -8,8 +8,13 @@ import pytest
 from roboz.shed.tools.memory_files import load_conversation_run
 
 
-@pytest.mark.parametrize("version", [None, 5, 6, 7])
-def test_memory_reader_requires_current_schema(tmp_path: Path, version: int | None) -> None:
+@pytest.mark.parametrize(
+    ("version", "invalid_message"),
+    [(None, False), (5, False), (6, False), (7, False), (6, True)],
+)
+def test_memory_reader_requires_a_valid_current_schema(
+    tmp_path: Path, version: int | None, invalid_message: bool
+) -> None:
     document: dict[str, object] = {
         "conversation_id": "run",
         "agent_name": "writer",
@@ -17,9 +22,11 @@ def test_memory_reader_requires_current_schema(tmp_path: Path, version: int | No
     }
     if version is not None:
         document["schema_version"] = version
+    if invalid_message:
+        document["messages"] = [None]
     path = tmp_path / "run.json"
     original = json.dumps(document).encode()
     path.write_bytes(original)
     run = load_conversation_run(path)
-    assert (run is not None) == (version == 6)
+    assert (run is not None) == (version == 6 and not invalid_message)
     assert path.read_bytes() == original
