@@ -139,21 +139,6 @@ class Sandbox:
         return self._scope
 
     @property
-    def logs(self) -> Path:
-        """Return the configured log location."""
-        return self._logs
-
-    @property
-    def snapshots(self) -> Path:
-        """Return the configured snapshot location."""
-        return self._snapshots
-
-    @property
-    def memory(self) -> Path:
-        """Return the configured memory location."""
-        return self._memory
-
-    @property
     def root(self) -> Path:
         """Return the absolute sandbox root."""
         return self._root.resolve()
@@ -202,7 +187,8 @@ class Sandbox:
         """
         return self._copy(self._root, project_slug)
 
-    def project_dir(self) -> Path:
+    @property
+    def project(self) -> Path:
         """Return the configured project directory."""
         if self.scope is None:
             raise ValueError("sandbox scope is not configured; call configure_scope()")
@@ -215,9 +201,9 @@ class Sandbox:
             return path.resolve() if path.is_absolute() else _within(project, str(path))
 
         paths = (
-            resolve(self.logs),
-            resolve(self.snapshots),
-            resolve(self.memory),
+            resolve(self._logs),
+            resolve(self._snapshots),
+            resolve(self._memory),
         )
         _require_disjoint("persistence folders", *paths)
         return paths
@@ -229,7 +215,7 @@ class Sandbox:
         the tool policy creates no directories and starts no runtime work.
         Configured folder names are literal, including glob metacharacters.
         """
-        project = self.project_dir()
+        project = self.project
         writes = {Operation.CREATE, Operation.DELETE}
         project_pattern = escape(project.relative_to(self.root).as_posix())
         shared_pattern = escape(self.shared.relative_to(self.root).as_posix())
@@ -249,18 +235,21 @@ class Sandbox:
             takes_precedence=ActionVerdict.allow,
         )
 
-    def project_logs_dir(self) -> Path:
+    @property
+    def logs(self) -> Path:
         """Return the configured project's conversation-log root."""
-        return self._persistence_paths(self.project_dir())[0]
+        return self._persistence_paths(self.project)[0]
 
-    def project_snapshots_dir(self) -> Path:
+    @property
+    def snapshots(self) -> Path:
         """Return the configured project's conversation snapshot root."""
-        return self._persistence_paths(self.project_dir())[1]
+        return self._persistence_paths(self.project)[1]
 
-    def project_memory_dir(self) -> Path:
+    @property
+    def memory(self) -> Path:
         """Return the configured project's consolidated memory root."""
-        return self._persistence_paths(self.project_dir())[2]
+        return self._persistence_paths(self.project)[2]
 
-    def artifact_dir(self, name: str) -> Path:
+    def artifact(self, name: str) -> Path:
         """Resolve an additional artifact folder without creating it."""
-        return _within(self.project_dir(), name)
+        return _within(self.project, name)

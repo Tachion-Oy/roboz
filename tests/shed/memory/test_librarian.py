@@ -83,7 +83,7 @@ def _build(
     )
     return definition.build(
         event_sink_factory=lambda name: default_event_sinks(
-            data_path=sandbox.project_logs_dir() / name, include_cli=False
+            data_path=sandbox.logs / name, include_cli=False
         )
     )[0]
 
@@ -130,7 +130,7 @@ def _write_source_run(
             )
         ],
     )
-    agent_dir = sandbox.project_logs_dir() / agent_name
+    agent_dir = sandbox.logs / agent_name
     path = agent_dir / f"{conversation_id}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(run.model_dump_json(), encoding="utf-8")
@@ -291,7 +291,7 @@ def test_snapshot_retention_prunes_empty_conversation_folders(
     tmp_path: Path,
 ) -> None:
     sandbox = _sandbox(tmp_path)
-    snapshots = sandbox.project_snapshots_dir()
+    snapshots = sandbox.snapshots
     artifact = snapshots / "retained" / "one.md"
     empty = snapshots / "empty-conversation"
     artifact.parent.mkdir(parents=True)
@@ -399,8 +399,8 @@ def test_completion_during_maintenance_is_flushed_without_sleeping(
     result, _ = agent.invoke()
 
     assert result.value == "stop_when_watched_agents_inactive: watched agents inactive"
-    snapshots = list(sandbox.project_snapshots_dir().rglob("*.md"))
-    memories = list(sandbox.project_memory_dir().glob("*.md"))
+    snapshots = list(sandbox.snapshots.rglob("*.md"))
+    memories = list(sandbox.memory.glob("*.md"))
     assert len(snapshots) == 1
     assert len(memories) == 1
     assert "Final fact from the completed run" in snapshots[0].read_text()
@@ -459,8 +459,8 @@ def test_all_watched_workers_finish_before_final_maintenance(
     assert result.value == (
         "stop_when_watched_agents_inactive: watched agents inactive"
     )
-    snapshots = list(sandbox.project_snapshots_dir().rglob("*.md"))
-    memories = list(sandbox.project_memory_dir().glob("*.md"))
+    snapshots = list(sandbox.snapshots.rglob("*.md"))
+    memories = list(sandbox.memory.glob("*.md"))
     assert len(snapshots) == 2
     assert len(memories) == 1
     assert {path.parent.name for path in snapshots} == {"first-run", "second-run"}
@@ -542,7 +542,7 @@ def test_librarian_invoke_persists_no_message_cycle_outputs(tmp_path: Path) -> N
 
     agent.invoke()
 
-    run_files = list((sandbox.project_logs_dir() / "librarian").rglob("*.json"))
+    run_files = list((sandbox.logs / "librarian").rglob("*.json"))
     assert len(run_files) == 1
     run = json.loads(run_files[0].read_text(encoding="utf-8"))
     assert run["agent_name"] == "librarian"
@@ -572,7 +572,7 @@ def test_provider_failure_is_sanitized_in_persisted_failed_run(tmp_path: Path) -
         agent.invoke()
 
     assert isinstance(raised.value.__cause__, LLMAuthError)
-    run_files = list((sandbox.project_logs_dir() / "librarian").rglob("*.json"))
+    run_files = list((sandbox.logs / "librarian").rglob("*.json"))
     assert len(run_files) == 1
     run_text = run_files[0].read_text(encoding="utf-8")
     run = json.loads(run_text)
@@ -637,4 +637,4 @@ def test_librarian_overrides_each_tool_endpoint_independently(
     assert consolidation.external_dependencies()[0] is expected[1]
     assert agent.external_dependencies() == expected
     assert definition.external_dependencies() == expected
-    assert not sandbox.project_dir().exists()
+    assert not sandbox.project.exists()

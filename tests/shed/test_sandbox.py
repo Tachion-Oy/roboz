@@ -49,8 +49,12 @@ def test_constructs_unscoped_sandbox_with_layout_configuration(tmp_path):
 
     assert sandbox.root == tmp_path
     assert sandbox.shared == tmp_path / "workspace"
-    assert sandbox.logs == Path("conversation_logs")
-    assert sandbox.memory == Path("persistent_memory")
+    for field in ("logs", "snapshots", "memory"):
+        with pytest.raises(ValueError, match="configure_scope"):
+            getattr(sandbox, field)
+    scoped = sandbox.for_project("one")
+    assert scoped.logs == scoped.project / "conversation_logs"
+    assert scoped.memory == scoped.project / "persistent_memory"
     assert sandbox.scope is None
     assert not list(tmp_path.iterdir())
 
@@ -63,9 +67,9 @@ def test_resolved_paths_require_a_scope_only_for_project_access(tmp_path, monkey
     assert sandbox.shared == sandbox.root / "team/work"
     assert sandbox.projects == sandbox.root / "projects"
     with pytest.raises(ValueError, match="configure_scope"):
-        _ = sandbox.project_dir()
+        _ = sandbox.project
     with pytest.raises(ValueError, match="configure_scope"):
-        sandbox.artifact_dir("notes")
+        sandbox.artifact("notes")
     assert not list(tmp_path.iterdir())
 
 
@@ -79,13 +83,13 @@ def test_copy_preserves_layout_and_revalidates_under_another_root(tmp_path):
     same = original.copy()
     moved = original.copy(root=other)
     assert original != same
-    assert same.project_dir() == original.project_dir()
+    assert same.project == original.project
     assert moved.scope == "one"
     assert moved.readonly == other / "refs"
     assert moved.shared == other / "team"
-    assert moved.project_logs_dir() == external
-    assert moved.project_snapshots_dir() == other / "jobs/one/history"
-    assert moved.project_memory_dir() == other / "jobs/one/notes"
+    assert moved.logs == external
+    assert moved.snapshots == other / "jobs/one/history"
+    assert moved.memory == other / "jobs/one/notes"
     moved.configure_scope("two")
     assert original.scope == "one"
     assert not list(tmp_path.iterdir())
@@ -94,7 +98,7 @@ def test_copy_preserves_layout_and_revalidates_under_another_root(tmp_path):
     (other / "jobs/one").symlink_to("elsewhere", target_is_directory=True)
     with pytest.raises(ValueError, match="symbolic link"):
         original.copy(root=other)
-    assert original.project_dir() == root / "jobs/one"
+    assert original.project == root / "jobs/one"
 
 
 def test_unscoped_copy_can_be_configured_independently(tmp_path):
@@ -107,7 +111,8 @@ def test_unscoped_copy_can_be_configured_independently(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "name", ["root", "readonly", "shared", "projects", "logs", "snapshots", "memory", "scope"]
+    "name",
+    ["root", "readonly", "shared", "projects", "project", "logs", "snapshots", "memory", "scope"],
 )
 def test_configuration_is_read_only(tmp_path, name):
     with pytest.raises(AttributeError):
@@ -137,12 +142,12 @@ def test_for_project_preserves_layout_and_keeps_scopes_independent(
         project = tmp_path / "root/jobs" / slug
         assert scoped.readonly == tmp_path / "root/references"
         assert scoped.shared == tmp_path / "root/team"
-        assert scoped.project_dir() == project
-        assert scoped.project_logs_dir() == project / "conversations"
-        assert scoped.project_snapshots_dir() == project / "summaries"
-        assert scoped.project_memory_dir() == project / "knowledge"
+        assert scoped.project == project
+        assert scoped.logs == project / "conversations"
+        assert scoped.snapshots == project / "summaries"
+        assert scoped.memory == project / "knowledge"
     second.configure_scope("three")
-    assert first.project_dir() == tmp_path / "root/jobs/one"
+    assert first.project == tmp_path / "root/jobs/one"
     assert sandbox.scope == original_scope
     assert not sandbox.root.exists()
 
@@ -199,7 +204,7 @@ def test_project_alias_added_after_configuration_cannot_redirect_paths(tmp_path)
     with pytest.raises(ValueError, match="symbolic link"):
         sandbox.permissions()
     with pytest.raises(ValueError, match="symbolic link"):
-        sandbox.project_logs_dir()
+        sandbox.logs
 
 
 def test_configure_scope_preserves_policy_and_validates_before_mutation(tmp_path):
@@ -207,7 +212,7 @@ def test_configure_scope_preserves_policy_and_validates_before_mutation(tmp_path
     with pytest.raises(ValueError, match="configure_scope"):
         sandbox.permissions()
     sandbox.configure_scope("one")
-    assert sandbox.project_dir() == tmp_path / "jobs/one"
+    assert sandbox.project == tmp_path / "jobs/one"
     captured = sandbox.copy()
     for invalid in ("", "..", "../escape", "nested/folder", str(tmp_path)):
         with pytest.raises(ValueError):
@@ -217,6 +222,18 @@ def test_configure_scope_preserves_policy_and_validates_before_mutation(tmp_path
     assert captured.scope == "one"
     assert sandbox.scope == "two"
     assert not list(tmp_path.iterdir())
+
+
+def test_invalid_persistence_keeps_the_previous_scope(tmp_path):
+    sandbox = Sandbox(tmp_path, scope="one")
+    bad = sandbox.projects / "two"
+    bad.mkdir(parents=True)
+    (bad / "memory").symlink_to(tmp_path / "outside", target_is_directory=True)
+    with pytest.raises(ValueError, match="inside"):
+        sandbox.configure_scope("two")
+    assert sandbox.scope == "one"
+    assert sandbox.memory == sandbox.projects / "one/memory"
+    assert not sandbox.project.exists()
 
 
 def test_sandbox_names_and_persistence_are_independently_configurable(tmp_path):
@@ -230,15 +247,15 @@ def test_sandbox_names_and_persistence_are_independently_configurable(tmp_path):
         memory=Path("knowledge"),
     )
     sandbox.configure_scope("research")
-    project_root = sandbox.project_dir()
+    project_root = sandbox.project
     assert project_root == tmp_path / "root/jobs/research"
-    assert sandbox.project_logs_dir() == tmp_path / "separate-logs"
-    assert sandbox.project_snapshots_dir() == project_root / "summaries"
-    assert sandbox.artifact_dir("reports/draft") == (project_root / "reports/draft")
+    assert sandbox.logs == tmp_path / "separate-logs"
+    assert sandbox.snapshots == project_root / "summaries"
+    assert sandbox.artifact("reports/draft") == (project_root / "reports/draft")
     assert sandbox.shared == tmp_path / "root/team"
     assert not sandbox.root.exists()
     with pytest.raises(ValueError, match="inside"):
-        sandbox.artifact_dir("../escape")
+        sandbox.artifact("../escape")
     with pytest.raises(ValueError, match="overlap"):
         Sandbox(
             tmp_path, snapshots=Path("summaries"), memory=Path("summaries/nested"),
@@ -248,21 +265,13 @@ def test_sandbox_names_and_persistence_are_independently_configurable(tmp_path):
         Sandbox(tmp_path, shared="readonly/nested")
 
 
-@pytest.mark.parametrize(
-    ("field", "accessor"),
-    [
-        ("logs", "project_logs_dir"),
-        ("snapshots", "project_snapshots_dir"),
-        ("memory", "project_memory_dir"),
-    ],
-)
+@pytest.mark.parametrize("field", ["logs", "snapshots", "memory"])
 def test_sandbox_accepts_nested_relative_persistence_without_creating_dirs(
-    tmp_path: Path, field: str, accessor: str
+    tmp_path: Path, field: str
 ):
     sandbox = Sandbox(tmp_path / "sandbox", **{field: Path("storage/nested")})
     sandbox.configure_scope("research")
-    method = getattr(sandbox, accessor)
-    assert method() == sandbox.project_dir() / "storage/nested"
+    assert getattr(sandbox, field) == sandbox.project / "storage/nested"
     assert not sandbox.root.exists()
 
 
@@ -277,70 +286,48 @@ def test_sandbox_rejects_relative_persistence_outside_project(
     assert not tmp_path.joinpath("sandbox").exists()
 
 
-@pytest.mark.parametrize(
-    ("field", "accessor"),
-    [
-        ("logs", "project_logs_dir"),
-        ("snapshots", "project_snapshots_dir"),
-        ("memory", "project_memory_dir"),
-    ],
-)
+@pytest.mark.parametrize("field", ["logs", "snapshots", "memory"])
 def test_sandbox_rejects_escaping_persistence_symlink(
-    tmp_path: Path, field: str, accessor: str
+    tmp_path: Path, field: str
 ):
     sandbox = Sandbox(tmp_path / "sandbox", **{field: Path("linked/nested")})
     sandbox.configure_scope("research")
-    project_root = sandbox.project_dir()
+    project_root = sandbox.project
     project_root.mkdir(parents=True)
     outside = tmp_path / "outside"
     outside.mkdir()
     (project_root / "linked").symlink_to(outside, target_is_directory=True)
     with pytest.raises(ValueError, match="inside"):
-        getattr(sandbox, accessor)()
+        getattr(sandbox, field)
     assert not (outside / "nested").exists()
 
 
-@pytest.mark.parametrize(
-    ("field", "accessor"),
-    [
-        ("logs", "project_logs_dir"),
-        ("snapshots", "project_snapshots_dir"),
-        ("memory", "project_memory_dir"),
-    ],
-)
+@pytest.mark.parametrize("field", ["logs", "snapshots", "memory"])
 def test_sandbox_accepts_absolute_external_persistence(
-    tmp_path: Path, field: str, accessor: str
+    tmp_path: Path, field: str
 ):
     outside = tmp_path / "outside"
     sandbox = Sandbox(tmp_path / "sandbox", **{field: outside / "nested/../storage"})
     sandbox.configure_scope("research")
-    assert getattr(sandbox, accessor)() == outside / "storage"
+    assert getattr(sandbox, field) == outside / "storage"
     assert not sandbox.root.exists()
     assert not outside.exists()
 
 
-@pytest.mark.parametrize(
-    ("field", "accessor"),
-    [
-        ("logs", "project_logs_dir"),
-        ("snapshots", "project_snapshots_dir"),
-        ("memory", "project_memory_dir"),
-    ],
-)
+@pytest.mark.parametrize("field", ["logs", "snapshots", "memory"])
 @pytest.mark.parametrize("absolute", [False, True])
 @pytest.mark.parametrize("nested", [False, True])
 def test_sandbox_rejects_overlapping_persistence(
-    tmp_path: Path, field: str, accessor: str, absolute: bool, nested: bool
+    tmp_path: Path, field: str, absolute: bool, nested: bool
 ):
     sandbox = Sandbox(tmp_path / "sandbox")
     sandbox.configure_scope("research")
     other = "memory" if field == "logs" else "logs"
     path = Path(other) / "nested" if nested else Path(other)
     if absolute:
-        path = sandbox.project_dir() / path
+        path = sandbox.project / path
     with pytest.raises(ValueError, match="overlap"):
-        changed = Sandbox(sandbox.root, scope="research", **{field: path})
-        getattr(changed, accessor)()
+        Sandbox(sandbox.root, scope="research", **{field: path})
     assert not sandbox.root.exists()
 
 
@@ -370,7 +357,7 @@ def test_policy_denies_escape_and_symlink_target(tmp_path: Path, project_scoped)
     assert outside.read_text() == "private"
     prepared = entry(
         ApplyPatch(
-            path=str((sandbox.project_dir() if project_scoped else root) / "new.txt"),
+            path=str((sandbox.project if project_scoped else root) / "new.txt"),
             old_string="",
             new_string="created",
         ),
@@ -451,8 +438,8 @@ def test_project_permission_paths_treat_globs_as_literal_names(
     policy = sandbox.permissions()
     for operation in (Operation.CREATE, Operation.DELETE):
         for location in (
-            sandbox.project_dir(),
-            sandbox.project_dir() / "file.txt",
+            sandbox.project,
+            sandbox.project / "file.txt",
         ):
             prompts.clear()
             result = _guard(policy, location, operation, pipe=runtime.EventPipe())

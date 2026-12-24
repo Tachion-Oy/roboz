@@ -194,4 +194,5 @@ QUOTES: Final[list[str]] = [
     "There's a crayon in my brain.",
     "I just think they're neat.",
     "It's a regional dialect.",
+    "I have to go now. My planet needs me.",
 ]

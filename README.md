@@ -636,6 +636,17 @@ directory before construction.
 | `readonly_dir` | `readonly` |
 | `shared_dir` | `shared` |
 | `projects_dir` | `projects` |
+| `project_dir()` | `project` |
+| `project_logs_dir()` | `logs` |
+| `project_snapshots_dir()` | `snapshots` |
+| `project_memory_dir()` | `memory` |
+| `artifact_dir(name)` | `artifact(name)` |
+
+Select a scope before accessing `project`, `logs`, `snapshots`, `memory` or
+calling `artifact(name)`. Relative persistence paths stay inside that project.
+Absolute persistence paths explicitly select external storage. Neither case
+changes the permissions granted to file tools.
+For a path relative to the sandbox, use `sandbox.project.relative_to(sandbox.root)`.
 
 ### Guarded file CLI
 

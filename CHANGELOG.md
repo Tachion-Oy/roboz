@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Breaking: select a project and use `project`, `logs`, `snapshots`, `memory` and
+  `artifact(name)` for resolved Sandbox paths, including external storage.
+
 - Breaking: Sandbox uses identity equality and read-only configuration. Use
   `copy(root=path)` to change roots and `root`, `readonly`, `shared` and `projects`
   for resolved paths.

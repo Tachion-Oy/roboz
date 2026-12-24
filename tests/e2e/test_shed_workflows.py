@@ -39,15 +39,15 @@ def _build_with_persistence(
     return definition.build(
         event_sinks=event_sinks,
         event_sink_factory=lambda name: (
-            PersistenceSink.for_path(sandbox.project_logs_dir() / name),
+            PersistenceSink.for_path(sandbox.logs / name),
         ),
     )
 
 
 def test_guarded_read_edit_read_and_denied_escape(tmp_path: Path) -> None:
     sandbox = Sandbox(tmp_path / "sandbox", scope="project")
-    sandbox.project_dir().mkdir(parents=True)
-    note = sandbox.project_dir() / "note.txt"
+    sandbox.project.mkdir(parents=True)
+    note = sandbox.project / "note.txt"
     note.write_text("before-marker")
     outside = tmp_path / "private.txt"
     outside.write_text("private-marker")
@@ -140,9 +140,9 @@ def _conversation_snapshot_memory_retention(
     sandbox = Sandbox(tmp_path)
     project_slug = "test"
     sandbox.configure_scope(project_slug)
-    logs = sandbox.project_logs_dir()
-    snapshots = sandbox.project_snapshots_dir()
-    memory_root = sandbox.project_memory_dir()
+    logs = sandbox.logs
+    snapshots = sandbox.snapshots
+    memory_root = sandbox.memory
     author = Agent(
         name="author",
         tools=[stop],
@@ -275,7 +275,7 @@ def test_persistent_orchestrator_delegates_and_accepts_another_request(
     assert result.value == "session ended"
     assert len(replies.prompts) == 2
     assert any("specialist result" in m.content for m in messages)
-    logs = sandbox.project_logs_dir()
+    logs = sandbox.logs
     assert list((logs / "orchestrator").rglob("*.json"))
     assert list((logs / "specialist").rglob("*.json"))
     assert any(getattr(event, "agent_name", None) == "specialist" for event in events)
@@ -327,7 +327,7 @@ def test_repeated_deployment_construction_without_a_web_host(tmp_path: Path) -> 
 
     first = configure()[0]
     second = configure()[0]
-    assert not sandbox.project_dir().exists()
+    assert not sandbox.project.exists()
     assert first is not second
     assert first.pipe is not second.pipe
     assert first.agent_endpoint is not second.agent_endpoint
@@ -336,12 +336,12 @@ def test_repeated_deployment_construction_without_a_web_host(tmp_path: Path) -> 
     assert "materialized" not in borrowed.__dict__
     assert first.invoke()[0].value == second.invoke()[0].value == "complete"
     assert observed
-    assert list(sandbox.project_logs_dir().rglob("*.json"))
+    assert list(sandbox.logs.rglob("*.json"))
 
 
 def test_filesystem_capability_writes_and_removes_with_its_skill(tmp_path):
     sandbox = Sandbox(tmp_path / "sandbox", scope="project")
-    sandbox.project_dir().mkdir(parents=True)
+    sandbox.project.mkdir(parents=True)
     folder = "projects/project/notes"
     path = f"{folder}/note.txt"
     definition = DeployableAgent(
