@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Breaking: Sandbox uses identity equality and read-only configuration. Use
+  `copy(root=path)` to change roots and `root`, `readonly`, `shared` and `projects`
+  for resolved paths.
+
 - Breaking: default tools cannot have chained followers. Use consecutive defaults
   for scheduled work or start a chain with an ordinary tool.
 

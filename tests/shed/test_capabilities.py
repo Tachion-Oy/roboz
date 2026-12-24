@@ -170,8 +170,8 @@ def test_rebuilding_filesystem_preserves_each_project(tmp_path):
             for output in outputs
             if output.get("caller") == "operation_guard"
         ] == ["allowed", "denied"]
-        assert (sandbox.projects_dir / own / "note.txt").read_text() == own
-    assert (sandbox.projects_dir / "one/note.txt").read_text() == "one"
+        assert (sandbox.projects / own / "note.txt").read_text() == own
+    assert (sandbox.projects / "one/note.txt").read_text() == "one"
 
 
 @pytest.mark.parametrize("reply,allowed", [("yes", True), ("no", False)])
@@ -221,6 +221,6 @@ def test_filesystem_keeps_shared_write_confirmation(tmp_path, reply, allowed):
         reset_api_user_io(token)
     assert len(replies.prompts) == 1
     if allowed:
-        assert (sandbox.shared_dir / "note.txt").read_text() == "shared"
+        assert (sandbox.shared / "note.txt").read_text() == "shared"
     else:
-        assert not (sandbox.shared_dir / "note.txt").exists()
+        assert not (sandbox.shared / "note.txt").exists()
