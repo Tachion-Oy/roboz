@@ -207,8 +207,9 @@ class Agent(HasExternalDependencies):
         self._init_tools(tools=all_tools, skill=None)
 
         if skills is not None:
-            for skill in skills:
-                _validate_default_chains(skill.tools, self.default_tools)
+            _validate_default_chains(
+                [t for skill in skills for t in skill.tools], self.default_tools
+            )
             self._skills = {skill.name: skill for skill in skills}
 
         self.full_system_prompt = self._get_full_system_prompt(
