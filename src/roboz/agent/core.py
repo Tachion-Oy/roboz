@@ -30,7 +30,7 @@ from roboz.agent._notifications import (
 )
 from roboz.agent._prompts import get_agentic_system_prompt
 from roboz.agent._tool_observer import ToolInvocationObserver
-from roboz.agent.prompt_llm_tool import PromptLLMContext, prompt_llm
+from roboz.agent.prompt_llm_tool import PromptLLMContext, _validate_action, prompt_llm
 from roboz.dependencies import (
     ExternalDependency,
     dedupe_external_dependencies,
@@ -48,6 +48,7 @@ from roboz.exceptions import (
     StopAgent,
 )
 from roboz.llm.binding import resolve_endpoint
+from roboz.llm.completion import _REPAIRABLE_ERRORS, decode_raw_JSON
 from roboz.llm.endpoints import (
     EndpointLike,
     LLMEndpoint,
@@ -307,6 +308,18 @@ class Agent(HasExternalDependencies):
             "event_pipe": self.pipe,
         }
         return Agent(**(old_input | overrides))
+
+    def accepts_action(self, reply: str) -> bool:
+        """Check a model reply against the currently registered action schemas.
+
+        This does not call the model, dispatch a tool, or change the conversation.
+        Availability is checked separately when the agent dispatches an action.
+        """
+        try:
+            _validate_action(decode_raw_JSON(reply), tuple(self.active_tools.values()))
+        except _REPAIRABLE_ERRORS:
+            return False
+        return True
 
     def _init_prompt_llm_tool(self) -> None:
         if self.mode is AgentMode.DETERMINISTIC:

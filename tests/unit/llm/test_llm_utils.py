@@ -3,7 +3,6 @@ import logging
 import time
 from threading import Event, Thread, Timer
 from types import SimpleNamespace
-from typing import Any
 from unittest.mock import MagicMock, Mock
 
 import pytest
@@ -33,7 +32,6 @@ from roboz.llm._retry import RetryState, run_with_retry
 from roboz.llm.binding import LLMTelemetryDict
 from roboz.llm.calls import _LLMCallRunner, call_llm_api, call_transcription_api
 from roboz.llm.completion import (
-    _parse_response,
     _reprompt_on_error,
     decode_raw_JSON,
     get_completion,
@@ -46,7 +44,7 @@ from roboz.llm.endpoints import (
     TranscriptionEndpoint,
 )
 from roboz.llm.prompts import ACTION_FIX_PROMPT, JSON_FIX_PROMPT, PYDANTIC_FIX_PROMPT
-from roboz.models import Empty, Message, MessageDelta, Role, Str
+from roboz.models import Message, MessageDelta, Role
 from roboz.models._schema import messages_scrubber
 from roboz.models.truncation import NO_MESSAGE
 from roboz.runtime._external import (
@@ -58,7 +56,6 @@ from roboz.runtime import LOG_DATA_ATTRIBUTE
 from roboz.runtime.observability import LifecycleKind, RuntimeEventLevel
 from roboz.runtime.pipe import EventPipe
 from roboz.runtime.sinks import PersistenceSink
-from roboz.tooling.core import Tool
 
 class _UnusedModels:
     def list(self, **kwargs):
@@ -150,64 +147,6 @@ class MockInput(BaseModel):
     arg: str
 
 
-def test_parse_response_valid():
-    mock_tool = MagicMock(spec=Tool)
-    mock_tool.name = "mock_tool"
-    mock_tool.InputModel = MockInput
-
-    raw_response = '{"action": "mock_tool", "rationale": "ok", "arg": "value"}'
-
-    result = _parse_response(raw_response, [mock_tool], None)
-    assert result == {"action": "mock_tool", "rationale": "ok", "arg": "value"}
-
-
-def test_parse_response_nonexistent_tool():
-    mock_tool = MagicMock(spec=Tool)
-    mock_tool.name = "mock_tool"
-
-    raw_response = (
-        '{"action": "other_tool", "rationale": "try another tool", "arg": "value"}'
-    )
-
-    with pytest.raises(NonexistentTool):
-        _parse_response(raw_response, [mock_tool], None)
-
-
-def test_parse_response_validation_error():
-    mock_tool = MagicMock(spec=Tool)
-    mock_tool.name = "mock_tool"
-    mock_tool.InputModel = MockInput
-
-    raw_response = '{"action": "mock_tool", "other": "value"}'
-
-    with pytest.raises(ValidationError):
-        _parse_response(raw_response, [mock_tool], None)
-
-
-def test_parse_response_with_output_model_valid():
-    raw_response = '{"arg": "value"}'
-
-    result = _parse_response(raw_response, [], MockInput)
-    assert result == {"arg": "value"}
-
-
-def test_parse_response_with_output_model_validation_error():
-    raw_response = '{"other": "value"}'
-
-    with pytest.raises(ValidationError):
-        _parse_response(raw_response, [], MockInput)
-
-
-def test_parse_response_with_both_tools_and_output_model_raises():
-    mock_tool = MagicMock(spec=Tool)
-    mock_tool.name = "mock_tool"
-
-    with pytest.raises(
-        ValueError, match="active_tools and LlmOutputModel cannot both be given"
-    ):
-        _parse_response('{"arg": "value"}', [mock_tool], MockInput)
-
-
 def test_reprompt_on_error_nonexistent_tool():
     error = NonexistentTool()
     messages = _reprompt_on_error("raw", error)
@@ -236,126 +175,6 @@ def test_reprompt_on_error_unhandled():
     error = ValueError("Random error")
     with pytest.raises(ValueError):
         _reprompt_on_error("raw", error)
-
-
-def test_get_tool_call_completion_success():
-    mock_tool = MagicMock(spec=Tool)
-    mock_tool.name = "mock_tool"
-    mock_tool.InputModel = MockInput
-
-    call_llm = Mock(
-        return_value=(
-            '{"action": "mock_tool", "rationale": "valid", "arg": "val"}',
-            {},
-        )
-    )
-
-    result = get_completion(
-        messages=[Message(role=Role.USER, content="hi")],
-        active_tools=[mock_tool],
-        call_llm_api=call_llm,
-    )
-    assert result == {"action": "mock_tool", "rationale": "valid", "arg": "val"}
-
-
-def test_get_tool_call_completion_retry_success():
-    mock_tool = MagicMock(spec=Tool)
-    mock_tool.name = "mock_tool"
-    mock_tool.InputModel = MockInput
-
-    call_llm = Mock(
-        side_effect=[
-            ("invalid json", {}),
-            (
-                '{"action": "mock_tool", "rationale": "valid after retry", "arg": "val"}',
-                {},
-            ),
-        ]
-    )
-
-    result = get_completion(
-        messages=[Message(role=Role.USER, content="hi")],
-        active_tools=[mock_tool],
-        call_llm_api=call_llm,
-        tries=3,
-    )
-    assert result == {
-        "action": "mock_tool",
-        "rationale": "valid after retry",
-        "arg": "val",
-    }
-    assert call_llm.call_count == 2
-
-
-def test_get_tool_call_completion_retries_non_object_json() -> None:
-    mock_tool = MagicMock(spec=Tool)
-    mock_tool.name = "mock_tool"
-    mock_tool.InputModel = MockInput
-    call_llm = Mock(
-        side_effect=[
-            ("[]", {}),
-            (
-                '{"action": "mock_tool", "rationale": "valid", "arg": "val"}',
-                {},
-            ),
-        ]
-    )
-
-    result = get_completion(
-        messages=[Message(role=Role.USER, content="hi")],
-        active_tools=[mock_tool],
-        call_llm_api=call_llm,
-        tries=2,
-    )
-
-    assert result["action"] == "mock_tool"
-    assert call_llm.call_count == 2
-
-
-def test_get_tool_call_completion_retry_when_rationale_missing():
-    mock_tool = MagicMock(spec=Tool)
-    mock_tool.name = "mock_tool"
-    mock_tool.InputModel = MockInput
-
-    call_llm = Mock(
-        side_effect=[
-            ('{"action": "mock_tool", "arg": "val"}', {}),
-            (
-                '{"action": "mock_tool", "rationale": "retry with rationale", "arg": "val"}',
-                {},
-            ),
-        ]
-    )
-
-    result = get_completion(
-        messages=[Message(role=Role.USER, content="hi")],
-        active_tools=[mock_tool],
-        call_llm_api=call_llm,
-        tries=3,
-    )
-
-    assert result == {
-        "action": "mock_tool",
-        "rationale": "retry with rationale",
-        "arg": "val",
-    }
-    assert call_llm.call_count == 2
-
-
-def test_get_tool_call_completion_failure():
-    mock_tool = MagicMock(spec=Tool)
-    mock_tool.name = "mock_tool"
-
-    call_llm = Mock(return_value=("invalid json", {}))
-
-    with pytest.raises(LLMOutputFormatError):
-        get_completion(
-            messages=[Message(role=Role.USER, content="hi")],
-            active_tools=[mock_tool],
-            call_llm_api=call_llm,
-            tries=2,
-        )
-    assert call_llm.call_count == 2
 
 
 def test_get_completion_does_not_retry_on_cancellation() -> None:
@@ -468,25 +287,9 @@ def test_get_completion_can_reprompt_without_echoing_large_invalid_response():
     assert "Previous message:" not in repair_message.content
 
 
-def test_get_tool_call_completion_with_both_tools_and_output_model_raises():
-    mock_tool = MagicMock(spec=Tool)
-    mock_tool.name = "mock_tool"
-    call_llm = Mock(return_value=('{"arg": "val"}', {}))
-
-    with pytest.raises(
-        ValueError, match="active_tools and LlmOutputModel cannot both be given"
-    ):
-        get_completion(
-            messages=[Message(role=Role.USER, content="hi")],
-            active_tools=[mock_tool],
-            call_llm_api=call_llm,
-            LlmOutputModel=MockInput,
-        )
-
-
-def test_get_tool_call_completion_empty_messages():
+def test_get_completion_empty_messages():
     with pytest.raises(ValueError, match="Messages cannot be empty"):
-        get_completion(messages=[], active_tools=[], call_llm_api=Mock())
+        get_completion(messages=[], call_llm_api=Mock())
 
 
 def test_get_llm_call_completion_passes_all_messages_to_api() -> None:
@@ -509,30 +312,6 @@ def test_get_llm_call_completion_passes_all_messages_to_api() -> None:
     assert len(called_messages) == 2
     assert called_messages[0].content == "sys"
     assert called_messages[1].content == "user"
-
-
-def test_parse_response_scalar_extra_fields_raises():
-    mock_tool = MagicMock(spec=Tool)
-    mock_tool.name = "mock_tool"
-    mock_tool.InputModel = Str
-
-    raw_response = '{"action": "mock_tool", "rationale": "Bad logic", "value": "val", "extra": "bad"}'
-
-    with pytest.raises(ValidationError):
-        _parse_response(raw_response, [mock_tool], None)
-
-
-def test_parse_response_with_extra_allow():
-    class ScalarAllow(Empty):
-        value: Any
-
-    mock_tool = MagicMock(spec=Tool)
-    mock_tool.name = "mock_tool"
-    mock_tool.InputModel = ScalarAllow
-
-    raw_response = '{"action": "mock_tool", "rationale": "Bad logic", "value": "val", "extra": "bad"}'
-
-    assert _parse_response(raw_response, [mock_tool], None)
 
 
 def test_estimate_conversation_tokens_empty() -> None:

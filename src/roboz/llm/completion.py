@@ -3,20 +3,14 @@
 import json
 import logging
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from functools import partial
 from json import JSONDecodeError
-from typing import Any, Final, cast, overload
+from typing import Final, cast, overload
 
 from pydantic import BaseModel, ValidationError
 
-from roboz.exceptions import (
-    ExternalCallCancelledError,
-    ExternalCallInterruptedError,
-    LLMImageInputError,
-    LLMOutputFormatError,
-    NonexistentTool,
-)
+from roboz.exceptions import LLMOutputFormatError, NonexistentTool
 from roboz.llm._truncation import get_truncated_messages_for_context
 from roboz.llm.binding import LLMTelemetryDict
 from roboz.llm.calls import call_llm_api as _call_llm_api
@@ -27,33 +21,24 @@ from roboz.llm.prompts import (
     JSON_FIX_PROMPT,
     PYDANTIC_FIX_PROMPT,
 )
-from roboz.models import BaseNames, Invoke, Message, Role
+from roboz.models import Message, Role
 from roboz.models._serialization import reduce_escapes
 from roboz.models.truncation import ERROR_RETRY
 from roboz.runtime._logging import LogScalar, log_with_data
 from roboz.runtime.pipe import EventPipe
-from roboz.tooling.core import Tool
 
 logger = logging.getLogger(__name__)
 
 
 type JSONValue = None | bool | int | float | str | list[JSONValue] | JSONDict
 type JSONDict = dict[str, JSONValue]
-type AnyTool = Tool[Any, Any]
-type _CompletionCaller = Callable[[list[Message]], tuple[str, LLMTelemetryDict]]
+type _Response = tuple[str, LLMTelemetryDict]
+type _CompletionCaller = Callable[[list[Message]], _Response]
+
+_REPAIRABLE_ERRORS = (NonexistentTool, JSONDecodeError, ValidationError)
 
 
 _THINK_TAGS: Final[tuple[str, ...]] = ("</think>", "◁/think▷")
-
-_ATTEMPT_KEY: Final[str] = "attempt"
-_MAX_ATTEMPTS_KEY: Final[str] = "max_attempts"
-_ERROR_TYPE_KEY: Final[str] = "error_type"
-_RESPONSE_CHARS_KEY: Final[str] = "response_chars"
-_LINE_KEY: Final[str] = "line"
-_COLUMN_KEY: Final[str] = "column"
-_POSITION_KEY: Final[str] = "position"
-_VALIDATION_ERRORS_KEY: Final[str] = "validation_errors"
-
 
 _FENCE: Final[str] = r"(?:`{3}|´{3})"
 _OPEN_FENCE: Final[re.Pattern[str]] = re.compile(
@@ -84,9 +69,17 @@ def decode_raw_JSON(
     for tag in labels_to_ignore:
         raw_response = raw_response.split(tag)[-1]
     cleaned = _strip_outer_code_fences(raw_response).lstrip()
-    decoder = json.JSONDecoder()
+
+    def decode(value: str) -> tuple[object, int]:
+        try:
+            return json.JSONDecoder().raw_decode(value)
+        except JSONDecodeError:
+            raise
+        except (ValueError, RecursionError) as error:
+            raise JSONDecodeError("JSON decoder limit exceeded", value, 0) from error
+
     try:
-        decoded, i = decoder.raw_decode(cleaned)
+        decoded, i = decode(cleaned)
     except JSONDecodeError:
         object_start = cleaned.find("{")
         if object_start <= 0:
@@ -96,7 +89,7 @@ def decode_raw_JSON(
             object_start,
         )
         cleaned = cleaned[object_start:]
-        decoded, i = decoder.raw_decode(cleaned)
+        decoded, i = decode(cleaned)
     if not isinstance(decoded, dict):
         raise JSONDecodeError("Expected a JSON object", cleaned, 0)
     if cleaned[i:].strip().startswith(("{", "[")):
@@ -108,7 +101,6 @@ def decode_raw_JSON(
 def get_completion(
     *,
     LlmOutputModel: None = None,
-    active_tools: None = None,
     messages: list[Message],
     endpoint: EndpointLike | None = None,
     call_llm_api: _CompletionCaller | None = None,
@@ -124,23 +116,6 @@ def get_completion(
 def get_completion(
     *,
     LlmOutputModel: type[BaseModel],
-    active_tools: Sequence[AnyTool] | None = None,
-    messages: list[Message],
-    endpoint: EndpointLike | None = None,
-    call_llm_api: _CompletionCaller | None = None,
-    error_pipe: EventPipe | None = None,
-    on_attempt_start: Callable[[], None] | None = None,
-    tries: int = 5,
-    include_raw_response_in_reprompt: bool = True,
-    truncate_for_context: Callable[[list[Message]], list[Message]] = ...,
-) -> JSONDict: ...
-
-
-@overload
-def get_completion(
-    *,
-    active_tools: Sequence[AnyTool],
-    LlmOutputModel: type[BaseModel] | None = None,
     messages: list[Message],
     endpoint: EndpointLike | None = None,
     call_llm_api: _CompletionCaller | None = None,
@@ -159,7 +134,6 @@ def get_completion(
     call_llm_api: _CompletionCaller | None = None,
     error_pipe: EventPipe | None = None,
     on_attempt_start: Callable[[], None] | None = None,
-    active_tools: Sequence[AnyTool] | None = None,
     LlmOutputModel: type[BaseModel] | None = None,
     tries: int = 5,
     include_raw_response_in_reprompt: bool = True,
@@ -173,11 +147,9 @@ def get_completion(
     standard non-streaming API implementation; a callback can customize transport,
     streaming, cancellation, or timeouts.
 
-    With neither an output model nor a tool list, return the transport's text
-    verbatim. Raw mode does not decode JSON or retry output-format errors, and
-    telemetry is logged rather than included in the string. An explicit output
-    model or tool list returns the existing validated dictionary with telemetry.
-    Even an empty tool list requests structured action selection.
+    By default, return the transport's text verbatim without format repairs.
+    With an output model, return the validated JSON dictionary including
+    available telemetry. Agents select actions through their own prompt tool.
 
     ``LlmOutputModel`` validates responses; callers supply the prompt instructions
     describing the required JSON. Repair messages are appended to ``messages``,
@@ -191,113 +163,60 @@ def get_completion(
         raise ValueError("Messages cannot be empty.")
     if (endpoint is None) == (call_llm_api is None):
         raise ValueError("Supply exactly one of endpoint and call_llm_api.")
-    if endpoint is not None:
-        call_llm_api = partial(_call_llm_api, endpoint)
-    assert call_llm_api is not None
+    if tries <= 0:
+        raise LLMOutputFormatError
+    caller = partial(_call_llm_api, endpoint) if endpoint is not None else call_llm_api
+    assert caller is not None
 
-    if active_tools is None and LlmOutputModel is None and tries > 0:
-        messages_to_send = truncate_for_context(messages)
+    def request() -> _Response:
+        visible = truncate_for_context(messages)
         if on_attempt_start is not None:
             on_attempt_start()
-        raw_response, _ = call_llm_api(messages_to_send)
-        return raw_response
+        return caller(visible)
 
-    active_tools = active_tools if active_tools is not None else []
-    retry_count = 0
-    raw_response = ""
-    while tries - retry_count > 0:
-        retry_count += 1
+    if LlmOutputModel is None:
+        return request()[0]
+    return _structured_completion(
+        messages,
+        request,
+        lambda data: LlmOutputModel(**data),
+        error_pipe,
+        tries=tries,
+        include_raw_response=include_raw_response_in_reprompt,
+    )
+
+
+def _structured_completion(
+    messages: list[Message],
+    request: Callable[[], _Response],
+    validate: Callable[[JSONDict], object],
+    pipe: EventPipe | None,
+    *,
+    tries: int = 5,
+    include_raw_response: bool = True,
+) -> JSONDict:
+    """Retry malformed replies and retain telemetry from the successful attempt."""
+    if not messages:
+        raise ValueError("Messages cannot be empty.")
+    for attempt in range(1, tries + 1):
+        raw = ""
         try:
-            messages_to_send = truncate_for_context(messages)
-            if on_attempt_start is not None:
-                on_attempt_start()
-            raw_response, meta = call_llm_api(messages_to_send)
-            parsed = _parse_response(raw_response, active_tools, LlmOutputModel)
-            for key, value in meta.items():
-                if value is not None:
-                    parsed[key] = cast(JSONValue, value)
-            return parsed
-        except (
-            KeyboardInterrupt,
-            ExternalCallCancelledError,
-            ExternalCallInterruptedError,
-            LLMImageInputError,
-        ):
-            raise
-        except Exception as e:
-            if isinstance(e, (NonexistentTool, JSONDecodeError, ValidationError)):
-                diagnostic_data: dict[str, LogScalar] = {
-                    _ATTEMPT_KEY: retry_count,
-                    _MAX_ATTEMPTS_KEY: tries,
-                    _ERROR_TYPE_KEY: type(e).__name__,
-                    _RESPONSE_CHARS_KEY: len(raw_response),
-                }
-                if isinstance(e, JSONDecodeError):
-                    diagnostic_data.update(
-                        {
-                            _LINE_KEY: e.lineno,
-                            _COLUMN_KEY: e.colno,
-                            _POSITION_KEY: e.pos,
-                        }
-                    )
-                elif isinstance(e, ValidationError):
-                    diagnostic_data[_VALIDATION_ERRORS_KEY] = e.error_count()
-                content_state = (
-                    ", response_chars=0"
-                    if diagnostic_data[_RESPONSE_CHARS_KEY] == 0
-                    else ""
+            raw, meta = request()
+            response = decode_raw_JSON(raw)
+            validate(response)
+        except _REPAIRABLE_ERRORS as error:
+            messages.extend(
+                _reprompt_on_error(
+                    raw, error, pipe, include_raw_response, attempt=attempt, tries=tries
                 )
-                log_with_data(
-                    logger,
-                    logging.WARNING,
-                    (
-                        "LLM response validation failed: "
-                        f"attempt={retry_count}/{tries}, error={type(e).__name__}"
-                        f"{content_state}"
-                    ),
-                    diagnostic_data,
-                )
-            repair_messages = _reprompt_on_error(
-                raw_response=raw_response,
-                error=e,
-                pipe=error_pipe,
-                include_raw_response=include_raw_response_in_reprompt,
             )
-            messages.extend(repair_messages)
             continue
+        for key, value in meta.items():
+            if value is not None:
+                response[key] = cast(JSONValue, value)
+        return response
     logger.error("LLM response validation attempts exhausted (attempts=%d)", tries)
     raise LLMOutputFormatError
-
-
-def _parse_response(
-    raw_response: str,
-    active_tools: Sequence[AnyTool],
-    LlmOutputModel: type[BaseModel] | None,
-) -> JSONDict:
-    if active_tools and LlmOutputModel is not None:
-        raise ValueError("active_tools and LlmOutputModel cannot both be given")
-    decoded_response = decode_raw_JSON(raw_response)
-    if LlmOutputModel is not None:
-        _ = LlmOutputModel(**cast(dict[str, Any], decoded_response))
-        return decoded_response
-    if active_tools:
-        _ = Invoke(**cast(dict[str, Any], decoded_response))
-    for t in active_tools:
-        if t.name == decoded_response.get(BaseNames.ACTION_FIELD):
-            reduced_response = decoded_response.copy()
-            del reduced_response[BaseNames.ACTION_FIELD]
-            del reduced_response[BaseNames.RATIONALE_FIELD]
-            _ = t.InputModel(**cast(dict[str, Any], reduced_response))
-
-            return decoded_response
-    raise NonexistentTool
-
-
-_ERROR_PROMPTS: Mapping[type[Exception], str] = {
-    NonexistentTool: ACTION_FIX_PROMPT,
-    JSONDecodeError: JSON_FIX_PROMPT,
-    ValidationError: PYDANTIC_FIX_PROMPT,
-}
 
 
 def _reprompt_on_error(
@@ -305,27 +224,42 @@ def _reprompt_on_error(
     error: Exception,
     pipe: EventPipe | None = None,
     include_raw_response: bool = True,
-    error_prompts: Mapping[type[Exception], str] = _ERROR_PROMPTS,
+    *,
+    attempt: int = 1,
+    tries: int = 1,
 ) -> list[Message]:
-    error_to_raise: Exception | None = error
-    fix_prompt: str | None = None
-    for exc_type, prompt in error_prompts.items():
-        if isinstance(error, exc_type):
-            fix_prompt = prompt
-            error_to_raise = None
-            break
-    if error_to_raise is not None:
-        raise error_to_raise
-    error_trace = f"{type(error).__name__}: {error!s}"
+    """Record a safe diagnostic and send the relevant repair instruction."""
+    data: dict[str, LogScalar] = {
+        "attempt": attempt,
+        "max_attempts": tries,
+        "error_type": type(error).__name__,
+        "response_chars": len(raw_response),
+    }
+    if isinstance(error, JSONDecodeError):
+        data.update(line=error.lineno, column=error.colno, position=error.pos)
+        prompt = JSON_FIX_PROMPT
+    elif isinstance(error, ValidationError):
+        data["validation_errors"] = error.error_count()
+        prompt = PYDANTIC_FIX_PROMPT
+    elif isinstance(error, NonexistentTool):
+        prompt = ACTION_FIX_PROMPT
+    else:
+        raise error
+    empty = "" if raw_response else ", response_chars=0"
+    log_with_data(
+        logger,
+        logging.WARNING,
+        f"LLM response validation failed: attempt={attempt}/{tries}, "
+        f"error={type(error).__name__}{empty}",
+        data,
+    )
     if isinstance(error, JSONDecodeError) and not raw_response.strip():
         content = EMPTY_FIX_PROMPT
-    elif fix_prompt:
+    else:
         previous = (
             f"Previous message: '{raw_response}'\n" if include_raw_response else ""
         )
-        content = f"{previous}{fix_prompt}\n{error_trace}"
-    else:
-        content = error_trace
+        content = f"{previous}{prompt}\n{type(error).__name__}: {error!s}"
     message = Message(
         role=Role.ERROR, content=reduce_escapes(content), truncation=ERROR_RETRY
     )

@@ -38,6 +38,7 @@ QUOTES: Final[list[str]] = [
     "Everything's coming up Milhouse!",
     "Go banana!",
     "Yoink!",
+    "Where's my burrito?",
     "Ha-ha!",
     "Smell ya later!",
     "Now with vitamin R!",

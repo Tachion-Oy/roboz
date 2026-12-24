@@ -911,6 +911,31 @@ The OpenAI SDK is installed with RoboZ, but client construction and credential
 lookup remain deferred until an endpoint is materialized or used. Importing and
 inspecting the bundled catalogue needs no credentials.
 
+### Standalone completions and agent actions
+
+`get_completion` returns the provider's text by default. Supply an output
+model to validate a JSON object and receive its dictionary with available
+telemetry. Describe the desired format in the prompt.
+
+```python
+from roboz.llm import MockLLMEndpoint, get_completion
+from roboz.models import Message, Role, Str
+
+endpoint = MockLLMEndpoint(["ready", {"value": "ready"}])
+text = get_completion(endpoint=endpoint, messages=[Message(role=Role.USER, content="Status?")])
+result = get_completion(
+    endpoint=endpoint, LlmOutputModel=Str,
+    messages=[Message(role=Role.USER, content='Return JSON like {"value":"ready"}')],
+)
+assert text == result["value"] == "ready"
+```
+
+Remove `active_tools` from standalone calls. Use `agent.invoke()` for an agent
+run. To check a reply you already have, use `agent.accepts_action(reply)`.
+It checks the rationale, action name and input schema without running a tool
+or asking the model for repairs. Prompting an agent with no active tools
+raises `ValueError` before the request.
+
 ### Use the bundled examples
 
 The installed catalogue includes example routes for OpenRouter, Cerebras, and

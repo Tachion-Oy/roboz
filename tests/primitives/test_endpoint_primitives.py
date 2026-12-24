@@ -159,7 +159,7 @@ def test_content_filter_stops_the_call_and_names_the_reason(stream):
                 on_delta=(lambda _: None) if stream else None,
                 pipe=pipe,
             ),
-            active_tools=[],
+            LlmOutputModel=Str,
         )
 
     assert len(client.chat_requests) == 1
