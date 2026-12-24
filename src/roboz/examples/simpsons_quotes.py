@@ -192,4 +192,5 @@ QUOTES: Final[list[str]] = [
     "I just think they're neat.",
     "I like the way Snrub thinks.",
     "Where's my burrito?",
+    "Lisa, I want to buy your rock.",
 ]

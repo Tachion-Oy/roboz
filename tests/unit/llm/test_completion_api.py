@@ -4,10 +4,10 @@ from unittest.mock import Mock
 
 import pytest
 
-from roboz.exceptions import LLMOutputFormatError
 from roboz.llm import LLMEndpointRoute, MockLLMEndpoint, get_completion
 from roboz.models import Message, Role, Str
 from roboz.models.truncation import NO_MESSAGE
+from roboz.tools import stop
 
 
 @pytest.mark.parametrize(
@@ -100,16 +100,15 @@ def test_endpoint_structured_completion_repairs_invalid_output() -> None:
     assert endpoint.mock_responses == []
 
 
-def test_explicit_empty_tool_list_keeps_structured_action_validation() -> None:
-    endpoint = MockLLMEndpoint([{"value": "first"}, {"value": "second"}])
-    with pytest.raises(LLMOutputFormatError):
+@pytest.mark.parametrize("tools, model", [([], None), ([stop], Str)])
+def test_action_options_fail_before_transport_or_repair(tools, model) -> None:
+    endpoint = MockLLMEndpoint([{"value": "unused"}])
+    messages = [Message(role=Role.USER, content="hi")]
+    with pytest.raises(TypeError, match="active_tools"):
         get_completion(
-            endpoint=endpoint,
-            messages=[Message(role=Role.USER, content="hi")],
-            active_tools=[],
-            tries=2,
+            endpoint=endpoint, messages=messages, active_tools=tools, LlmOutputModel=model
         )
-    assert endpoint.mock_responses == []
+    assert len(endpoint.mock_responses) == len(messages) == 1
 
 
 def test_route_resolves_again_for_each_completion_repair() -> None:

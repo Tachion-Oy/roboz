@@ -1,13 +1,12 @@
-from collections.abc import Sequence
 from typing import Any, assert_type
 
 from pydantic import BaseModel
 
+from roboz import Agent
 from roboz.llm import LLMTelemetryDict, MockLLMEndpoint, call_llm_api, get_completion
 from roboz.llm.completion import JSONDict
 from roboz.models import Message, Role, Str
 from roboz.runtime import EventPipe
-from roboz.tooling import Tool
 
 messages = [Message(role=Role.USER, content="hi")]
 endpoint = MockLLMEndpoint(["raw", {"value": "structured"}])
@@ -32,34 +31,14 @@ assert_type(
 assert_type(
     get_completion(call_llm_api=caller, messages=messages, LlmOutputModel=Str), JSONDict
 )
-assert_type(
-    get_completion(endpoint=endpoint, messages=messages, active_tools=[]), JSONDict
-)
-assert_type(
-    get_completion(call_llm_api=caller, messages=messages, active_tools=[]), JSONDict
-)
 
 
-def dynamic_options(
-    model: type[BaseModel] | None, tools: Sequence[Tool] | None
-) -> None:
+def dynamic_options(model: type[BaseModel] | None, agent: Agent) -> None:
     assert_type(
         get_completion(endpoint=endpoint, messages=messages, LlmOutputModel=model),
         str | JSONDict,
     )
-    assert_type(
-        get_completion(call_llm_api=caller, messages=messages, active_tools=tools),
-        str | JSONDict,
-    )
-    assert_type(
-        get_completion(
-            endpoint=endpoint,
-            messages=messages,
-            LlmOutputModel=model,
-            active_tools=tools,
-        ),
-        str | JSONDict,
-    )
+    assert_type(agent.accepts_action("reply"), bool)
 
 
 def previous_mock_script(
