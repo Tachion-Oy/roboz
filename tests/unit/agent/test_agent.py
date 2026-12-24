@@ -1172,44 +1172,40 @@ def test_default_tools_run_in_order():
     assert calls == ["d1", "d2", "entry", "d1", "d2"]
 
 
-def test_default_only_tools_are_ordered_chain_roots():
-    calls: list[str] = []
-
-    @tool(default=True)
-    def first(input: Empty, messages: list[Message]) -> Str:
-        calls.append("first")
-        return Str(value="first output")
-
-    @tool(chained_to=first)
-    def after_first(input: Str, messages: list[Message]) -> Empty:
-        calls.append("after_first")
+def test_a_default_cannot_be_one_of_several_chain_parents():
+    @tool
+    def ordinary(input: Empty, messages: list[Message]) -> Empty:
         return Empty()
 
-    @tool(default=True)
-    def second(input: Empty, messages: list[Message]) -> Int:
-        calls.append("second")
-        return Int(value=2)
+    @tool(chained_to=[ordinary, default_tool])
+    def bypass(input: Empty, messages: list[Message]) -> Invoke:
+        return Invoke(action="stop", rationale="skip the model")
 
-    @tool(chained_to=second)
-    def after_second(input: Int, messages: list[Message]) -> Stop:
-        calls.append("after_second")
-        return Stop(value="done")
+    with pytest.raises(ValueError, match="bypass.*default tool 'default_tool'"):
+        Agent(
+            name="default_parent",
+            tools=[ordinary, default_tool, bypass, stop],
+            system_prompt="Test defaults.",
+            agent_endpoint=MockLLMEndpoint([]),
+        )
+
+
+def test_chain_validation_uses_the_bound_factory_default():
+    @factory(default=True)
+    def parent(input: Empty, messages: list[Message], ctx: None) -> Empty:
+        return Empty()
+
+    @tool(chained_to=parent)
+    def follow(input: Empty, messages: list[Message]) -> Empty:
+        return Empty()
 
     agent = Agent(
-        name="default_chain_roots",
-        mode=AgentMode.DETERMINISTIC,
-        tools=[first, after_first, second, after_second],
-        agent_endpoint=None,
+        name="ordinary_parent",
+        tools=[parent(None, default=False), follow],
+        system_prompt="Test overrides.",
+        agent_endpoint=MockLLMEndpoint([]),
     )
-
-    assert first.id not in agent.active_tools | agent.passive_tools
-    assert second.id not in agent.active_tools | agent.passive_tools
-    assert set(agent.passive_tools) == {after_first.id, after_second.id}
-
-    result, _ = agent.invoke()
-
-    assert result.value == "done"
-    assert calls == ["first", "after_first", "second", "after_second"]
+    assert follow.id in agent.passive_tools
 
 
 def test_default_tool_cannot_be_chained_downstream():

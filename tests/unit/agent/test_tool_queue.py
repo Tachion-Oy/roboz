@@ -6,7 +6,7 @@ from roboz.models import Empty, Message, Str, ToolType
 from roboz.runtime import RuntimeEvent
 from roboz.runtime.io import bind_api_user_io, reset_api_user_io
 from roboz.skill.core import Skill
-from roboz.tooling.decorators import tool
+from roboz.tooling.decorators import factory, tool
 from roboz.tools import prompt_user_at_start, stop
 
 WAIT_FOR_USER = dict(action="prompt_user", rationale="", value="waiting")
@@ -130,6 +130,35 @@ def test_chained_tools_queued_without_their_chain_start_are_refused(
     with pytest.raises(ValueError, match="starts their chain"):
         agent.tool_queue.put(([follow] if as_sequence else follow, True))
 
+    assert agent.tool_queue.empty()
+
+
+@pytest.mark.parametrize("method", ["put", "put_nowait"])
+def test_queued_chain_cannot_follow_a_bound_default(waiting_agent, method):
+    @factory
+    def parent(input: Empty, messages: list[Message], ctx: None) -> Str:
+        return Str(value="hello")
+
+    @tool(chained_to=parent)
+    def follow(input: Str, messages: list[Message]) -> Str:
+        return input
+
+    agent = waiting_agent([], rounds=[])
+    with pytest.raises(ValueError, match="follow.*default tool 'parent'"):
+        getattr(agent.tool_queue, method)(((parent(None, default=True), follow), True))
+    assert agent.tool_queue.empty()
+
+
+def test_skill_cannot_follow_an_already_scheduled_default(waiting_agent):
+    root, follow = _chain([])
+    root.default = True
+    skill = _skill([]).copy(tools=[follow])
+    with pytest.raises(ValueError, match="follow.*default tool 'root'"):
+        waiting_agent([], rounds=[], tools=(root,), skills=(skill,))
+
+    agent = waiting_agent([], rounds=[], tools=(root,))
+    with pytest.raises(ValueError, match="follow.*default tool 'root'"):
+        agent.tool_queue.put((skill, True))
     assert agent.tool_queue.empty()
 
 
