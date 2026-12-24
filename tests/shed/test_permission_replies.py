@@ -60,7 +60,7 @@ def test_next_model_request_contains_replies_after_chaining_and_piping(
 ):
     sandbox = Sandbox(tmp_path, shared="workspace", scope="testing")
     sandbox.project_dir().mkdir(parents=True)
-    sandbox.shared_dir.mkdir()
+    sandbox.shared.mkdir()
     prompts = replies("yes", last_reply)
     tokens = [
         ("touch", "CMD"),
@@ -145,7 +145,7 @@ def test_next_model_request_contains_replies_after_chaining_and_piping(
     assert f"\n{3 if allowed else 0}\n--- end: wc -c ---" in report
     assert (sandbox.project_dir() / "seed").exists()
     for name in ("one", "two"):
-        target = sandbox.shared_dir / name
+        target = sandbox.shared / name
         assert target.exists() is allowed
         if allowed:
             assert target.read_text() == "abc"

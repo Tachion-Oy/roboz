@@ -80,7 +80,7 @@ def startup_memory(sandbox: Sandbox, agent_name: str) -> tuple[Path | str, ...]:
             )
             missing = _pattern_above(covered)
         opening = f"It started at {run.started_at} and ended unexpectedly. {coverage}"
-    log_name = relative_or_absolute(log, base=sandbox.resolved_root)
+    log_name = relative_or_absolute(log, base=sandbox.root)
     note = _NOTE.format(
         heading=heading,
         opening=opening,

@@ -38,6 +38,13 @@ def compose(
         SafeScripts(socket_path=Path("/run/scripts/service.sock")),
         ShellCommands(),
     )
+    assert_type(sandbox.scope, str | None)
+    assert_type(sandbox.copy(root=Path("inspection")), Sandbox)
+    assert_type(sandbox.for_project("project"), Sandbox)
+    assert_type(sandbox.root, Path)
+    assert_type(sandbox.readonly, Path)
+    assert_type(sandbox.shared, Path)
+    assert_type(sandbox.projects, Path)
     sandbox.configure_scope("project")
     definition = orchestrator(sandbox, agent_endpoint=endpoint)
     definition.set_attributes(sandbox=sandbox, watched_agent_names={"orchestrator"})

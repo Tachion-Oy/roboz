@@ -1,4 +1,3 @@
-from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -49,11 +48,70 @@ def test_constructs_unscoped_sandbox_with_layout_configuration(tmp_path):
     )
 
     assert sandbox.root == tmp_path
-    assert sandbox.shared == "workspace"
+    assert sandbox.shared == tmp_path / "workspace"
     assert sandbox.logs == Path("conversation_logs")
     assert sandbox.memory == Path("persistent_memory")
     assert sandbox.scope is None
     assert not list(tmp_path.iterdir())
+
+
+def test_resolved_paths_require_a_scope_only_for_project_access(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    sandbox = Sandbox(Path("root"), shared="team/work")
+    assert sandbox.root == tmp_path / "root"
+    assert sandbox.readonly == sandbox.root / "readonly"
+    assert sandbox.shared == sandbox.root / "team/work"
+    assert sandbox.projects == sandbox.root / "projects"
+    with pytest.raises(ValueError, match="configure_scope"):
+        _ = sandbox.project_dir()
+    with pytest.raises(ValueError, match="configure_scope"):
+        sandbox.artifact_dir("notes")
+    assert not list(tmp_path.iterdir())
+
+
+def test_copy_preserves_layout_and_revalidates_under_another_root(tmp_path):
+    root, other = tmp_path / "root", tmp_path / "other"
+    external = tmp_path / "logs"
+    original = Sandbox(
+        root, "refs", "team", "jobs", external,
+        Path("history"), Path("notes"), scope="one",
+    )
+    same = original.copy()
+    moved = original.copy(root=other)
+    assert original != same
+    assert same.project_dir() == original.project_dir()
+    assert moved.scope == "one"
+    assert moved.readonly == other / "refs"
+    assert moved.shared == other / "team"
+    assert moved.project_logs_dir() == external
+    assert moved.project_snapshots_dir() == other / "jobs/one/history"
+    assert moved.project_memory_dir() == other / "jobs/one/notes"
+    moved.configure_scope("two")
+    assert original.scope == "one"
+    assert not list(tmp_path.iterdir())
+
+    (other / "jobs").mkdir(parents=True)
+    (other / "jobs/one").symlink_to("elsewhere", target_is_directory=True)
+    with pytest.raises(ValueError, match="symbolic link"):
+        original.copy(root=other)
+    assert original.project_dir() == root / "jobs/one"
+
+
+def test_unscoped_copy_can_be_configured_independently(tmp_path):
+    original = Sandbox(tmp_path)
+    copied = original.copy()
+    assert copied.scope is None
+    copied.configure_scope("two")
+    assert original.scope is None
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize(
+    "name", ["root", "readonly", "shared", "projects", "logs", "snapshots", "memory", "scope"]
+)
+def test_configuration_is_read_only(tmp_path, name):
+    with pytest.raises(AttributeError):
+        setattr(Sandbox(tmp_path), name, "other")
 
 
 @pytest.mark.parametrize("original_scope", [None, "original"])
@@ -77,8 +135,8 @@ def test_for_project_preserves_layout_and_keeps_scopes_independent(
     assert sandbox.scope == original_scope
     for scoped, slug in ((first, "one"), (second, "two")):
         project = tmp_path / "root/jobs" / slug
-        assert scoped.readonly_dir == tmp_path / "root/references"
-        assert scoped.shared_dir == tmp_path / "root/team"
+        assert scoped.readonly == tmp_path / "root/references"
+        assert scoped.shared == tmp_path / "root/team"
         assert scoped.project_dir() == project
         assert scoped.project_logs_dir() == project / "conversations"
         assert scoped.project_snapshots_dir() == project / "summaries"
@@ -95,7 +153,7 @@ def test_for_project_permissions_allow_only_the_selected_project(tmp_path, slug)
     policy = sandbox.for_project(slug).permissions()
     for project in ("one", "two"):
         result = _guard(
-            policy, sandbox.projects_dir / project / "file.txt", Operation.CREATE
+            policy, sandbox.projects / project / "file.txt", Operation.CREATE
         )
         expected = GuardStatus.ALLOWED if project == slug else GuardStatus.DENIED
         assert result.status == expected
@@ -118,11 +176,11 @@ def test_for_project_validates_without_changing_source(tmp_path, slug, memory):
 @pytest.mark.parametrize("target_exists", [False, True])
 def test_for_project_rejects_symbolic_link_aliases(tmp_path, target_exists):
     sandbox = Sandbox(tmp_path, projects="jobs", scope="original")
-    sandbox.projects_dir.mkdir()
-    target = sandbox.projects_dir / "other"
+    sandbox.projects.mkdir()
+    target = sandbox.projects / "other"
     if target_exists:
         target.mkdir()
-    (sandbox.projects_dir / "alias").symlink_to("other", target_is_directory=True)
+    (sandbox.projects / "alias").symlink_to("other", target_is_directory=True)
 
     with pytest.raises(ValueError, match="symbolic link"):
         sandbox.for_project("alias")
@@ -134,9 +192,9 @@ def test_for_project_rejects_symbolic_link_aliases(tmp_path, target_exists):
 
 def test_project_alias_added_after_configuration_cannot_redirect_paths(tmp_path):
     sandbox = Sandbox(tmp_path).for_project("alias")
-    target = sandbox.projects_dir / "other"
+    target = sandbox.projects / "other"
     target.mkdir(parents=True)
-    (sandbox.projects_dir / "alias").symlink_to(target, target_is_directory=True)
+    (sandbox.projects / "alias").symlink_to(target, target_is_directory=True)
 
     with pytest.raises(ValueError, match="symbolic link"):
         sandbox.permissions()
@@ -150,7 +208,7 @@ def test_configure_scope_preserves_policy_and_validates_before_mutation(tmp_path
         sandbox.permissions()
     sandbox.configure_scope("one")
     assert sandbox.project_dir() == tmp_path / "jobs/one"
-    captured = replace(sandbox)
+    captured = sandbox.copy()
     for invalid in ("", "..", "../escape", "nested/folder", str(tmp_path)):
         with pytest.raises(ValueError):
             sandbox.configure_scope(invalid)
@@ -177,12 +235,15 @@ def test_sandbox_names_and_persistence_are_independently_configurable(tmp_path):
     assert sandbox.project_logs_dir() == tmp_path / "separate-logs"
     assert sandbox.project_snapshots_dir() == project_root / "summaries"
     assert sandbox.artifact_dir("reports/draft") == (project_root / "reports/draft")
-    assert sandbox.shared_dir == tmp_path / "root/team"
+    assert sandbox.shared == tmp_path / "root/team"
     assert not sandbox.root.exists()
     with pytest.raises(ValueError, match="inside"):
         sandbox.artifact_dir("../escape")
     with pytest.raises(ValueError, match="overlap"):
-        replace(sandbox, memory=Path("summaries/nested"))
+        Sandbox(
+            tmp_path, snapshots=Path("summaries"), memory=Path("summaries/nested"),
+            scope="one",
+        )
     with pytest.raises(ValueError, match="overlap"):
         Sandbox(tmp_path, shared="readonly/nested")
 
@@ -278,7 +339,7 @@ def test_sandbox_rejects_overlapping_persistence(
     if absolute:
         path = sandbox.project_dir() / path
     with pytest.raises(ValueError, match="overlap"):
-        changed = replace(sandbox, **{field: path})
+        changed = Sandbox(sandbox.root, scope="research", **{field: path})
         getattr(changed, accessor)()
     assert not sandbox.root.exists()
 
@@ -359,7 +420,7 @@ def test_shared_writes_require_confirmation(tmp_path, monkeypatch, reply, expect
     monkeypatch.setattr(runtime, "interact_with_user", interact)
     result = _guard(
         policy,
-        sandbox.shared_dir / "file.txt",
+        sandbox.shared / "file.txt",
         Operation.CREATE,
         pipe=runtime.EventPipe(),
     )
@@ -397,7 +458,7 @@ def test_project_permission_paths_treat_globs_as_literal_names(
             result = _guard(policy, location, operation, pipe=runtime.EventPipe())
             assert result.status == GuardStatus.ALLOWED
             assert not prompts
-        for location in (sandbox.shared_dir, sandbox.shared_dir / "file.txt"):
+        for location in (sandbox.shared, sandbox.shared / "file.txt"):
             prompts.clear()
             result = _guard(policy, location, operation, pipe=runtime.EventPipe())
             assert result.status == GuardStatus.ALLOWED
