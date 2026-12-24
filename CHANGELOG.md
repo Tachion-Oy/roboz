@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Check a model reply against the agent's current tool schemas with
+  `agent.accepts_action(reply)`. Prompting with no actions now fails before a model call.
+
 ## 0.36.0 - 2026-12-22
 
 - Record `ToolType` on tool starts and outcomes so hosts can distinguish

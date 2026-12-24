@@ -1,10 +1,15 @@
 """Factory tool that asks a model to choose an agent action."""
 
 from dataclasses import dataclass
+from json import JSONDecodeError
 from typing import Self
 
+from pydantic import ValidationError
+
 from roboz.dependencies import ExternalDependency
-from roboz.llm import EndpointLike, call_llm_api, get_completion
+from roboz.exceptions import NonexistentTool
+from roboz.llm import EndpointLike, call_llm_api
+from roboz.llm.completion import _parse_action, _structured_completion
 from roboz.models import Empty, Invoke, Message, MessageDelta
 from roboz.runtime.pipe import EventPipe
 from roboz.tooling.context import HasExternalDependencies, Materializable
@@ -26,9 +31,19 @@ class PromptLLMContext(HasExternalDependencies, Materializable):
 
     def materialize(self) -> Self:
         """Initialize the prompt endpoint before the factory callable runs."""
+        if not self.active_tools:
+            raise ValueError("Action selection requires at least one active tool.")
         if isinstance(self.endpoint, Materializable):
             self.endpoint.materialize()
         return self
+
+
+def _accepts_action(reply: str, tools: tuple[Tool, ...]) -> bool:
+    try:
+        _parse_action(reply, tools)
+    except (NonexistentTool, JSONDecodeError, ValidationError):
+        return False
+    return True
 
 
 @factory(default=True)
@@ -41,9 +56,9 @@ def prompt_llm(
     def start_stream_attempt() -> None:
         ctx.pipe.start_message()
 
-    response = get_completion(
+    response = _structured_completion(
         messages=messages,
-        active_tools=list(ctx.active_tools),
+        parse=lambda raw: _parse_action(raw, ctx.active_tools),
         call_llm_api=lambda x: call_llm_api(
             endpoint,
             x,
