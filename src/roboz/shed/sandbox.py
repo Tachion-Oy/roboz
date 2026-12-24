@@ -113,9 +113,7 @@ class Sandbox:
         self._snapshots = snapshots
         self._memory = memory
         self._scope: str | None = None
-        _require_disjoint(
-            "sandbox areas", self.readonly_dir, self.shared_dir, self.projects_dir
-        )
+        _require_disjoint("sandbox areas", self.readonly, self.shared, self.projects)
         if scope is not None:
             self.configure_scope(scope)
 
@@ -141,26 +139,6 @@ class Sandbox:
         return self._scope
 
     @property
-    def root(self) -> Path:
-        """Return the configured sandbox root."""
-        return self._root
-
-    @property
-    def readonly(self) -> str:
-        """Return the configured reference area name."""
-        return self._readonly
-
-    @property
-    def shared(self) -> str:
-        """Return the configured shared area name."""
-        return self._shared
-
-    @property
-    def projects(self) -> str:
-        """Return the configured projects area name."""
-        return self._projects
-
-    @property
     def logs(self) -> Path:
         """Return the configured log location."""
         return self._logs
@@ -176,36 +154,36 @@ class Sandbox:
         return self._memory
 
     @property
-    def resolved_root(self) -> Path:
+    def root(self) -> Path:
         """Return the absolute sandbox root."""
-        return self.root.resolve()
+        return self._root.resolve()
 
     @property
-    def readonly_dir(self) -> Path:
+    def readonly(self) -> Path:
         """Return the reference-file area."""
-        return _within(self.resolved_root, self.readonly)
+        return _within(self.root, self._readonly)
 
     @property
-    def shared_dir(self) -> Path:
+    def shared(self) -> Path:
         """Return the shared working area."""
-        return _within(self.resolved_root, self.shared)
+        return _within(self.root, self._shared)
 
     @property
-    def projects_dir(self) -> Path:
+    def projects(self) -> Path:
         """Return the parent of project directories."""
-        return _within(self.resolved_root, self.projects)
+        return _within(self.root, self._projects)
 
     def _resolve_project(self, folder: str) -> Path:
         """Resolve one direct child, rejecting symbolic-link project aliases."""
         if len(Path(folder).parts) != 1:
             raise ValueError("scope must be a single folder name")
-        projects = self.projects_dir
+        projects = self.projects
         if (projects / folder).is_symlink():
             raise ValueError("project folder must not be a symbolic link")
         return _within(projects, folder)
 
     def configure_scope(self, folder: str) -> None:
-        """Select a direct child of projects_dir without creating directories.
+        """Select a direct child of projects without creating directories.
 
         Permit writes in that folder, require confirmation for shared-area
         writes, and retain read access throughout the sandbox. Other writes
@@ -224,7 +202,8 @@ class Sandbox:
         """
         return self._copy(self._root, project_slug)
 
-    def project_dir(self) -> Path:
+    @property
+    def project(self) -> Path:
         """Return the configured project directory."""
         if self.scope is None:
             raise ValueError("sandbox scope is not configured; call configure_scope()")
@@ -251,16 +230,16 @@ class Sandbox:
         the tool policy creates no directories and starts no runtime work.
         Configured folder names are literal, including glob metacharacters.
         """
-        project = self.project_dir()
+        project = self.project
         writes = {Operation.CREATE, Operation.DELETE}
-        project_pattern = escape(project.relative_to(self.resolved_root).as_posix())
-        shared_pattern = escape(self.shared_dir.relative_to(self.resolved_root).as_posix())
+        project_pattern = escape(project.relative_to(self.root).as_posix())
+        shared_pattern = escape(self.shared.relative_to(self.root).as_posix())
         shared = (
             PermissionRule(shared_pattern, writes),
             PermissionRule(f"{shared_pattern}/**", writes),
         )
         return PermissionPolicy(
-            base=self.resolved_root,
+            base=self.root,
             allow=(
                 PermissionRule("**", {Operation.READ}),
                 PermissionRule(project_pattern, writes),
@@ -273,16 +252,16 @@ class Sandbox:
 
     def project_logs_dir(self) -> Path:
         """Return the configured project's conversation-log root."""
-        return self._persistence_paths(self.project_dir())[0]
+        return self._persistence_paths(self.project)[0]
 
     def project_snapshots_dir(self) -> Path:
         """Return the configured project's conversation snapshot root."""
-        return self._persistence_paths(self.project_dir())[1]
+        return self._persistence_paths(self.project)[1]
 
     def project_memory_dir(self) -> Path:
         """Return the configured project's consolidated memory root."""
-        return self._persistence_paths(self.project_dir())[2]
+        return self._persistence_paths(self.project)[2]
 
-    def artifact_dir(self, name: str) -> Path:
+    def artifact(self, name: str) -> Path:
         """Resolve an additional artifact folder without creating it."""
-        return _within(self.project_dir(), name)
+        return _within(self.project, name)

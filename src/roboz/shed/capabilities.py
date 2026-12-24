@@ -124,7 +124,7 @@ class SafeScripts(Capability):
             sandbox = cast(Sandbox, agent.sandbox)
             ctx = SafeScriptContext(
                 scripts_dir=self.scripts_dir,
-                cwd=sandbox.resolved_root,
+                cwd=sandbox.root,
                 pipe=pipe,
                 timeout_s=self.timeout_s,
                 max_output_bytes=self.max_output_bytes,
@@ -164,7 +164,7 @@ class ShellCommands(Capability):
         sandbox = cast(Sandbox, agent.sandbox)
         return (
             get_run_shell_command(
-                base=sandbox.resolved_root, pipe=pipe, policy=self.policy
+                base=sandbox.root, pipe=pipe, policy=self.policy
             ),
         )
 

@@ -626,6 +626,22 @@ the layout and scope and validate them under the new root. Construct a new
 sandbox to change the layout. Instances now compare by identity. Construction,
 copying and scope selection create no directories.
 
+Read paths as resolved `Path` properties. Pass layout names to the constructor.
+When a configuration file supplies a relative root, anchor it to the file's
+directory before construction.
+
+| Previous access | Replacement |
+| --- | --- |
+| `resolved_root` | `root` |
+| `readonly_dir` | `readonly` |
+| `shared_dir` | `shared` |
+| `projects_dir` | `projects` |
+| `project_dir()` | `project` |
+| `artifact_dir(name)` | `artifact(name)` |
+
+Select a scope before accessing `project` or calling `artifact(name)`.
+For a path relative to the sandbox, use `sandbox.project.relative_to(sandbox.root)`.
+
 ### Guarded file CLI
 
 ![Guarded CLI workflow: resolve, check permissions, execute, and guard each subsequent command](https://raw.githubusercontent.com/Tachion-Oy/roboz/093a5377df6c111fb7e290a1078c336b9e53794d/docs/assets/guarded-cli.svg)

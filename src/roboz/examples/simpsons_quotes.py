@@ -195,4 +195,5 @@ QUOTES: Final[list[str]] = [
     "Where's my burrito?",
     "Lisa, I want to buy your rock.",
     "It's a regional dialect.",
+    "I can't believe I ate the whole thing.",
 ]

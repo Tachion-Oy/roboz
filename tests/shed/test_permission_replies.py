@@ -59,8 +59,8 @@ def test_next_model_request_contains_replies_after_chaining_and_piping(
     tmp_path: Path, replies, last_reply
 ):
     sandbox = Sandbox(tmp_path, shared="workspace", scope="testing")
-    sandbox.project_dir().mkdir(parents=True)
-    sandbox.shared_dir.mkdir()
+    sandbox.project.mkdir(parents=True)
+    sandbox.shared.mkdir()
     prompts = replies("yes", last_reply)
     tokens = [
         ("touch", "CMD"),
@@ -143,9 +143,9 @@ def test_next_model_request_contains_replies_after_chaining_and_piping(
         assert "Approval unavailable: UI disconnected" in report
         assert report.count("User reply:") == 1
     assert f"\n{3 if allowed else 0}\n--- end: wc -c ---" in report
-    assert (sandbox.project_dir() / "seed").exists()
+    assert (sandbox.project / "seed").exists()
     for name in ("one", "two"):
-        target = sandbox.shared_dir / name
+        target = sandbox.shared / name
         assert target.exists() is allowed
         if allowed:
             assert target.read_text() == "abc"
@@ -294,7 +294,7 @@ def test_permission_uses_reply_text_without_propagating_images(tmp_path, replies
 
 def test_explicit_private_read_denial_allows_move_without_read(tmp_path):
     sandbox = Sandbox(tmp_path, scope="testing")
-    private = sandbox.project_dir() / "private"
+    private = sandbox.project / "private"
     private.mkdir(parents=True)
     (private / "secret").write_text("PRIVATE-MARKER")
     options = sandbox.permissions().tool_options(EventPipe())
@@ -331,4 +331,4 @@ def test_explicit_private_read_denial_allows_move_without_read(tmp_path):
     )
     assert "Denied read:" in report and "PRIVATE-MARKER" not in report
     assert not (private / "secret").exists()
-    assert (sandbox.project_dir() / "moved").read_text() == "PRIVATE-MARKER"
+    assert (sandbox.project / "moved").read_text() == "PRIVATE-MARKER"

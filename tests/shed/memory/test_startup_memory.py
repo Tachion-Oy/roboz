@@ -98,7 +98,7 @@ def test_crash_note_names_the_log_and_what_is_covered(sandbox: Sandbox) -> None:
 
     note = startup_memory(sandbox, _AGENT)[-1]
     assert isinstance(note, str)
-    assert log.relative_to(sandbox.resolved_root).as_posix() in note
+    assert log.relative_to(sandbox.root).as_posix() in note
     assert "None of it is in memory or the snapshots, only in its log" in note
 
     snapshot = _write(sandbox.project_snapshots_dir() / log.stem, minute=1, covered=41)
@@ -212,7 +212,7 @@ def test_searches_after_an_ended_conversation_cover_its_whole_log(
     if status != RunStatus.CANCELLED:
         assert snapshot in paths
     assert isinstance(note, str)
-    assert log.relative_to(sandbox.resolved_root).as_posix() in note
+    assert log.relative_to(sandbox.root).as_posix() in note
     assert "crashed" not in note and "unexpectedly" not in note
     said, _, full = _searches(sandbox)
     found = _run_search(sandbox, said)

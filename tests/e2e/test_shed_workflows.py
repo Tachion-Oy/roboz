@@ -46,12 +46,12 @@ def _build_with_persistence(
 
 def test_guarded_read_edit_read_and_denied_escape(tmp_path: Path) -> None:
     sandbox = Sandbox(tmp_path / "sandbox", scope="project")
-    sandbox.project_dir().mkdir(parents=True)
-    note = sandbox.project_dir() / "note.txt"
+    sandbox.project.mkdir(parents=True)
+    note = sandbox.project / "note.txt"
     note.write_text("before-marker")
     outside = tmp_path / "private.txt"
     outside.write_text("private-marker")
-    (sandbox.resolved_root / "escape.txt").symlink_to(outside)
+    (sandbox.root / "escape.txt").symlink_to(outside)
 
     def read(path: str) -> dict:
         return {
@@ -327,7 +327,7 @@ def test_repeated_deployment_construction_without_a_web_host(tmp_path: Path) -> 
 
     first = configure()[0]
     second = configure()[0]
-    assert not sandbox.project_dir().exists()
+    assert not sandbox.project.exists()
     assert first is not second
     assert first.pipe is not second.pipe
     assert first.agent_endpoint is not second.agent_endpoint
@@ -341,7 +341,7 @@ def test_repeated_deployment_construction_without_a_web_host(tmp_path: Path) -> 
 
 def test_filesystem_capability_writes_and_removes_with_its_skill(tmp_path):
     sandbox = Sandbox(tmp_path / "sandbox", scope="project")
-    sandbox.project_dir().mkdir(parents=True)
+    sandbox.project.mkdir(parents=True)
     folder = "projects/project/notes"
     path = f"{folder}/note.txt"
     definition = DeployableAgent(
@@ -392,8 +392,8 @@ def test_filesystem_capability_writes_and_removes_with_its_skill(tmp_path):
         if r.get("caller") == "execute_file_command" and "value" in r
     ][-1]
     assert final.startswith("Overall: success") and "created by the CLI" in final
-    assert (sandbox.resolved_root / folder).is_dir()
-    assert not (sandbox.resolved_root / path).exists()
+    assert (sandbox.root / folder).is_dir()
+    assert not (sandbox.root / path).exists()
 
 
 if __name__ == "__main__":

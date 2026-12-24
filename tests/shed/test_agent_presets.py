@@ -52,8 +52,8 @@ def test_dependency_inspection_can_use_an_independent_sandbox(tmp_path: Path):
 
     definition.external_dependencies()
 
-    assert original.project_dir() == tmp_path / "live/jobs/one"
-    assert probe.project_dir() == tmp_path / "inspection/jobs/two"
+    assert original.project == tmp_path / "live/jobs/one"
+    assert probe.project == tmp_path / "inspection/jobs/two"
     assert not list(tmp_path.iterdir())
 
 

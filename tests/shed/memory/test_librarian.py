@@ -637,4 +637,4 @@ def test_librarian_overrides_each_tool_endpoint_independently(
     assert consolidation.external_dependencies()[0] is expected[1]
     assert agent.external_dependencies() == expected
     assert definition.external_dependencies() == expected
-    assert not sandbox.project_dir().exists()
+    assert not sandbox.project.exists()

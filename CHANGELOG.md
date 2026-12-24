@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Breaking: Sandbox exposes resolved `root`, `readonly`, `shared`, `projects` and
+  `project` paths. Use `artifact(name)` for a folder within the selected project.
+
 - Breaking: Sandbox now has read-only configuration and identity equality.
   Replace dataclass copying with `sandbox.copy()` or `sandbox.copy(root=path)`.
 

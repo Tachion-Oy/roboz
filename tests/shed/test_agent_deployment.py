@@ -61,7 +61,7 @@ def test_librarian_defaults_snapshot_recursive_foreground_conversations(tmp_path
     assert not root.initial_messages
     assert root.default_tools[0].name == "start_background_agent_librarian"
     assert root.default_tools[0].description == run_background_agent.description
-    assert not sandbox.projects_dir.exists()
+    assert not sandbox.projects.exists()
     for name in names | {"background", "background_child"}:
         recorder = _specialist(name)
         recorder.set_agent_endpoint(
@@ -91,7 +91,7 @@ def test_reconfiguration_does_not_redirect_built_agents(tmp_path):
         agent_endpoint=MockLLMEndpoint([]),
     )
     first, _ = _build(first_definition, sandbox, event_sinks=(events.append,))
-    one_project = sandbox.project_dir()
+    one_project = sandbox.project
     one_logs = sandbox.project_logs_dir()
 
     sandbox.configure_scope("two")
@@ -100,13 +100,13 @@ def test_reconfiguration_does_not_redirect_built_agents(tmp_path):
         agent_endpoint=MockLLMEndpoint([]),
     )
     second, _ = _build(second_definition, sandbox, event_sinks=(later_events.append,))
-    two_project = sandbox.project_dir()
+    two_project = sandbox.project
     two_logs = sandbox.project_logs_dir()
 
     assert first.pipe is not second.pipe
     assert first.pipe.data_path == one_logs / "orchestrator"
     assert second.pipe.data_path == two_logs / "orchestrator"
-    assert not sandbox.projects_dir.exists()
+    assert not sandbox.projects.exists()
     for project in (one_project, two_project):
         target = project / "note.txt"
         target.parent.mkdir(parents=True)
