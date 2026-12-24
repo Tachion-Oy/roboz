@@ -65,7 +65,15 @@ For dependency changes, run `uv lock` and include the reviewed lockfile changes.
 The audit checks locked runtime and development dependencies across platforms
 against OSV. The preview flag enables uv's experimental audit command. CI runs
 this check on pull requests and weekly, and Dependabot checks Python and GitHub
-Actions dependencies weekly. Vulnerabilities and audit lookup errors fail CI.
+Actions dependencies weekly. Audit lookup errors always fail CI.
+
+Pull requests and pushes to `main` temporarily exclude only
+[Pillow GHSA-rr9w-vmjp-9cg9](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9).
+RoboZ uses Pillow to save rendered pages as PNGs and does not use the affected
+`ImageMath` operations. The `--ignore-until-fixed` option stops excluding this
+finding as soon as the advisory lists a fix in OSV. Update the lockfile and
+remove the exception then. Local, weekly, manual and release audits still fail
+on every reported vulnerability.
 
 CI also builds and checks distributions, tests independent installations, and
 runs portable core checks. The
