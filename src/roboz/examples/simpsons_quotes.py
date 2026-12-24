@@ -131,6 +131,7 @@ QUOTES: Final[list[str]] = [
     "I've been calling her Crandall!",
     "Worst. Episode. Ever.",
     "Hi, Super Nintendo Chicago!",
+    "I like the way Snrub thinks.",
     "I didn't do it.",
     "Okily dokily!",
     "Lousy Smarch weather.",

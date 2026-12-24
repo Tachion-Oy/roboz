@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Collection
 from copy import deepcopy
 from logging import getLogger
 from typing import Any, Callable, Sequence, Type, get_type_hints
@@ -20,6 +21,22 @@ from roboz.dependencies import (
 logger = getLogger(__name__)
 
 _NO_CONTEXT_INSPECTION = object()
+
+
+def _validate_default_chains(
+    tools: Collection[Tool], defaults: Sequence[Tool] = ()
+) -> None:
+    """Check links by bound identity because factories allow default overrides."""
+    scheduled = {t.id: t for t in defaults}
+    scheduled.update((t.id, t) for t in tools if t.default)
+    for tool in tools:
+        if tool.default and tool.chained_to:
+            raise ValueError(f"Default tool '{tool.name}' cannot declare chained_to")
+        for parent in tool.chained_to or ():
+            if parent.id in scheduled:
+                raise ValueError(
+                    f"Tool '{tool.name}' cannot follow default tool '{scheduled[parent.id].name}'"
+                )
 
 
 class Tool[TInput: Empty, TOutput: Empty | Invoke | Stop]:

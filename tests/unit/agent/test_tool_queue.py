@@ -6,7 +6,7 @@ from roboz.models import Empty, Message, Str, ToolType
 from roboz.runtime import RuntimeEvent
 from roboz.runtime.io import bind_api_user_io, reset_api_user_io
 from roboz.skill.core import Skill
-from roboz.tooling.decorators import tool
+from roboz.tooling.decorators import factory, tool
 from roboz.tools import prompt_user_at_start, stop
 
 WAIT_FOR_USER = dict(action="prompt_user", rationale="", value="waiting")
@@ -131,6 +131,58 @@ def test_chained_tools_queued_without_their_chain_start_are_refused(
         agent.tool_queue.put(([follow] if as_sequence else follow, True))
 
     assert agent.tool_queue.empty()
+
+
+@pytest.mark.parametrize("method", ["put", "put_nowait"])
+def test_queued_chain_cannot_follow_a_bound_default(waiting_agent, method):
+    @factory
+    def parent(input: Empty, messages: list[Message], ctx: None) -> Str:
+        return Str(value="hello")
+
+    @tool(chained_to=parent)
+    def follow(input: Str, messages: list[Message]) -> Str:
+        return input
+
+    agent = waiting_agent([], rounds=[])
+    with pytest.raises(ValueError, match="follow.*default tool 'parent'"):
+        getattr(agent.tool_queue, method)(((parent(None, default=True), follow), True))
+    assert agent.tool_queue.empty()
+
+
+def test_skill_cannot_follow_an_already_scheduled_default(waiting_agent):
+    root, follow = _chain([])
+    root.default = True
+    skill = _skill([]).copy(tools=[follow])
+    with pytest.raises(ValueError, match="follow.*default tool 'root'"):
+        waiting_agent([], rounds=[], tools=(root,), skills=(skill,))
+
+    agent = waiting_agent([], rounds=[], tools=(root,))
+    with pytest.raises(ValueError, match="follow.*default tool 'root'"):
+        agent.tool_queue.put((skill, True))
+    assert agent.tool_queue.empty()
+
+
+def test_chain_between_two_lazy_skills_cannot_start_from_a_default(waiting_agent):
+    root, follow = _chain([])
+    root.default = True
+    first = Skill(name="first", description="First", instructions="Start", tools=[root])
+    second = _skill([]).copy(tools=[follow])
+    second.depends_on = first
+    with pytest.raises(ValueError, match="follow.*default tool 'root'"):
+        waiting_agent([], rounds=[], skills=(first, second))
+
+
+@pytest.mark.parametrize("default_first", [True, False])
+def test_queue_checks_pending_defaults_and_skills_together(waiting_agent, default_first):
+    root, follow = _chain([])
+    root.default = True
+    skill = _skill([]).copy(tools=[follow])
+    first, second = (root, skill) if default_first else (skill, root)
+    queue = waiting_agent([], rounds=[]).tool_queue
+    queue.put((first, True))
+    with pytest.raises(ValueError, match="follow.*default tool 'root'"):
+        queue.put((second, True))
+    assert queue.qsize() == 1
 
 
 def test_queued_skill_loads_on_demand(waiting_agent):

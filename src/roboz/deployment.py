@@ -24,10 +24,15 @@ from roboz.llm import EndpointLike
 from roboz.runtime import EventPipe, EventSink
 from roboz.skill import Skill
 from roboz.tooling import HasExternalDependencies, Tool
+from roboz.tooling.core import _validate_default_chains
 
 type RequiredAttributeType = type[object] | tuple[type[object], ...]
 type RequiredAttributes = Mapping[str, RequiredAttributeType]
 type CapabilityValue = Tool | Sequence[Tool] | Skill
+
+
+def _value_tools(value: CapabilityValue) -> list[Tool]:
+    return value.tools if isinstance(value, Skill) else Tool.to_tool_list([value])
 
 
 class SkillLoading(StrEnum):
@@ -202,11 +207,10 @@ class DeployableAgent(HasExternalDependencies):
                     (value, capability.name in is_on)
                     for value in self._capability_values(capability, agent.pipe)
                 )
+            agent.tool_queue.put_many(entries)
         except Exception:
             self._capability_selection = previous
             raise
-        for entry in entries:
-            agent.tool_queue.put(entry)
 
     def resolve_capabilities(self) -> dict[str, bool | SkillLoading]:
         """Return effective choices for every declared capability.
@@ -409,13 +413,13 @@ class DeployableAgent(HasExternalDependencies):
     ) -> tuple[CapabilityValue, ...]:
         """Build one capability, refusing chained tools returned apart from their chain."""
         values = capability.build(self, pipe)
-        for value in values:
-            if isinstance(value, Skill):
-                continue
-            try:
-                Tool.require_chain_start(value)
-            except ValueError as error:
-                raise ValueError(f"capability {capability.name!r}: {error}") from error
+        try:
+            for value in values:
+                if not isinstance(value, Skill):
+                    Tool.require_chain_start(value)
+            _validate_default_chains([t for value in values for t in _value_tools(value)])
+        except ValueError as error:
+            raise ValueError(f"capability {capability.name!r}: {error}") from error
         return values
 
     def _build_capabilities(

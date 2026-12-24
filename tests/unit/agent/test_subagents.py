@@ -66,8 +66,10 @@ def _delegate(
         name="parent",
         mode=AgentMode.DETERMINISTIC,
         agent_endpoint=endpoint,
-        tools=[give_goals, wait_for_team, read_shared_notes(team, default=True), finish]
-        + [control_subagents(team).copy(chained_to=give_goals)],
+        tools=[
+            give_goals, control_subagents(team, default=True), wait_for_team,
+            read_shared_notes(team, default=True), finish,
+        ],
         event_pipe=team.pipe,
     )
     _, messages = parent.invoke()
@@ -233,12 +235,12 @@ def test_starting_again_cancels_the_running_team() -> None:
         _join([*first_team, *team.team])
         return Stop()
 
+    control = control_subagents(team, default=True)
     _, messages = Agent(
         name="parent",
         mode=AgentMode.DETERMINISTIC,
         agent_endpoint=MockLLMEndpoint([BLOCK, STOP]),
-        tools=[give_goal, give_goal_again, release_and_finish]
-        + [control_subagents(team).copy(chained_to=[give_goal, give_goal_again])],
+        tools=[give_goal, control, give_goal_again, control, release_and_finish],
         event_pipe=team.pipe,
     ).invoke()
 
@@ -284,12 +286,12 @@ def test_stopping_the_team_ends_it_after_its_step_while_the_owner_carries_on() -
         owner_cancelled.append(team.pipe.cancelled)
         return Stop()
 
+    control = control_subagents(team, default=True)
     _, messages = Agent(
         name="parent",
         mode=AgentMode.DETERMINISTIC,
         agent_endpoint=MockLLMEndpoint([BLOCK, STOP]),
-        tools=[give_goal, give_stop, let_the_step_end]
-        + [control_subagents(team).copy(chained_to=[give_goal, give_stop])],
+        tools=[give_goal, control, give_stop, control, let_the_step_end],
         event_pipe=team.pipe,
     ).invoke()
 
@@ -310,8 +312,7 @@ def test_stopping_with_no_team_running_says_so() -> None:
         name="parent",
         mode=AgentMode.DETERMINISTIC,
         agent_endpoint=None,
-        tools=[give_stop, finish]
-        + [control_subagents(team).copy(chained_to=give_stop)],
+        tools=[give_stop, control_subagents(team, default=True), finish],
         event_pipe=team.pipe,
     ).invoke()
 
@@ -363,8 +364,7 @@ def test_cancelling_the_owner_abandons_a_subagent_call_in_flight() -> None:
         name="parent",
         mode=AgentMode.DETERMINISTIC,
         agent_endpoint=MockLLMEndpoint([BLOCK]),
-        tools=[give_goal, cancel_owner]
-        + [control_subagents(team).copy(chained_to=give_goal)],
+        tools=[give_goal, control_subagents(team, default=True), cancel_owner],
         event_pipe=team.pipe,
     ).invoke()
     _join(team.team)
@@ -407,8 +407,7 @@ def test_a_finished_subagent_does_not_stop_its_teammate() -> None:
         name="parent",
         mode=AgentMode.DETERMINISTIC,
         agent_endpoint=MockLLMEndpoint([STOP, BLOCK]),
-        tools=[give_goals, watch_teammate]
-        + [control_subagents(team).copy(chained_to=give_goals)],
+        tools=[give_goals, control_subagents(team, default=True), watch_teammate],
         event_pipe=team.pipe,
     ).invoke()
     release.set()

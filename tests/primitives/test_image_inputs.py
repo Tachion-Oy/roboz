@@ -145,7 +145,7 @@ def test_chained_tools_receive_only_their_declared_image_fields(image_aware):
     reply = StrImage(value="Chart", images=[Image(url="https://example.com/chart.png")])
     received = []
 
-    @tool(default=True)
+    @tool
     def produce(input: Empty, messages: list[Message]) -> StrImage:
         """Produce a chart."""
         return reply
@@ -163,7 +163,8 @@ def test_chained_tools_receive_only_their_declared_image_fields(image_aware):
         return Stop(value=input.value)
 
     agent = Agent(
-        name="image_chain", mode=AgentMode.DETERMINISTIC, agent_endpoint=None,
+        name="image_chain", system_prompt="Create the chart.",
+        agent_endpoint=MockLLMEndpoint([{"action": "produce", "rationale": "chart"}]),
         tools=[produce, with_images if image_aware else text_only],
     )
     result, messages = agent.invoke()
