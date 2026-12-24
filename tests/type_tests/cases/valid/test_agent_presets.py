@@ -21,6 +21,12 @@ def configure(sandbox: Sandbox, endpoint: EndpointLike, capability: Capability) 
     )
 
     assert_type(
-        librarian(sandbox, {"orchestrator"}, agent_endpoint=endpoint),
+        librarian(
+            sandbox,
+            {"orchestrator"},
+            agent_endpoint=endpoint,
+            additional_capabilities=(capability,),
+            max_log_files=2_000,
+        ),
         DeployableAgent,
     )

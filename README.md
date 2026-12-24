@@ -562,6 +562,11 @@ lifecycle, and filesystem layout.
 - `roboz.shed.sandbox` defines filesystem scopes and tool permission policies.
 - `roboz.shed.dependency_health` checks configured external resources.
 
+Pass `additional_capabilities` to `librarian()` to run their default tools in
+the supplied order before each round of snapshots, consolidation and cleanup.
+Use `max_log_files` to change how many JSON conversation logs the Librarian
+keeps per project. The defaults are 500 logs, 100 snapshots and 10 memory files.
+
 External resources implement the public `ExternalDependency.check()` method:
 return `None` on success or a `DependencyFailure` with `reason_code` and a readable,
 credential-redacted `message`. Each resource owns its failure explanation. Use
