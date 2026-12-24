@@ -695,13 +695,13 @@ def test_default_chain_is_rejected_before_build_or_selection(changing_run):
     definition, agent = changing_run(
         [], _Returns(name="extra", selectable=True, value=(follow, root)), []
     )
-    with pytest.raises(ValueError, match="capability 'extra'.*default tool 'extra'"):
+    with pytest.raises(ValueError, match="follow.*default tool 'extra'"):
         definition.queue_capability_selection(agent, ON)
     assert agent.tool_queue.empty()
     assert definition.capability_selection == OFF
 
     definition.set_capability_selection(ON)
-    with pytest.raises(ValueError, match="capability 'extra'.*default tool 'extra'"):
+    with pytest.raises(ValueError, match="follow.*default tool 'extra'"):
         definition.build()
 
 

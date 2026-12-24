@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from logging import getLogger
 from pathlib import Path
 from queue import Queue
@@ -77,7 +78,7 @@ from roboz.runtime.persistence import RunStatus
 from roboz.runtime.pipe import EventPipe
 from roboz.skill.core import Skill
 from roboz.tooling.context import HasExternalDependencies
-from roboz.tooling.core import Factory, Tool, _validate_default_chains
+from roboz.tooling.core import Factory, Tool
 from roboz.tooling.decorators import tool
 from roboz.tools.interaction import NO_REPLY, prompt_user
 
@@ -122,7 +123,7 @@ class _ToolQueue(Queue[_QueueEntry]):
             else:
                 Tool.require_chain_start(value)
                 tools.extend(Tool.to_tool_list([value]))
-        _validate_default_chains(tools, self.agent.default_tools)
+        self.agent._validate_default_chains(tools)
 
     def put_many(self, entries: Sequence[_QueueEntry]) -> None:
         """Publish a capability change only after validating the entire batch."""
@@ -207,9 +208,7 @@ class Agent(HasExternalDependencies):
         self._init_tools(tools=all_tools, skill=None)
 
         if skills is not None:
-            _validate_default_chains(
-                [t for skill in skills for t in skill.tools], self.default_tools
-            )
+            self._validate_default_chains([t for skill in skills for t in skill.tools])
             self._skills = {skill.name: skill for skill in skills}
 
         self.full_system_prompt = self._get_full_system_prompt(
@@ -413,9 +412,22 @@ class Agent(HasExternalDependencies):
             )
             raise ValueError
 
+    def _validate_default_chains(self, tools: Collection[Tool]) -> None:
+        """Reject chain links involving defaults, using bound tool identities."""
+        scheduled = {tool.id: tool for tool in self.default_tools}
+        scheduled.update((tool.id, tool) for tool in tools if tool.default)
+        for candidate in tools:
+            if candidate.default and candidate.chained_to:
+                raise ValueError(f"Default tool '{candidate.name}' cannot declare chained_to")
+            for parent in candidate.chained_to or ():
+                if (default := scheduled.get(parent.id)) is not None:
+                    raise ValueError(
+                        f"Tool '{candidate.name}' cannot follow default tool '{default.name}'"
+                    )
+
     def _validate_tool_chains(self, tools: set[Tool]) -> None:
-        """This does the heavy lifting for tool chains."""
-        _validate_default_chains(tools)
+        """Validate chain identities and the input and output types of each link."""
+        self._validate_default_chains(tools)
         active_names = [t.name for t in tools if not t.chained_to]
         if len(active_names) != len(set(active_names)):
             raise ValueError(f"Duplicate tool name {active_names=}")
