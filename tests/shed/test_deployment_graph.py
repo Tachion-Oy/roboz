@@ -145,7 +145,7 @@ def test_build_collects_nested_backgrounds_and_isolates_sinks_and_state(tmp_path
 
     def sinks(name):
         return default_event_sinks(
-            data_path=sandbox.project_logs_dir() / name,
+            data_path=sandbox.logs / name,
             include_cli=False,
         )
 
@@ -159,7 +159,7 @@ def test_build_collects_nested_backgrounds_and_isolates_sinks_and_state(tmp_path
     assert definition.initial_messages == ("existing",)
     assert not list(tmp_path.iterdir())
     for name, pipe in pipes.items():
-        assert pipe.data_path == sandbox.project_logs_dir() / name
+        assert pipe.data_path == sandbox.logs / name
         assert (caller_events.append in pipe.event_sinks) is (name in foreground)
     for agent in backgrounds:
         assert agent.pipe is pipes[agent.name]

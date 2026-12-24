@@ -29,7 +29,7 @@ def _build(definition, sandbox, *, event_sinks=(), include_cli=False):
     return definition.build(
         event_sinks=event_sinks,
         event_sink_factory=lambda name: default_event_sinks(
-            data_path=sandbox.project_logs_dir() / name,
+            data_path=sandbox.logs / name,
             include_cli=include_cli,
         ),
     )
@@ -61,7 +61,7 @@ def test_librarian_defaults_snapshot_recursive_foreground_conversations(tmp_path
     assert not root.initial_messages
     assert root.default_tools[0].name == "start_background_agent_librarian"
     assert root.default_tools[0].description == run_background_agent.description
-    assert not sandbox.projects_dir.exists()
+    assert not sandbox.projects.exists()
     for name in names | {"background", "background_child"}:
         recorder = _specialist(name)
         recorder.set_agent_endpoint(
@@ -77,7 +77,7 @@ def test_librarian_defaults_snapshot_recursive_foreground_conversations(tmp_path
         )
         _build(recorder, sandbox)[0].invoke()
     maintenance.default_tools[0](input=Empty(), messages=[])
-    assert len(list(sandbox.project_snapshots_dir().rglob("*.md"))) == 3
+    assert len(list(sandbox.snapshots.rglob("*.md"))) == 3
     assert librarian.sandbox is sandbox
     assert librarian.watched_agent_names == names
 
@@ -91,8 +91,8 @@ def test_reconfiguration_does_not_redirect_built_agents(tmp_path):
         agent_endpoint=MockLLMEndpoint([]),
     )
     first, _ = _build(first_definition, sandbox, event_sinks=(events.append,))
-    one_project = sandbox.project_dir()
-    one_logs = sandbox.project_logs_dir()
+    one_project = sandbox.project
+    one_logs = sandbox.logs
 
     sandbox.configure_scope("two")
     second_definition = orchestrator_definition(
@@ -100,13 +100,13 @@ def test_reconfiguration_does_not_redirect_built_agents(tmp_path):
         agent_endpoint=MockLLMEndpoint([]),
     )
     second, _ = _build(second_definition, sandbox, event_sinks=(later_events.append,))
-    two_project = sandbox.project_dir()
-    two_logs = sandbox.project_logs_dir()
+    two_project = sandbox.project
+    two_logs = sandbox.logs
 
     assert first.pipe is not second.pipe
     assert first.pipe.data_path == one_logs / "orchestrator"
     assert second.pipe.data_path == two_logs / "orchestrator"
-    assert not sandbox.projects_dir.exists()
+    assert not sandbox.projects.exists()
     for project in (one_project, two_project):
         target = project / "note.txt"
         target.parent.mkdir(parents=True)

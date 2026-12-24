@@ -44,6 +44,19 @@ def test_role_constructors_own_their_builtin_capabilities(tmp_path: Path):
     ]
 
 
+def test_dependency_inspection_can_use_an_independent_sandbox(tmp_path: Path):
+    original = Sandbox(tmp_path / "live", projects="jobs", scope="one")
+    probe = original.copy(root=tmp_path / "inspection")
+    probe.configure_scope("two")
+    definition = orchestrator(probe, agent_endpoint=MockLLMEndpoint([]))
+
+    definition.external_dependencies()
+
+    assert original.project == tmp_path / "live/jobs/one"
+    assert probe.project == tmp_path / "inspection/jobs/two"
+    assert not list(tmp_path.iterdir())
+
+
 def test_orchestrator_uses_injected_capabilities_and_pipe(tmp_path: Path):
     seen = []
     pipes = []
