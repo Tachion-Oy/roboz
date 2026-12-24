@@ -162,6 +162,19 @@ def test_skill_cannot_follow_an_already_scheduled_default(waiting_agent):
     assert agent.tool_queue.empty()
 
 
+@pytest.mark.parametrize("default_first", [True, False])
+def test_queue_checks_pending_defaults_and_skills_together(waiting_agent, default_first):
+    root, follow = _chain([])
+    root.default = True
+    skill = _skill([]).copy(tools=[follow])
+    first, second = (root, skill) if default_first else (skill, root)
+    queue = waiting_agent([], rounds=[]).tool_queue
+    queue.put((first, True))
+    with pytest.raises(ValueError, match="follow.*default tool 'root'"):
+        queue.put((second, True))
+    assert queue.qsize() == 1
+
+
 def test_queued_skill_loads_on_demand(waiting_agent):
     log: list[str] = []
     skill = _skill(log)
