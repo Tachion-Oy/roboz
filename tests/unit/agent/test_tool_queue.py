@@ -162,6 +162,16 @@ def test_skill_cannot_follow_an_already_scheduled_default(waiting_agent):
     assert agent.tool_queue.empty()
 
 
+def test_chain_between_two_lazy_skills_cannot_start_from_a_default(waiting_agent):
+    root, follow = _chain([])
+    root.default = True
+    first = Skill(name="first", description="First", instructions="Start", tools=[root])
+    second = _skill([]).copy(tools=[follow])
+    second.depends_on = first
+    with pytest.raises(ValueError, match="follow.*default tool 'root'"):
+        waiting_agent([], rounds=[], skills=(first, second))
+
+
 @pytest.mark.parametrize("default_first", [True, False])
 def test_queue_checks_pending_defaults_and_skills_together(waiting_agent, default_first):
     root, follow = _chain([])
