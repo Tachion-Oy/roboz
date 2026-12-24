@@ -28,7 +28,7 @@ from roboz.agent._notifications import (
 )
 from roboz.agent._prompts import get_agentic_system_prompt
 from roboz.agent._tool_observer import ToolInvocationObserver
-from roboz.agent.prompt_llm_tool import PromptLLMContext, prompt_llm
+from roboz.agent.prompt_llm_tool import PromptLLMContext, _accepts_action, prompt_llm
 from roboz.dependencies import (
     ExternalDependency,
     dedupe_external_dependencies,
@@ -304,6 +304,14 @@ class Agent(HasExternalDependencies):
             "event_pipe": self.pipe,
         }
         return Agent(**(old_input | overrides))
+
+    def accepts_action(self, reply: str) -> bool:
+        """Check a model reply against the currently registered action schemas.
+
+        This does not call the model, dispatch a tool, or change the conversation.
+        Availability is checked separately when the agent dispatches an action.
+        """
+        return _accepts_action(reply, tuple(self.active_tools.values()))
 
     def _init_prompt_llm_tool(self) -> None:
         if self.mode is AgentMode.DETERMINISTIC:

@@ -202,7 +202,44 @@ def get_completion(
         raw_response, _ = call_llm_api(messages_to_send)
         return raw_response
 
-    active_tools = active_tools if active_tools is not None else []
+    if active_tools and LlmOutputModel is not None:
+        raise ValueError("active_tools and LlmOutputModel cannot both be given")
+
+    def parse(raw: str) -> JSONDict:
+        if LlmOutputModel is None:
+            return _parse_action(raw, active_tools or ())
+        response = decode_raw_JSON(raw)
+        LlmOutputModel(**cast(dict[str, Any], response))
+        return response
+
+    return _structured_completion(
+        messages=messages,
+        call_llm_api=call_llm_api,
+        parse=parse,
+        error_pipe=error_pipe,
+        on_attempt_start=on_attempt_start,
+        tries=tries,
+        include_raw_response_in_reprompt=include_raw_response_in_reprompt,
+        truncate_for_context=truncate_for_context,
+    )
+
+
+def _structured_completion(
+    *,
+    messages: list[Message],
+    call_llm_api: _CompletionCaller,
+    parse: Callable[[str], JSONDict],
+    error_pipe: EventPipe | None,
+    on_attempt_start: Callable[[], None] | None,
+    tries: int = 5,
+    include_raw_response_in_reprompt: bool = True,
+    truncate_for_context: Callable[
+        [list[Message]], list[Message]
+    ] = get_truncated_messages_for_context,
+) -> JSONDict:
+    """Retry validation failures and attach telemetry from the successful attempt."""
+    if not messages:
+        raise ValueError("Messages cannot be empty.")
     retry_count = 0
     raw_response = ""
     while tries - retry_count > 0:
@@ -212,7 +249,7 @@ def get_completion(
             if on_attempt_start is not None:
                 on_attempt_start()
             raw_response, meta = call_llm_api(messages_to_send)
-            parsed = _parse_response(raw_response, active_tools, LlmOutputModel)
+            parsed = parse(raw_response)
             for key, value in meta.items():
                 if value is not None:
                     parsed[key] = cast(JSONValue, value)
@@ -269,27 +306,17 @@ def get_completion(
     raise LLMOutputFormatError
 
 
-def _parse_response(
-    raw_response: str,
-    active_tools: Sequence[AnyTool],
-    LlmOutputModel: type[BaseModel] | None,
-) -> JSONDict:
-    if active_tools and LlmOutputModel is not None:
-        raise ValueError("active_tools and LlmOutputModel cannot both be given")
-    decoded_response = decode_raw_JSON(raw_response)
-    if LlmOutputModel is not None:
-        _ = LlmOutputModel(**cast(dict[str, Any], decoded_response))
-        return decoded_response
-    if active_tools:
-        _ = Invoke(**cast(dict[str, Any], decoded_response))
-    for t in active_tools:
-        if t.name == decoded_response.get(BaseNames.ACTION_FIELD):
-            reduced_response = decoded_response.copy()
-            del reduced_response[BaseNames.ACTION_FIELD]
-            del reduced_response[BaseNames.RATIONALE_FIELD]
-            _ = t.InputModel(**cast(dict[str, Any], reduced_response))
-
-            return decoded_response
+def _parse_action(raw_response: str, tools: Sequence[AnyTool]) -> JSONDict:
+    """Validate the action envelope and the selected tool's input separately."""
+    response = decode_raw_JSON(raw_response)
+    action = Invoke.model_validate(response)
+    for tool in tools:
+        if tool.name == action.action:
+            inputs = response.copy()
+            del inputs[BaseNames.ACTION_FIELD]
+            del inputs[BaseNames.RATIONALE_FIELD]
+            tool.InputModel(**cast(dict[str, Any], inputs))
+            return response
     raise NonexistentTool
 
 
