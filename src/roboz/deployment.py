@@ -104,7 +104,9 @@ class _BuiltCapabilities:
 class DeployableAgent(HasExternalDependencies):
     """Mutable configuration for one agent and its attached child graph.
 
-    Capabilities form one ordered collection; each states whether it is selectable.
+    Selected capabilities build in declaration order. Each cycle schedules
+    their default tools in that order, preserving the order returned by each
+    builder. In model-driven modes, prompt_llm follows those defaults.
     Selection belongs to this definition and can be replaced between builds.
     Runtime-specific values can be supplied
     after declaration with set_attributes(); they belong only to this node.

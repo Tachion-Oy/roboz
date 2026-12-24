@@ -422,8 +422,11 @@ A skill's instructions and embedded tools always remain together.
 A capability may return default tools from `build()`, alone or beside its other
 values. A tool is a default tool when its definition says so, with
 `@tool(default=True)` or `@factory(default=True)`; `factory(ctx, default=True)`
-says it for one tool. The scheduler starts them in every cycle, in declaration
-order, and the model never sees them; the tools in a chain declare their own
+says it for one tool. `DeployableAgent` builds selected capabilities in
+declaration order. Each cycle runs default tools in that order, preserving
+the order returned by each capability. In steerable and autonomous modes,
+`prompt_llm` follows these defaults. The model never sees default tools.
+The tools in a chain declare their own
 `chained_to`. They follow the capability's selection, not the skill's loading mode.
 
 Inspect `agent.capabilities` without building tools: each has read-only `name`,
@@ -877,6 +880,11 @@ read a mixture of v5 and v6 files, as startup memory and Librarian snapshots
 do. It returns a v6 `ConversationRun` or `None` for invalid or unsupported
 files. Invocation IDs in historical logs remain unknown. Reading never
 rewrites a file. Direct `ConversationRun` validation accepts only v6.
+
+When composing your own agent, `ArtifactRetention()` keeps 500 JSON logs,
+100 snapshots and 10 memory files per project. Set any limit to `None` to omit
+its purge tool. For example, `ArtifactRetention(max_log_files=None)` leaves
+JSON retention to the host. A limit of zero removes every matching file.
 
 ### Context maintenance
 

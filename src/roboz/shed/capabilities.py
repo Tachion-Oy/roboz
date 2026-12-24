@@ -444,14 +444,17 @@ class MemoryConsolidation(Capability):
 
 
 class ArtifactRetention(Capability):
-    """Automatic retention limits for project logs, snapshots, and memory."""
+    """Automatic retention limits for project logs, snapshots, and memory.
+
+    Set a limit to None to omit that purge tool. Zero keeps no matching files.
+    """
 
     def __init__(
         self,
         *,
-        max_log_files: int = 500,
-        max_snapshot_files: int = 100,
-        max_memory_files: int = 10,
+        max_log_files: int | None = 500,
+        max_snapshot_files: int | None = 100,
+        max_memory_files: int | None = 10,
     ) -> None:
         """Keep configuration for fresh runtime bindings on each build."""
         super().__init__(name="artifact_retention")
@@ -461,36 +464,48 @@ class ArtifactRetention(Capability):
 
     @property
     def required_attributes(self) -> RequiredAttributes:
-        """Require the owning agent's project sandbox."""
-        return {"sandbox": Sandbox}
+        """Require a project sandbox only when a purge tool is enabled."""
+        limits = (self.max_log_files, self.max_snapshot_files, self.max_memory_files)
+        return (
+            {"sandbox": Sandbox} if any(limit is not None for limit in limits) else {}
+        )
 
     def build(self, agent: DeployableAgent, pipe: EventPipe) -> tuple[Tool, ...]:
-        """Bind retention to the selected project without requiring a model."""
+        """Bind only the selected retention policies to this project."""
+        tools: list[Tool] = []
+        if not self.required_attributes:
+            return ()
         sandbox = cast(Sandbox, agent.sandbox)
-        return (
-            purge_files(
-                PurgeFilesContext(
-                    folders=[sandbox.project_logs_dir()],
-                    pattern="*.json",
-                    max_files=self.max_log_files,
-                )
-            ).copy(name=PURGE_LOGS_TOOL_NAME),
-            purge_files(
-                PurgeFilesContext(
-                    folders=[sandbox.project_snapshots_dir()],
-                    pattern="*.md",
-                    max_files=self.max_snapshot_files,
-                    prune_empty_directories=True,
-                )
-            ).copy(name=PURGE_SNAPSHOTS_TOOL_NAME),
-            purge_files(
-                PurgeFilesContext(
-                    folders=[sandbox.project_memory_dir()],
-                    pattern="*.md",
-                    max_files=self.max_memory_files,
-                )
-            ).copy(name=PURGE_MEMORY_TOOL_NAME),
-        )
+
+        def add(
+            name: str, folder: Path, pattern: str, limit: int, *, prune: bool = False
+        ) -> None:
+            context = PurgeFilesContext(
+                folders=[folder],
+                pattern=pattern,
+                max_files=limit,
+                prune_empty_directories=prune,
+            )
+            tools.append(purge_files(context).copy(name=name))
+
+        if self.max_log_files is not None:
+            add(
+                PURGE_LOGS_TOOL_NAME,
+                sandbox.project_logs_dir(),
+                "*.json",
+                self.max_log_files,
+            )
+        if self.max_snapshot_files is not None:
+            add(
+                PURGE_SNAPSHOTS_TOOL_NAME,
+                sandbox.project_snapshots_dir(),
+                "*.md",
+                self.max_snapshot_files,
+                prune=True,
+            )
+        if self.max_memory_files is not None:
+            add(PURGE_MEMORY_TOOL_NAME, sandbox.project_memory_dir(), "*.md", self.max_memory_files)
+        return tuple(tools)
 
 
 class MaintenanceCadence(Capability):

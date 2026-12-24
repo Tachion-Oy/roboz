@@ -15,6 +15,7 @@ from roboz.models import Empty, Message, Str
 from roboz import Skill, tool
 from roboz.tools import stop
 from roboz.llm import MockLLMEndpoint
+from roboz.runtime import RuntimeEvent
 from roboz.runtime.io import bind_api_user_io, reset_api_user_io
 
 default_stop = stop.copy()
@@ -63,6 +64,44 @@ def _definition(
         background_agents=background_agents,
     )
     return definition
+
+
+def test_build_and_default_order_across_capabilities_before_model_prompt():
+    builds = []
+    events = []
+
+    @tool(default=True)
+    def step(input: Empty, messages: list[Message]) -> Empty:
+        return Empty()
+
+    class Pair(Capability):
+        def build(self, agent, pipe):
+            builds.append(self.name)
+            return (step.copy(name=f"{self.name}_z"), step.copy(name=f"{self.name}_a"))
+
+    definition = DeployableAgent(
+        name="ordered",
+        system_prompt="Run the defaults and stop.",
+        capabilities=(
+            Pair(name="second"),
+            _Returns(name="stop", value=stop),
+            Pair(name="first"),
+        ),
+    )
+    definition.set_agent_endpoint(
+        MockLLMEndpoint([{"action": "stop", "rationale": "done", "value": "ok"}])
+    )
+    agent, _ = definition.build(event_sinks=[events.append])
+    agent.invoke()
+
+    assert builds == ["second", "first"]
+    assert [
+        event.data["tool"]
+        for event in events
+        if isinstance(event, RuntimeEvent)
+        and event.category == "tool"
+        and event.kind == "started"
+    ] == ["second_z", "second_a", "first_z", "first_a", "prompt_llm", "stop"]
 
 
 def test_build_preserves_loading_scheduling_and_chain_identity():

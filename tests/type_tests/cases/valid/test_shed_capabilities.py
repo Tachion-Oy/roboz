@@ -32,7 +32,9 @@ def compose(
         Compactification(endpoint=endpoint),
         ConversationSnapshots(endpoint=endpoint),
         MemoryConsolidation(endpoint=endpoint),
-        ArtifactRetention(),
+        ArtifactRetention(
+            max_log_files=None, max_snapshot_files=None, max_memory_files=None
+        ),
         MaintenanceCadence(seconds=0),
         SafeScripts(scripts_dir=Path("/opt/trusted-scripts")),
         SafeScripts(socket_path=Path("/run/scripts/service.sock")),

@@ -243,6 +243,56 @@ def test_each_summary_capability_requires_a_model_on_build(tmp_path, capability_
         definition.build()
 
 
+@pytest.mark.parametrize(
+    ("limits", "expected"),
+    [
+        ((None, 100, 10), ["purge_snapshots", "purge_memory"]),
+        ((500, None, 10), ["purge_logs", "purge_memory"]),
+        ((500, 100, None), ["purge_logs", "purge_snapshots"]),
+        ((None, None, None), []),
+    ],
+)
+def test_retention_omits_disabled_policies(tmp_path, limits, expected):
+    retention = ArtifactRetention(
+        max_log_files=limits[0],
+        max_snapshot_files=limits[1],
+        max_memory_files=limits[2],
+    )
+    definition = DeployableAgent(
+        name="maintenance",
+        system_prompt="Maintain artifacts.",
+        capabilities=(retention,),
+    )
+    definition.set_agent_endpoint(MockLLMEndpoint([]))
+    if expected:
+        definition.set_attributes(sandbox=_sandbox(tmp_path))
+
+    agent, _ = definition.build()
+
+    assert [tool.name for tool in agent.default_tools] == expected
+
+
+def test_zero_limit_still_purges_all_matches(tmp_path):
+    sandbox = _sandbox(tmp_path)
+    log = sandbox.project_logs_dir() / "run.json"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text("{}")
+    definition = _librarian(
+        sandbox,
+        {_WATCHED_AGENT},
+        endpoint=None,
+        capabilities=(
+            ArtifactRetention(
+                max_log_files=0, max_snapshot_files=None, max_memory_files=None
+            ),
+        ),
+    )
+    agent, _ = definition.build()
+    (purge,) = agent.default_tools
+    purge(input=Empty(), messages=[])
+    assert not log.exists()
+
+
 def test_librarian_accepts_selected_capabilities_without_a_model(tmp_path):
     sandbox = _sandbox(tmp_path)
     definition = _librarian(

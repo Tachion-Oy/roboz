@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Disable individual `ArtifactRetention` purge tools by setting their limits
+  to `None`. Defaults and zero limits keep their existing behavior.
+
 ## 0.36.0 - 2026-12-22
 
 - Record `ToolType` on tool starts and outcomes so hosts can distinguish
