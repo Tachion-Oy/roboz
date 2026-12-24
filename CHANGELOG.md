@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.37.0 - 2026-12-24
+
 - Startup memory and Librarian snapshots now skip v5 conversation logs.
 
 - Breaking: `get_completion` no longer accepts `active_tools`. Use the agent

@@ -67,12 +67,12 @@ against OSV. The preview flag enables uv's experimental audit command. CI runs
 this check on pull requests and weekly, and Dependabot checks Python and GitHub
 Actions dependencies weekly. Audit lookup errors always fail CI.
 
-Pull requests and pushes to `main` temporarily exclude only
+Pull requests, pushes to `main` and tagged releases temporarily exclude only
 [Pillow GHSA-rr9w-vmjp-9cg9](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9).
 RoboZ uses Pillow to save rendered pages as PNGs and does not use the affected
 `ImageMath` operations. The `--ignore-until-fixed` option stops excluding this
 finding as soon as the advisory lists a fix in OSV. Update the lockfile and
-remove the exception then. Local, weekly, manual and release audits still fail
+remove the exception then. Local, weekly and manually dispatched CI audits still fail
 on every reported vulnerability.
 
 CI also builds and checks distributions, tests independent installations, and

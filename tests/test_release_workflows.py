@@ -41,11 +41,12 @@ def test_ci_cannot_publish_and_keeps_shared_verification():
         ("push", "refs/heads/feature", "", False),
         ("schedule", "refs/heads/main", "", False),
         ("workflow_dispatch", "refs/heads/main", "", False),
-        ("workflow_dispatch", "refs/heads/main", "abc123", False),
+        ("workflow_dispatch", "refs/heads/main", "abc123", True),
+        ("workflow_dispatch", "refs/heads/feature", "abc123", False),
         ("push", "refs/heads/main", "abc123", False),
     ],
 )
-def test_audit_exception_is_limited_to_pr_and_main_ci(
+def test_audit_exception_is_limited_to_pr_main_ci_and_releases(
     event, ref, source_sha, allow_exception
 ):
     steps = workflow("verify.yml")["jobs"]["quality"]["steps"]

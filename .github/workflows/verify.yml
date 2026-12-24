@@ -70,7 +70,9 @@ jobs:
           if [[ -z "$SOURCE_SHA" && (
             "$GITHUB_EVENT_NAME" == pull_request ||
             ( "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main )
-          ) ]]; then
+          ) ]] || [[ "$GITHUB_EVENT_NAME" == workflow_dispatch &&
+            "$GITHUB_REF" == refs/heads/main && -n "$SOURCE_SHA"
+          ]]; then
             options+=(--ignore-until-fixed GHSA-rr9w-vmjp-9cg9)
           fi
           uv audit --locked --preview-features audit "${options[@]}"
