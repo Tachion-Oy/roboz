@@ -910,10 +910,9 @@ Parallel workers inherit these labels. Keep secrets out of persisted metadata.
 `PersistenceSink` writes v6 JSON. Message rows carry a nullable `tool_call_id`.
 Runtime observations store invocation metadata in `data`, alongside any LLM
 `call_id`. Use `roboz.shed.tools.memory_files.load_conversation_run(path)` to
-read a mixture of v5 and v6 files, as startup memory and Librarian snapshots
-do. It returns a v6 `ConversationRun` or `None` for invalid or unsupported
-files. Invocation IDs in historical logs remain unknown. Reading never
-rewrites a file. Direct `ConversationRun` validation accepts only v6.
+read v6 logs for startup memory and Librarian snapshots. The reader returns
+`None` for invalid files and unsupported or missing schema versions. Reading
+preserves the original file.
 
 ### Context maintenance
 

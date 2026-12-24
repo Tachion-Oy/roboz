@@ -51,24 +51,12 @@ def latest_timestamped_file(
     return None, None
 
 
-def _read_v5(document: dict[str, object]) -> ConversationRun:
-    """Adapt a historical document in memory without inferring invocation links."""
-    run = ConversationRun.model_validate({**document, "schema_version": 6})
-    for message in run.messages:
-        message.tool_call_id = None
-    for event in run.runtime_events:
-        event.data["tool_call_id"] = None
-    return run
-
-
 def load_conversation_run(path: Path) -> ConversationRun | None:
     """Load a complete run document, tolerating torn and invalid files."""
     try:
         document = json.loads(path.read_text(encoding=UTF8_ENCODING))
         if not isinstance(document, dict) or "schema_version" not in document:
             return None
-        if document["schema_version"] == 5:
-            return _read_v5(document)
         return ConversationRun.model_validate(document)
     except (OSError, ValueError, RecursionError):
         return None
