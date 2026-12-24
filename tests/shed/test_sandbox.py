@@ -1,4 +1,3 @@
-from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -54,6 +53,51 @@ def test_constructs_unscoped_sandbox_with_layout_configuration(tmp_path):
     assert sandbox.memory == Path("persistent_memory")
     assert sandbox.scope is None
     assert not list(tmp_path.iterdir())
+
+
+def test_copy_preserves_layout_and_revalidates_under_another_root(tmp_path):
+    root, other = tmp_path / "root", tmp_path / "other"
+    external = tmp_path / "logs"
+    original = Sandbox(
+        root, "refs", "team", "jobs", external,
+        Path("history"), Path("notes"), scope="one",
+    )
+    same = original.copy()
+    moved = original.copy(root=other)
+    assert original != same
+    assert same.project_dir() == original.project_dir()
+    assert moved.scope == "one"
+    assert moved.readonly_dir == other / "refs"
+    assert moved.shared_dir == other / "team"
+    assert moved.project_logs_dir() == external
+    assert moved.project_snapshots_dir() == other / "jobs/one/history"
+    assert moved.project_memory_dir() == other / "jobs/one/notes"
+    moved.configure_scope("two")
+    assert original.scope == "one"
+    assert not list(tmp_path.iterdir())
+
+    (other / "jobs").mkdir(parents=True)
+    (other / "jobs/one").symlink_to("elsewhere", target_is_directory=True)
+    with pytest.raises(ValueError, match="symbolic link"):
+        original.copy(root=other)
+    assert original.project_dir() == root / "jobs/one"
+
+
+def test_unscoped_copy_can_be_configured_independently(tmp_path):
+    original = Sandbox(tmp_path)
+    copied = original.copy()
+    assert copied.scope is None
+    copied.configure_scope("two")
+    assert original.scope is None
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize(
+    "name", ["root", "readonly", "shared", "projects", "logs", "snapshots", "memory", "scope"]
+)
+def test_configuration_is_read_only(tmp_path, name):
+    with pytest.raises(AttributeError):
+        setattr(Sandbox(tmp_path), name, "other")
 
 
 @pytest.mark.parametrize("original_scope", [None, "original"])
@@ -150,7 +194,7 @@ def test_configure_scope_preserves_policy_and_validates_before_mutation(tmp_path
         sandbox.permissions()
     sandbox.configure_scope("one")
     assert sandbox.project_dir() == tmp_path / "jobs/one"
-    captured = replace(sandbox)
+    captured = sandbox.copy()
     for invalid in ("", "..", "../escape", "nested/folder", str(tmp_path)):
         with pytest.raises(ValueError):
             sandbox.configure_scope(invalid)
@@ -182,7 +226,10 @@ def test_sandbox_names_and_persistence_are_independently_configurable(tmp_path):
     with pytest.raises(ValueError, match="inside"):
         sandbox.artifact_dir("../escape")
     with pytest.raises(ValueError, match="overlap"):
-        replace(sandbox, memory=Path("summaries/nested"))
+        Sandbox(
+            tmp_path, snapshots=Path("summaries"), memory=Path("summaries/nested"),
+            scope="one",
+        )
     with pytest.raises(ValueError, match="overlap"):
         Sandbox(tmp_path, shared="readonly/nested")
 
@@ -278,7 +325,7 @@ def test_sandbox_rejects_overlapping_persistence(
     if absolute:
         path = sandbox.project_dir() / path
     with pytest.raises(ValueError, match="overlap"):
-        changed = replace(sandbox, **{field: path})
+        changed = Sandbox(sandbox.root, scope="research", **{field: path})
         getattr(changed, accessor)()
     assert not sandbox.root.exists()
 

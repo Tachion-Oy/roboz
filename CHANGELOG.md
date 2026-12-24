@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Breaking: Sandbox now has read-only configuration and identity equality.
+  Replace dataclass copying with `sandbox.copy()` or `sandbox.copy(root=path)`.
+
 - Breaking: `get_completion` no longer accepts `active_tools`. Use the agent
   for action selection and `get_completion` for text or model-validated JSON.
 

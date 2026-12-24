@@ -613,6 +613,19 @@ have been removed, along with the `robozium` export from `roboz.shed.skills`.
 For Linux host execution, use `SafeScripts(socket_path=...)`. See the
 [SafeScripts guide](docs/safe-scripts.md) for helper setup and execution policy.
 
+### Sandbox migration
+
+`roboz.shed.sandbox.Sandbox` keeps its constructor arguments, including
+keyword-only `scope`. Configuration is read-only. Use `configure_scope(folder)`
+to change the selected project or `for_project(folder)` to select one on an
+independent copy. Failed selections leave the old scope intact.
+
+Replace `dataclasses.replace(sandbox)` with `sandbox.copy()` and use
+`sandbox.copy(root=temporary_root)` for dependency inspection. Copies preserve
+the layout and scope and validate them under the new root. Construct a new
+sandbox to change the layout. Instances now compare by identity. Construction,
+copying and scope selection create no directories.
+
 ### Guarded file CLI
 
 ![Guarded CLI workflow: resolve, check permissions, execute, and guard each subsequent command](https://raw.githubusercontent.com/Tachion-Oy/roboz/093a5377df6c111fb7e290a1078c336b9e53794d/docs/assets/guarded-cli.svg)
