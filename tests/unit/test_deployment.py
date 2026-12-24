@@ -708,6 +708,23 @@ def test_default_chain_is_rejected_before_build_or_selection(changing_run):
         definition.build()
 
 
+def test_pending_default_rejects_the_whole_selection(changing_run):
+    root = _recording("scheduled", [], default=True)
+
+    @tool(chained_to=root)
+    def follow(input: Str, messages: list[Message]) -> Str:
+        return input
+
+    skill = Skill(name="guide", description="Guide.", instructions="Help.", tools=[follow])
+    extra = _Rebuilds(name="extra", selectable=True, make=lambda: (stop.copy(), skill))
+    definition, agent = changing_run([], extra, [])
+    agent.tool_queue.put((root, True))
+    with pytest.raises(ValueError, match="follow.*default tool 'scheduled'"):
+        definition.queue_capability_selection(agent, ON)
+    assert agent.tool_queue.qsize() == 1
+    assert definition.capability_selection == OFF
+
+
 def _skill_with_a_default_tool(log: list[str]) -> Capability:
     def guided():
         guide = Skill(name="extra", description="Guide.", instructions="Help.")

@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from logging import getLogger
 from pathlib import Path
-from queue import SimpleQueue
+from queue import Queue
+from threading import RLock
 from typing import Any, Literal, Sequence, TypedDict, Unpack
 
 from rich.console import Console
@@ -99,30 +100,40 @@ class AgentInputs(TypedDict, total=False):
     event_pipe: EventPipe | None
 
 
-class _ToolQueue(SimpleQueue[tuple[Tool | Sequence[Tool] | Skill, bool]]):
-    """Queue of tools, chains, and skills for a running agent to add or switch."""
+type _QueueEntry = tuple[Tool | Sequence[Tool] | Skill, bool]
 
-    def __init__(self, defaults: list[Tool]) -> None:
+
+class _ToolQueue(Queue[_QueueEntry]):
+    """Synchronize batch validation with registration by the agent thread."""
+
+    def __init__(self, agent: Agent) -> None:
         super().__init__()
-        self._defaults = defaults
+        self.agent = agent
+        self.registration = RLock()
 
-    def put_nowait(self, item: tuple[Tool | Sequence[Tool] | Skill, bool]) -> None:
-        """Apply the same checks to both queue entry points."""
-        self.put(item)
+    def validate(self, entries: Sequence[_QueueEntry] = ()) -> None:
+        """Check registered and pending links while holding the registration lock."""
+        tools = [t for skill in self.agent._skills.values() for t in skill.tools]
+        with self.mutex:
+            pending = tuple(self.queue)
+        for value, _ in (*pending, *entries):
+            if isinstance(value, Skill):
+                tools.extend(value.tools)
+            else:
+                Tool.require_chain_start(value)
+                tools.extend(Tool.to_tool_list([value]))
+        _validate_default_chains(tools, self.agent.default_tools)
 
-    def put(
-        self,
-        item: tuple[Tool | Sequence[Tool] | Skill, bool],
-        block: bool = True,
-        timeout: float | None = None,
-    ) -> None:
-        """Queue a value with its availability, refusing chained tools on their own."""
-        value = item[0]
-        if not isinstance(value, Skill):
-            Tool.require_chain_start(value)
-        tools = value.tools if isinstance(value, Skill) else Tool.to_tool_list([value])
-        _validate_default_chains(tools, self._defaults)
-        super().put(item, block, timeout)
+    def put_many(self, entries: Sequence[_QueueEntry]) -> None:
+        """Publish a capability change only after validating the entire batch."""
+        with self.registration:
+            self.validate(entries)
+            for entry in entries:
+                super().put(entry)
+
+    def put(self, item: _QueueEntry, block: bool = True, timeout: float | None = None) -> None:
+        """Validate one entry together with the other pending changes."""
+        self.put_many([item])
 
 
 class Agent(HasExternalDependencies):
@@ -184,7 +195,7 @@ class Agent(HasExternalDependencies):
         self.messages: list[Message] = []
         self._skills: dict[str, Skill] = {}
         self._loaded_skills: set[Skill] = set()
-        self.tool_queue = _ToolQueue(self.default_tools)
+        self.tool_queue = _ToolQueue(self)
         self.loaded_from_queue: list[str] = []
         self.unavailable: set[str] = set()
         self._ephemeral_default_tools: list[Tool] = []
@@ -437,7 +448,10 @@ class Agent(HasExternalDependencies):
         self, tool: Tool[Empty, Any] | None, output: Invoke | Empty | Stop | Stop
     ) -> Tool:
         """Resolve the unique active, chained, or default tool for an output."""
-        self._load_queued_tools()
+        with self.tool_queue.registration:
+            if not self.tool_queue.empty():
+                self.tool_queue.validate()
+                self._load_queued_tools()
         chained_tools = []
         if isinstance(output, Invoke):
             if output.action in self.unavailable:
@@ -476,6 +490,7 @@ class Agent(HasExternalDependencies):
         registered = {t.name for t in (*self.active_tools.values(), *self.default_tools)}
         while not self.tool_queue.empty():
             item, available = self.tool_queue.get_nowait()
+            self.tool_queue.task_done()
             if isinstance(item, Skill):
                 names = {item.name, *(t.name for t in item.tools if not t.chained_to)}
                 known = self._skills | skills
