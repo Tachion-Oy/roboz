@@ -1,6 +1,6 @@
 """Deterministic Librarian constructor with its maintenance capabilities."""
 
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from typing import Final
 
 from roboz.shed.capabilities import (
@@ -11,7 +11,7 @@ from roboz.shed.capabilities import (
 )
 from roboz.shed.identifiers import LIBRARIAN_AGENT_NAME
 from roboz.shed.sandbox import Sandbox
-from roboz.deployment import DeployableAgent
+from roboz.deployment import Capability, DeployableAgent
 from roboz.llm import EndpointLike
 from roboz.models import AgentMode
 
@@ -25,17 +25,24 @@ def librarian(
     watched_agent_names: Collection[str],
     *,
     agent_endpoint: EndpointLike | None,
+    additional_capabilities: Sequence[Capability] = (),
+    max_log_files: int = 500,
 ) -> DeployableAgent:
-    """Configure maintenance for the sandbox and foreground agent names."""
+    """Configure maintenance for the sandbox and foreground agent names.
+
+    Default tools from additional capabilities run in the supplied order before
+    each snapshot and cleanup cycle. The log limit applies only to JSON logs.
+    """
     agent = DeployableAgent(
         name=LIBRARIAN_AGENT_NAME,
         description=LIBRARIAN_AGENT_DESCRIPTION,
         mode=AgentMode.DETERMINISTIC,
         automatic_tool_prompt=False,
         capabilities=(
+            *additional_capabilities,
             ConversationSnapshots(),
             MemoryConsolidation(),
-            ArtifactRetention(),
+            ArtifactRetention(max_log_files=max_log_files),
             MaintenanceCadence(),
         ),
     )

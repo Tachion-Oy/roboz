@@ -197,4 +197,5 @@ QUOTES: Final[list[str]] = [
     "I just think they're neat.",
     "It's a regional dialect.",
     "I have to go now. My planet needs me.",
+    "I see you've played knifey-spoony before!",
 ]

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `librarian()` accepts `additional_capabilities` before built-in maintenance
+  and `max_log_files` to configure JSON log retention.
+
 ## 0.37.0 - 2026-12-24
 
 - Startup memory and Librarian snapshots now skip v5 conversation logs.

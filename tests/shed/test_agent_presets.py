@@ -42,6 +42,48 @@ def test_role_constructors_own_their_builtin_capabilities(tmp_path: Path):
         ArtifactRetention,
         MaintenanceCadence,
     ]
+    retention = librarian_definition.capabilities[2]
+    assert isinstance(retention, ArtifactRetention)
+    assert retention.max_log_files == 500
+
+
+def test_librarian_runs_added_capabilities_in_order_before_maintenance(tmp_path: Path):
+    class Extra(Capability):
+        def build(self, agent, pipe):
+            @tool(default=True)
+            def work(input: Empty, messages: list[Message]) -> Empty:
+                return Empty()
+
+            return (work.copy(name=self.name),)
+
+    sandbox = Sandbox(tmp_path, scope="project")
+    definition = librarian(
+        sandbox,
+        {"orchestrator"},
+        agent_endpoint=MockLLMEndpoint([]),
+        additional_capabilities=(Extra(name="collect"), Extra(name="archive")),
+    )
+    agent, _ = definition.build()
+    assert [step.name for step in agent.default_tools[:3]] == [
+        "collect",
+        "archive",
+        "snapshot_conversations",
+    ]
+
+
+def test_librarian_changes_only_log_retention(tmp_path: Path):
+    definition = librarian(
+        Sandbox(tmp_path, scope="project"),
+        {"orchestrator"},
+        agent_endpoint=MockLLMEndpoint([]),
+        max_log_files=2_000,
+    )
+    (retention,) = (
+        c for c in definition.capabilities if isinstance(c, ArtifactRetention)
+    )
+    assert retention.max_log_files == 2_000
+    assert retention.max_snapshot_files == 100
+    assert retention.max_memory_files == 10
 
 
 def test_dependency_inspection_can_use_an_independent_sandbox(tmp_path: Path):
