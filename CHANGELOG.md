@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Restore `Sandbox.resolved_root` as a read-only alias for `root` so existing
+  capability packages can load after a RoboZ upgrade.
+
 ## 0.37.1 - 2026-12-25
 
 - `librarian()` accepts `additional_capabilities` before built-in maintenance

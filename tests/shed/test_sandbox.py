@@ -63,6 +63,9 @@ def test_resolved_paths_require_a_scope_only_for_project_access(tmp_path, monkey
     monkeypatch.chdir(tmp_path)
     sandbox = Sandbox(Path("root"), shared="team/work")
     assert sandbox.root == tmp_path / "root"
+    assert sandbox.for_project("one").resolved_root == sandbox.root
+    with pytest.raises(AttributeError):
+        sandbox.resolved_root = tmp_path
     assert sandbox.readonly == sandbox.root / "readonly"
     assert sandbox.shared == sandbox.root / "team/work"
     assert sandbox.projects == sandbox.root / "projects"

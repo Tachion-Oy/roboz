@@ -144,6 +144,11 @@ class Sandbox:
         return self._root.resolve()
 
     @property
+    def resolved_root(self) -> Path:
+        """Deprecated alias for root used by capabilities imported before 0.37."""
+        return self.root
+
+    @property
     def readonly(self) -> Path:
         """Return the reference-file area."""
         return _within(self.root, self._readonly)
