@@ -2,8 +2,12 @@
 
 ## Unreleased
 
+## 0.37.2 - 2026-12-30
+
 - Successful streaming chat events record `first_content_ms` and
   `last_content_ms` from the start of the request, including retries.
+
+- Update locked versions of OpenAI, pypdf, pypdfium2, Pygments and Ruff.
 
 ## 0.37.1 - 2026-12-25
 
