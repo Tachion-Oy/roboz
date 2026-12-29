@@ -91,6 +91,8 @@ class LLMResponseDiagnostics:
     provider_generation_id: str | None = None
     stream_chunks: int | None = None
     content_chunks: int | None = None
+    first_content_ms: int | None = None
+    last_content_ms: int | None = None
 
     @classmethod
     def from_response(cls, response: object, usage: object) -> Self:
@@ -112,11 +114,15 @@ class LLMResponseDiagnostics:
     def for_stream(cls) -> Self:
         return cls(stream_chunks=0, content_chunks=0)
 
-    def observe_chunk(self, chunk: object, *, has_content: bool) -> None:
+    def observe_chunk(self, chunk: object, *, content_ms: int | None) -> None:
         assert self.stream_chunks is not None
         assert self.content_chunks is not None
         self.stream_chunks += 1
-        self.content_chunks += int(has_content)
+        if content_ms is not None:
+            self.content_chunks += 1
+            if self.first_content_ms is None:
+                self.first_content_ms = content_ms
+            self.last_content_ms = content_ms
 
         if self.provider_generation_id is None:
             generation_id = self._field(chunk, _GENERATION_ID_FIELD)
