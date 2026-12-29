@@ -481,6 +481,12 @@ produced it. The action it requests runs under a new ID. Each model call keeps
 its own `call_id` across provider retries. Pass the agent's pipe to helper calls
 to include them. Calls outside a tool have no invocation ID.
 
+Successful streaming LLM events include `first_content_ms` and `last_content_ms`.
+These measure the arrival of nonempty content on the successful attempt using
+the same monotonic request clock as `duration_ms`. Time spent retrying counts.
+Reasoning and usage chunks alone leave both readings null. A single content
+chunk gives equal readings. No additional response text is stored.
+
 Every tool start and outcome records `event.data["tool_type"]` using
 `roboz.models.ToolType`. Scheduled defaults (including `prompt_llm`) are
 `default`, downstream tools with chain parents are `passive`, and other

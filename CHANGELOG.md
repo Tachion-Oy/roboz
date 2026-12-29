@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Successful streaming chat events record `first_content_ms` and
+  `last_content_ms` from the start of the request, including retries.
+
 ## 0.37.1 - 2026-12-25
 
 - `librarian()` accepts `additional_capabilities` before built-in maintenance

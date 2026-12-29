@@ -780,6 +780,8 @@ def test_call_llm_api_persists_reasoning_only_stream_diagnostics_without_text(
         "provider_generation_id": "generation-123",
         "stream_chunks": 3,
         "content_chunks": 0,
+        "first_content_ms": None,
+        "last_content_ms": None,
     }
     serialized = json.dumps(persisted)
     assert first_reasoning not in serialized
@@ -839,6 +841,8 @@ def test_call_llm_api_counts_one_reasoning_representation_per_stream_chunk() -> 
     assert succeeded.data["reasoning_chunks"] == 2
     assert succeeded.data["stream_chunks"] == 2
     assert succeeded.data["content_chunks"] == 1
+    assert succeeded.data["first_content_ms"] == succeeded.data["last_content_ms"]
+    assert isinstance(succeeded.data["first_content_ms"], int)
 
 
 def _progress_events(events: list[object]) -> list[RuntimeEvent]:
@@ -2116,21 +2120,35 @@ def test_call_llm_api_streaming_does_not_retry_after_first_chunk() -> None:
     assert len(client.chat.completions.calls) == 1
 
 
-def test_call_llm_api_streaming_retries_after_output_when_superseded() -> None:
+def test_call_llm_api_streaming_retries_after_output_when_superseded(monkeypatch) -> None:
+    now = 10.0
+    monkeypatch.setattr("roboz.llm.calls.time", SimpleNamespace(monotonic=lambda: now))
+
     class ProviderUnavailable(Exception):
         status_code = 503
 
-    class FlakyStream:
-        def __iter__(self):
-            yield _stream_chunk("partial")
-            raise ProviderUnavailable("connection dropped mid-stream")
+    def partial():
+        nonlocal now
+        now += 0.1
+        yield _stream_chunk("partial")
+        raise ProviderUnavailable("connection dropped mid-stream")
 
-    client = _ScriptedLLMClient(
-        [
-            FlakyStream(),
-            [_stream_chunk('{"arg":'), _stream_chunk('"ok"}')],
-        ]
-    )
+    def replacement():
+        nonlocal now
+        now += 0.5
+        yield _stream_chunk(reasoning="thinking")
+        now += 0.1
+        yield _stream_chunk("")
+        now += 0.1
+        yield _stream_chunk('{"arg":')
+        now += 0.2
+        yield _stream_chunk('"ok"}')
+        now += 0.1
+        yield _stream_chunk(finish_reason="stop")
+        now += 0.1
+        yield {"choices": [], "usage": {"completion_tokens": 4, "prompt_tokens": 2}}
+
+    client = _ScriptedLLMClient([partial(), replacement()])
     endpoint = LLMEndpoint(
         client=client,
         model_name="fake-model",
@@ -2169,6 +2187,15 @@ def test_call_llm_api_streaming_retries_after_output_when_superseded() -> None:
         if isinstance(event, RuntimeEvent) and event.kind == "failed"
     ]
 
+    succeeded = next(
+        event for event in events
+        if isinstance(event, RuntimeEvent) and event.kind == "succeeded"
+    )
+    assert succeeded.data is not None
+    assert succeeded.data["first_content_ms"] == 800
+    assert succeeded.data["last_content_ms"] == 1000
+    assert succeeded.data["duration_ms"] == 1200
+    assert succeeded.data["token_output"] == 4
     assert content == '{"arg":"ok"}'
     assert len(client.chat.completions.calls) == 2
     assert [event.delta for event in deltas] == ["partial", '{"arg":', '"ok"}']

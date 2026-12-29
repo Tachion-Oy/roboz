@@ -384,6 +384,9 @@ class _LLMCallRunner:
             }
             | result.diagnostics.event_data()
         )
+        if result.diagnostics.stream_chunks is not None:
+            succeeded_data["first_content_ms"] = result.diagnostics.first_content_ms
+            succeeded_data["last_content_ms"] = result.diagnostics.last_content_ms
         token_summary = ", ".join(
             f"{label}={value}"
             for label, data_key in _TOKEN_SUMMARY_FIELDS
@@ -617,14 +620,15 @@ class _LLMCallRunner:
         last_progress = time.monotonic()
         try:
             for chunk in stream:
+                now = time.monotonic()
                 if self._call_abandoned(call_abandoned) or self._any_signal_set():
                     break
                 chunk_usage = self._stream_chunk_usage(chunk)
                 if chunk_usage is not None:
                     usage = chunk_usage
                 delta = self._stream_delta_content(chunk)
-                diagnostics.observe_chunk(chunk, has_content=bool(delta))
-                now = time.monotonic()
+                content_ms = round((now - self._started) * _MILLISECONDS_PER_SECOND) if delta else None
+                diagnostics.observe_chunk(chunk, content_ms=content_ms)
                 if now - last_progress >= _PROGRESS_INTERVAL_S:
                     last_progress = now
                     self._report_progress(diagnostics)
