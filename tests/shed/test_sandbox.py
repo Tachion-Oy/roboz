@@ -14,7 +14,7 @@ from roboz.models import Str
 from roboz.shed.tools import get_apply_patch
 from roboz.shed.tools.guard import guard_items
 
-from roboz.shed.tools.contexts import GuardContext
+from roboz.shed.tools.contexts import FilesystemContext
 
 
 def _guard(policy, location, operation, *, pipe=None):
@@ -27,16 +27,16 @@ def _guard(policy, location, operation, *, pipe=None):
             )
         ],
         original_input=Str(value="request"),
-        ctx=GuardContext(
-            base=policy.base,
-            takes_precedence=policy.takes_precedence,
-            allow=list(policy.allow),
-            deny=list(policy.deny),
-            ask=list(policy.ask),
-            default_verdict=policy.default_verdict,
-            pipe=pipe,
-        ),
+        ctx=FilesystemContext(permissions=policy, pipe=pipe),
     )
+
+
+def test_tool_storage_is_readable_inside_the_sandbox(tmp_path):
+    sandbox = Sandbox(tmp_path, tool_data_dir="state/tools", scope="work")
+    policy = sandbox.permissions()
+    assert policy.tool_data_dir == tmp_path / "state/tools"
+    path = sandbox.tool_data_dir / "index"
+    assert _guard(policy, path, Operation.READ).status == GuardStatus.ALLOWED
 
 
 def test_constructs_unscoped_sandbox_with_layout_configuration(tmp_path):
@@ -79,7 +79,7 @@ def test_copy_preserves_layout_and_revalidates_under_another_root(tmp_path):
     external = tmp_path / "logs"
     original = Sandbox(
         root, "refs", "team", "jobs", external,
-        Path("history"), Path("notes"), tool_data_dir=Path("storage"), scope="one",
+        Path("history"), Path("notes"), tool_data_dir="storage", scope="one",
     )
     same = original.copy()
     moved = original.copy(root=other)
@@ -103,11 +103,18 @@ def test_copy_preserves_layout_and_revalidates_under_another_root(tmp_path):
     assert original.project == root / "jobs/one"
 
 
-@pytest.mark.parametrize("path", [".", "jobs", "jobs/a", "shared/data", "readonly", "../data"])
+@pytest.mark.parametrize("path", ["jobs", "jobs/a", "shared/data", "readonly"])
 def test_tool_storage_must_be_separate_from_sandbox_areas(tmp_path, path):
-    with pytest.raises(ValueError, match="overlap|tool_data_dir"):
-        Sandbox(tmp_path, projects="jobs", tool_data_dir=Path(path))
+    with pytest.raises(ValueError, match="overlap"):
+        Sandbox(tmp_path, projects="jobs", tool_data_dir=path)
     assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("field", ["readonly", "shared", "projects", "tool_data_dir"])
+def test_sandbox_areas_require_relative_names_inside_the_root(tmp_path, field):
+    for name in ("", ".", "../data", str(tmp_path / "data")):
+        with pytest.raises(ValueError, match="inside"):
+            Sandbox(tmp_path, **{field: name})
 
 
 def test_tool_storage_rejects_redirection_when_copying(tmp_path):
@@ -115,7 +122,7 @@ def test_tool_storage_rejects_redirection_when_copying(tmp_path):
     other = tmp_path / "other"
     other.mkdir()
     (other / "tool-data").symlink_to(tmp_path, target_is_directory=True)
-    with pytest.raises(ValueError, match="tool_data_dir"):
+    with pytest.raises(ValueError, match="inside"):
         sandbox.copy(root=other)
 
 
@@ -152,7 +159,7 @@ def test_for_project_preserves_layout_and_keeps_scopes_independent(
         logs=Path("conversations"),
         snapshots=Path("summaries"),
         memory=Path("knowledge"),
-        tool_data_dir=tmp_path / "external",
+        tool_data_dir="storage",
         scope=original_scope,
     )
     first = sandbox.for_project("one")
@@ -164,7 +171,7 @@ def test_for_project_preserves_layout_and_keeps_scopes_independent(
         project = tmp_path / "root/jobs" / slug
         assert scoped.readonly == tmp_path / "root/references"
         assert scoped.shared == tmp_path / "root/team"
-        assert scoped.tool_data_dir == tmp_path / "external"
+        assert scoped.tool_data_dir == tmp_path / "root/storage"
         assert scoped.project == project
         assert scoped.logs == project / "conversations"
         assert scoped.snapshots == project / "summaries"

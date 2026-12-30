@@ -11,6 +11,7 @@ from roboz.models import Empty, Image, Location, Message, Str, StrImage
 from roboz.models.truncation import NO_MESSAGE
 from roboz.runtime import EventPipe
 from roboz.shed.identifiers import READ_IMAGES_TOOL_NAME
+from roboz.shed.sandbox import PermissionPolicy
 from roboz.shed.models import (
     ActionVerdict,
     GuardFileSingle,
@@ -19,11 +20,8 @@ from roboz.shed.models import (
     Operation,
     PermissionRule,
 )
-from roboz.shed.tools.cli_commands.paths import (
-    resolve_single_file_path,
-    resolve_tool_base,
-)
-from roboz.shed.tools.contexts import GuardContext
+from roboz.shed.tools.cli_commands.paths import resolve_single_file_path
+from roboz.shed.tools.contexts import FilesystemContext
 from roboz.shed.tools.guard import build_guarded_tool_chain, operation_guard
 from roboz.shed.tools.types import ResolvedFileCommand
 from roboz.tooling import Tool, factory
@@ -65,19 +63,18 @@ def unsupported_image_model() -> Str | None:
 
 
 def _prepare(
-    request: ReadImagesInput, ctx: GuardContext
+    request: ReadImagesInput, ctx: FilesystemContext
 ) -> ResolvedFileCommand[ReadImagesInput, Location] | Str:
     if ctx.pipe is not None:
         ctx.pipe.raise_if_cancelled()
     unsupported = unsupported_image_model()
     if unsupported is not None:
         return unsupported
-    assert ctx.base is not None
     request._failure = None
     items: list[GuardFileSingle[Location]] = []
     try:
         source = resolve_single_file_path(
-            request.paths[len(request._results)], base=ctx.base
+            request.paths[len(request._results)], base=ctx.permissions.base
         )
         if not source.is_file():
             raise ValueError(f"Source must be an existing regular file: {source}")
@@ -95,7 +92,7 @@ def _prepare(
 
 @factory
 def read_images(
-    input: ReadImagesInput, messages: list[Message], ctx: GuardContext
+    input: ReadImagesInput, messages: list[Message], ctx: FilesystemContext
 ) -> ResolvedFileCommand[ReadImagesInput, Location] | Str:
     """Load local images for visual inspection in one batch.
 
@@ -125,7 +122,7 @@ def _media_type(data: bytes) -> str:
 
 @factory
 def execute_read_image(
-    input: GuardFilesResult, messages: list[Message], ctx: GuardContext
+    input: GuardFilesResult, messages: list[Message], ctx: FilesystemContext
 ) -> GuardFilesResult | StrImage | Str:
     """Read one permitted image and retain its outcome before continuing."""
     if ctx.pipe is not None:
@@ -179,7 +176,7 @@ def execute_read_image(
 
 @factory
 def continue_read_images(
-    input: GuardFilesResult, messages: list[Message], ctx: GuardContext
+    input: GuardFilesResult, messages: list[Message], ctx: FilesystemContext
 ) -> ResolvedFileCommand[ReadImagesInput, Location] | Str:
     """Resolve the next image for an independent read permission check."""
     request = input.original_input
@@ -208,15 +205,15 @@ def get_read_images_tool(
     Provider image limits apply. These guards share the file tools' limitations
     concerning concurrent filesystem changes and do not provide an OS sandbox.
     """
-    ctx = GuardContext(
-        base=resolve_tool_base(base),
-        takes_precedence=takes_precedence,
+    permissions = PermissionPolicy(
+        base=base,
         default_verdict=default_verdict,
-        allow=list(allow_rules or []),
-        deny=list(deny_rules or []),
-        ask=list(ask_rules or []),
-        pipe=pipe,
+        takes_precedence=takes_precedence,
+        allow=tuple(allow_rules or ()),
+        deny=tuple(deny_rules or ()),
+        ask=tuple(ask_rules or ()),
     )
+    ctx = FilesystemContext(permissions=permissions, pipe=pipe)
     return build_guarded_tool_chain(
         entry=read_images(ctx).copy(name=READ_IMAGES_TOOL_NAME),
         guard=operation_guard(ctx),

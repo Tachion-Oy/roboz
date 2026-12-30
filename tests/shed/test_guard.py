@@ -4,7 +4,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 
-from roboz.shed.tools import GuardContext
+from roboz.shed.sandbox import PermissionPolicy
+from roboz.shed.tools import FilesystemContext
 from roboz.shed.models import (
     ActionVerdict,
     ApplyPatch,
@@ -35,16 +36,34 @@ def _ctx(
     allow: list[PermissionRule],
     deny: list[PermissionRule],
     ask: list[PermissionRule],
-) -> GuardContext:
-    return GuardContext(
-        base=base,
-        takes_precedence=takes_precedence,
-        allow=allow,
-        deny=deny,
-        ask=ask,
-        default_verdict=ActionVerdict.deny,
+) -> FilesystemContext:
+    return FilesystemContext(
+        permissions=PermissionPolicy(
+            base=base,
+            takes_precedence=takes_precedence,
+            allow=tuple(allow),
+            deny=tuple(deny),
+            ask=tuple(ask),
+        ),
         pipe=EventPipe(),
     )
+
+
+def test_callable_patterns_follow_current_relative_and_absolute_paths(tmp_path):
+    selected = tmp_path / "first"
+    policy = PermissionPolicy(
+        base=tmp_path,
+        allow=(PermissionRule(lambda: selected.name, {CREATE}),),
+        ask=(PermissionRule(lambda: selected.as_posix(), {CREATE}),),
+    )
+    first = selected
+    assert policy.denial_reason(CREATE, first) is None
+    assert policy.requires_approval(CREATE, first)
+    selected = tmp_path / "second"
+    assert policy.denial_reason(CREATE, first) is not None
+    assert not policy.requires_approval(CREATE, first)
+    assert policy.denial_reason(CREATE, selected) is None
+    assert policy.requires_approval(CREATE, selected)
 
 
 def test_overlapping_allow_and_deny_allow_precedence_then_prompt_yes_allows(

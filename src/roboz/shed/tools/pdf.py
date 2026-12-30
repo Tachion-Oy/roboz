@@ -16,6 +16,7 @@ from pypdf.errors import PyPdfError
 from roboz.models import Empty, Image, Message, Str, StrImage
 from roboz.models.truncation import LIGHT_MAX_CHARS
 from roboz.runtime import EventPipe
+from roboz.shed.sandbox import PermissionPolicy
 from roboz.shed.models import (
     ActionVerdict,
     GuardFileSingle,
@@ -25,11 +26,8 @@ from roboz.shed.models import (
     ParseError,
     PermissionRule,
 )
-from roboz.shed.tools.cli_commands.paths import (
-    resolve_single_file_path,
-    resolve_tool_base,
-)
-from roboz.shed.tools.contexts import GuardContext
+from roboz.shed.tools.cli_commands.paths import resolve_single_file_path
+from roboz.shed.tools.contexts import FilesystemContext
 from roboz.shed.tools.guard import build_guarded_tool_chain, operation_guard
 from roboz.shed.tools.images import (
     JPEG_MEDIA_TYPE,
@@ -330,18 +328,17 @@ def get_pdf_tool(
     Supply the same absolute base and permission options as the other file
     tools, directly or through PermissionPolicy.tool_options(pipe).
     """
-    resolved_base = resolve_tool_base(base)
-    guard = GuardContext(
-        base=resolved_base,
-        takes_precedence=takes_precedence,
+    permissions = PermissionPolicy(
+        base=base,
         default_verdict=default_verdict,
-        allow=list(allow_rules or []),
-        deny=list(deny_rules or []),
-        ask=list(ask_rules or []),
-        pipe=pipe,
+        takes_precedence=takes_precedence,
+        allow=tuple(allow_rules or ()),
+        deny=tuple(deny_rules or ()),
+        ask=tuple(ask_rules or ()),
     )
+    ctx = FilesystemContext(permissions=permissions, pipe=pipe)
     return build_guarded_tool_chain(
-        entry=process_pdf(resolved_base),
-        guard=operation_guard(guard),
+        entry=process_pdf(permissions.base),
+        guard=operation_guard(ctx),
         execute=execute_pdf(pipe),
     )

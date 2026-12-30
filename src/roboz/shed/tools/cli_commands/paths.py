@@ -12,18 +12,6 @@ from time import monotonic
 from roboz.shed.tools.cli_commands.constants import SUBPROCESS_TIMEOUT_SECONDS
 
 
-def resolve_tool_base(base: Path | None) -> Path:
-    """Resolve and validate the required absolute base directory for a tool."""
-    if base is None:
-        raise ValueError("Base is required")
-    if not base.is_absolute():
-        raise ValueError("Base must be absolute")
-    resolved_base = base.resolve()
-    if resolved_base.is_file():
-        raise ValueError("Base needs to be a folder")
-    return resolved_base
-
-
 def _reject_symlink_components(path: Path) -> None:
     """Check lexical components before normalization can erase a link before '..'."""
     current = Path(path.anchor)

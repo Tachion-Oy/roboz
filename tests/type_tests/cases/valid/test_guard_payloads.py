@@ -4,11 +4,11 @@ from typing import assert_type
 from roboz.shed.models import ApplyPatch, GuardFileSingle, GuardFilesResult, Operation
 from roboz.shed.tools.guard import guard_items
 
-from roboz.shed.tools import GuardContext
+from roboz.shed.tools import FilesystemContext
 from roboz.models import Str
 
 
-def typed_guard(ctx: GuardContext) -> None:
+def typed_guard(ctx: FilesystemContext) -> None:
     items = [
         GuardFileSingle[Str](
             operation=Operation.READ, location=Path("/tmp"), value=Str(value="payload")

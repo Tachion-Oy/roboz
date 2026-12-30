@@ -12,8 +12,8 @@ from roboz.dependencies import ExecutableDependency, ExternalDependency
 from roboz.models import Empty, Message, ScriptOutput, Str
 from roboz.runtime import EventPipe
 from roboz.shed.identifiers import RUN_SHELL_COMMAND_TOOL_NAME
+from roboz.shed.sandbox import PermissionPolicy
 from roboz.shed.models import (
-    ActionVerdict,
     CommandReady,
     GuardFileSingle,
     GuardFilesResult,
@@ -30,7 +30,7 @@ from roboz.shed.tools.cli_commands.execute import (
     _bounded_history,
     _final_result,
 )
-from roboz.shed.tools.contexts import GuardContext
+from roboz.shed.tools.contexts import FilesystemContext
 from roboz.shed.tools.formatting import _framed_cli_output
 from roboz.shed.tools.guard import build_guarded_tool_chain
 from roboz.shed.tools.truncation import default_cli_truncation
@@ -179,13 +179,8 @@ def get_run_shell_command(
     return build_guarded_tool_chain(
         entry=entry,
         guard=guard_file_command(
-            GuardContext(
-                base=base,
-                default_verdict=ActionVerdict.deny,
-                takes_precedence=ActionVerdict.deny,
-                allow=[rule],
-                deny=[],
-                ask=[rule],
+            FilesystemContext(
+                permissions=PermissionPolicy(base=base, allow=(rule,), ask=(rule,)),
                 pipe=pipe,
             )
         ),

@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from glob import escape
 from itertools import combinations
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import TypedDict
 
 from roboz.runtime import EventPipe
@@ -20,7 +20,7 @@ class ToolOptions(TypedDict):
     allow_rules: list[PermissionRule]
     deny_rules: list[PermissionRule]
     ask_rules: list[PermissionRule]
-    pipe: EventPipe
+    pipe: EventPipe | None
 
 
 @dataclass(frozen=True)
@@ -33,18 +33,80 @@ class PermissionPolicy:
     ask: tuple[PermissionRule, ...] = ()
     default_verdict: ActionVerdict = ActionVerdict.deny
     takes_precedence: ActionVerdict = ActionVerdict.deny
+    tool_data_dir: Path | None = None
+
+    def __post_init__(self) -> None:
+        """Use one canonical base for resolvers and permission matching."""
+        if self.base is None:
+            raise ValueError("Base is required")
+        if not self.base.is_absolute():
+            raise ValueError("Base must be absolute")
+        base = self.base.resolve()
+        if base.is_file():
+            raise ValueError("Base needs to be a folder")
+        object.__setattr__(self, "base", base)
+        storage = self.tool_data_dir
+        if storage is not None and (
+            base not in storage.parents or storage != storage.resolve()
+        ):
+            raise ValueError("tool_data_dir must be a resolved path inside the base")
+
+    def _matches(
+        self, rules: tuple[PermissionRule, ...], operation: Operation, location: Path
+    ) -> bool:
+        for rule in rules:
+            if operation not in rule.operations:
+                continue
+            pattern = rule.pattern if isinstance(rule.pattern, str) else rule.pattern()
+            path = location
+            if not (pattern.startswith("/") or Path(pattern).is_absolute()):
+                try:
+                    path = location.relative_to(self.base)
+                except ValueError:
+                    continue
+            if pattern.endswith("/**") and path.as_posix() == pattern[:-3]:
+                return True
+            if PurePosixPath(path.as_posix()).full_match(pattern):
+                return True
+        return False
+
+    def denial_reason(self, operation: Operation, location: Path) -> str | None:
+        """Authorize a resolved location before any interaction with the user."""
+        storage = self.tool_data_dir
+        if storage is not None and operation in (Operation.CREATE, Operation.DELETE):
+            if location.is_relative_to(storage) or (
+                operation == Operation.DELETE and storage.is_relative_to(location)
+            ):
+                return f"Protected tool storage: {location}"
+
+        allow = self._matches(self.allow, operation, location)
+        deny = self._matches(self.deny, operation, location)
+        if allow and deny:
+            verdict = self.takes_precedence
+        elif allow:
+            verdict = ActionVerdict.allow
+        elif deny:
+            verdict = ActionVerdict.deny
+        else:
+            verdict = self.default_verdict
+        if verdict == ActionVerdict.deny:
+            return f"Denied {operation}: {str(location)!r}"
+        return None
+
+    def requires_approval(self, operation: Operation, location: Path) -> bool:
+        """Check approval rules only after all required operations are authorized."""
+        return self._matches(self.ask, operation, location)
 
     @classmethod
-    def local(cls, base: Path) -> "PermissionPolicy":
+    def local(cls, base: Path, *, tool_data_dir: Path | None = None) -> "PermissionPolicy":
         """Allow operations inside this root; deny paths outside it.
 
         These tool guards are not an operating-system sandbox. The demo uses
         read commands and the Python patch tool, without arbitrary shell access.
         """
-        root = base.resolve()
-
         return cls(
-            base=root,
+            base=base.resolve(),
+            tool_data_dir=tool_data_dir,
             allow=(
                 PermissionRule(
                     "**", {Operation.READ, Operation.CREATE, Operation.DELETE}
@@ -52,7 +114,7 @@ class PermissionPolicy:
             ),
         )
 
-    def tool_options(self, pipe: EventPipe) -> ToolOptions:
+    def tool_options(self, pipe: EventPipe | None) -> ToolOptions:
         """Bind this permission policy to the owning agent's cancellation pipe."""
         return {
             "base": self.base,
@@ -102,7 +164,7 @@ class Sandbox:
         snapshots: Path = Path("snapshots"),
         memory: Path = Path("memory"),
         *,
-        tool_data_dir: Path = Path("tool-data"),
+        tool_data_dir: str = "tool-data",
         scope: str | None = None,
     ) -> None:
         """Validate the layout and optional initial scope without creating folders."""
@@ -165,11 +227,8 @@ class Sandbox:
 
     @property
     def tool_data_dir(self) -> Path:
-        """Return shared tool storage relative to the root or at an absolute path."""
-        path = self.root / self._tool_data_dir
-        if path != path.resolve():
-            raise ValueError("tool_data_dir must not contain '..' or traverse symlinks")
-        return path
+        """Return the shared tool storage area."""
+        return _within(self.root, self._tool_data_dir)
 
     def _resolve_project(self, folder: str) -> Path:
         """Resolve one direct child, rejecting symbolic-link project aliases."""
@@ -238,6 +297,7 @@ class Sandbox:
         )
         return PermissionPolicy(
             base=self.root,
+            tool_data_dir=self.tool_data_dir,
             allow=(
                 PermissionRule("**", {Operation.READ}),
                 PermissionRule(project_pattern, writes),

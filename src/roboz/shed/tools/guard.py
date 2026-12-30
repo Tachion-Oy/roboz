@@ -1,7 +1,6 @@
 """Authorize explicit filesystem requirements before requesting any approvals."""
 
 import json
-from pathlib import Path, PurePosixPath
 
 from roboz import runtime
 from roboz.exceptions import UserInputUnavailableError
@@ -14,46 +13,13 @@ from roboz.shed.models import (
     GuardFileSingleResult,
     GuardFilesResult,
     GuardStatus,
-    Operation,
-    PermissionRule,
     TInput,
     TPayload,
 )
-from roboz.shed.tools.contexts import GuardContext
+from roboz.shed.tools.contexts import FilesystemContext
 from roboz.shed.tools.types import ResolvedFileCommand
 from roboz.tooling import Tool
 from roboz.tooling.decorators import factory
-
-
-def _matches(
-    rules: list[PermissionRule], item: GuardFileSingle[TPayload], base: Path
-) -> bool:
-    """Match literal POSIX names without stripping spaces or changing separators."""
-    for rule in rules:
-        if item.operation not in rule.operations:
-            continue
-        pattern = rule.pattern if isinstance(rule.pattern, str) else rule.pattern()
-        path = item.location
-        if not (pattern.startswith("/") or Path(pattern).is_absolute()):
-            try:
-                path = path.relative_to(base)
-            except ValueError:
-                continue
-        if pattern.endswith("/**") and path.as_posix() == pattern[:-3]:
-            return True
-        if PurePosixPath(path.as_posix()).full_match(pattern):
-            return True
-    return False
-
-
-def _policy_verdict(allow: bool, deny: bool, ctx: GuardContext) -> ActionVerdict:
-    if allow and deny:
-        return ctx.takes_precedence
-    if allow:
-        return ActionVerdict.allow
-    if deny:
-        return ActionVerdict.deny
-    return ctx.default_verdict
 
 
 def _denied(
@@ -76,32 +42,9 @@ def _denied(
     )
 
 
-def _check_policy(
-    input: ResolvedFileCommand[TInput, TPayload],
-    ctx: GuardContext,
-    base: Path,
-) -> GuardFilesResult[TInput, TPayload] | None:
-    """Return the first policy denial without requesting approval."""
-    storage = ctx.tool_data_dir / "trash" if ctx.tool_data_dir else None
-    for item in input.items:
-        if storage and item.operation in (Operation.CREATE, Operation.DELETE):
-            if item.location.is_relative_to(storage) or (
-                item.operation == Operation.DELETE and storage.is_relative_to(item.location)
-            ):
-                return _denied(input, item, f"Protected trash storage: {item.location}")
-        allow = _matches(ctx.allow, item, base)
-        deny = _matches(ctx.deny, item, base)
-        verdict = _policy_verdict(allow, deny, ctx)
-        if verdict == ActionVerdict.deny:
-            return _denied(
-                input, item, f"Denied {item.operation}: {str(item.location)!r}"
-            )
-    return None
-
-
 def _request_approvals(
     input: ResolvedFileCommand[TInput, TPayload],
-    ctx: GuardContext,
+    ctx: FilesystemContext,
     pending: list[GuardFileSingle[TPayload]],
 ) -> GuardFilesResult[TInput, TPayload]:
     """Stop at the first declined or failed prompt."""
@@ -169,18 +112,20 @@ def _allowed(
 
 
 def guard_resolved(
-    input: ResolvedFileCommand[TInput, TPayload], ctx: GuardContext
+    input: ResolvedFileCommand[TInput, TPayload], ctx: FilesystemContext
 ) -> GuardFilesResult[TInput, TPayload]:
     """Check all requirements before asking once for the command or per matching item."""
-    if ctx.base is None:
-        raise ValueError("Base is required")
-    denial = _check_policy(input, ctx, ctx.base)
-    if denial is not None:
-        return denial
+    for item in input.items:
+        denial = ctx.permissions.denial_reason(item.operation, item.location)
+        if denial is not None:
+            return _denied(input, item, denial)
     if input.command_approval is not None:
         pending = [input.command_approval]
     else:
-        pending = [item for item in input.items if _matches(ctx.ask, item, ctx.base)]
+        pending = [
+            item for item in input.items
+            if ctx.permissions.requires_approval(item.operation, item.location)
+        ]
     return _request_approvals(input, ctx, pending)
 
 
@@ -188,7 +133,7 @@ def guard_items(
     *,
     items_to_guard: list[GuardFileSingle[TPayload]],
     original_input: TInput,
-    ctx: GuardContext,
+    ctx: FilesystemContext,
 ) -> GuardFilesResult[TInput, TPayload]:
     """Check all explicit requirements before prompting and retain typed payloads.
 
@@ -202,7 +147,7 @@ def guard_items(
 
 @factory
 def operation_guard(
-    input: ResolvedFileCommand, messages: list[Message], ctx: GuardContext
+    input: ResolvedFileCommand, messages: list[Message], ctx: FilesystemContext
 ) -> GuardFilesResult:
     """Check every required filesystem permission, then obtain all approvals."""
     return guard_resolved(input, ctx)

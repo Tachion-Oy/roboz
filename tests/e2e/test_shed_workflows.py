@@ -341,7 +341,7 @@ def test_repeated_deployment_construction_without_a_web_host(tmp_path: Path) -> 
 
 
 def test_filesystem_recovers_files_in_the_sandbox_tool_directory(tmp_path):
-    sandbox = Sandbox(tmp_path, tool_data_dir=Path("storage")).for_project("one")
+    sandbox = Sandbox(tmp_path, tool_data_dir="storage").for_project("one")
     sandbox.project.mkdir(parents=True)
     note = sandbox.project / "note"
     note.write_text("recover me")

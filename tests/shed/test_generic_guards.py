@@ -1,8 +1,8 @@
 from pathlib import Path
 
-from roboz.shed.tools import GuardContext
+from roboz.shed.sandbox import PermissionPolicy
+from roboz.shed.tools import FilesystemContext
 from roboz.shed.models import (
-    ActionVerdict,
     GuardFileSingle,
     GuardFilesResult,
     Operation,
@@ -44,14 +44,7 @@ def test_new_payload_survives_guard_chain_without_shared_type_registration(
         assert isinstance(input.items[0].value, CustomPayload)
         return Str(value=input.items[0].value.items[0])
 
-    ctx = GuardContext(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        takes_precedence=ActionVerdict.deny,
-        allow=[],
-        deny=[],
-        ask=[],
-    )
+    ctx = FilesystemContext(PermissionPolicy.local(tmp_path))
     entry, guard, execute_tool = build_guarded_tool_chain(
         entry=resolve, guard=operation_guard(ctx), execute=execute
     )
@@ -63,14 +56,7 @@ def test_new_payload_survives_guard_chain_without_shared_type_registration(
 
 def test_specialized_guard_models_round_trip(tmp_path: Path):
     original = CustomInput(label="typed")
-    ctx = GuardContext(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        takes_precedence=ActionVerdict.deny,
-        allow=[],
-        deny=[],
-        ask=[],
-    )
+    ctx = FilesystemContext(PermissionPolicy.local(tmp_path))
     result = guard_items(
         items_to_guard=[
             GuardFileSingle[CustomPayload](

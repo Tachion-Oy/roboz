@@ -202,4 +202,5 @@ QUOTES: Final[list[str]] = [
     "It was like that when I got here.",
     "I’m going to clown college!",
     "Can’t someone else do it?",
+    "My name is Hans. Drinking has ruined my life.",
 ]
