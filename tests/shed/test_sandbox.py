@@ -66,6 +66,7 @@ def test_resolved_paths_require_a_scope_only_for_project_access(tmp_path, monkey
     assert sandbox.readonly == sandbox.root / "readonly"
     assert sandbox.shared == sandbox.root / "team/work"
     assert sandbox.projects == sandbox.root / "projects"
+    assert sandbox.tool_data_dir == sandbox.root / "tool-data"
     with pytest.raises(ValueError, match="configure_scope"):
         _ = sandbox.project
     with pytest.raises(ValueError, match="configure_scope"):
@@ -78,7 +79,7 @@ def test_copy_preserves_layout_and_revalidates_under_another_root(tmp_path):
     external = tmp_path / "logs"
     original = Sandbox(
         root, "refs", "team", "jobs", external,
-        Path("history"), Path("notes"), scope="one",
+        Path("history"), Path("notes"), tool_data_dir=Path("storage"), scope="one",
     )
     same = original.copy()
     moved = original.copy(root=other)
@@ -87,6 +88,7 @@ def test_copy_preserves_layout_and_revalidates_under_another_root(tmp_path):
     assert moved.scope == "one"
     assert moved.readonly == other / "refs"
     assert moved.shared == other / "team"
+    assert moved.tool_data_dir == other / "storage"
     assert moved.logs == external
     assert moved.snapshots == other / "jobs/one/history"
     assert moved.memory == other / "jobs/one/notes"
@@ -101,6 +103,22 @@ def test_copy_preserves_layout_and_revalidates_under_another_root(tmp_path):
     assert original.project == root / "jobs/one"
 
 
+@pytest.mark.parametrize("path", [".", "jobs", "jobs/a", "shared/data", "readonly", "../data"])
+def test_tool_storage_must_be_separate_from_sandbox_areas(tmp_path, path):
+    with pytest.raises(ValueError, match="overlap|tool_data_dir"):
+        Sandbox(tmp_path, projects="jobs", tool_data_dir=Path(path))
+    assert not list(tmp_path.iterdir())
+
+
+def test_tool_storage_rejects_redirection_when_copying(tmp_path):
+    sandbox = Sandbox(tmp_path / "original")
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "tool-data").symlink_to(tmp_path, target_is_directory=True)
+    with pytest.raises(ValueError, match="tool_data_dir"):
+        sandbox.copy(root=other)
+
+
 def test_unscoped_copy_can_be_configured_independently(tmp_path):
     original = Sandbox(tmp_path)
     copied = original.copy()
@@ -112,7 +130,10 @@ def test_unscoped_copy_can_be_configured_independently(tmp_path):
 
 @pytest.mark.parametrize(
     "name",
-    ["root", "readonly", "shared", "projects", "project", "logs", "snapshots", "memory", "scope"],
+    [
+        "root", "readonly", "shared", "projects", "tool_data_dir", "project",
+        "logs", "snapshots", "memory", "scope",
+    ],
 )
 def test_configuration_is_read_only(tmp_path, name):
     with pytest.raises(AttributeError):
@@ -131,6 +152,7 @@ def test_for_project_preserves_layout_and_keeps_scopes_independent(
         logs=Path("conversations"),
         snapshots=Path("summaries"),
         memory=Path("knowledge"),
+        tool_data_dir=tmp_path / "external",
         scope=original_scope,
     )
     first = sandbox.for_project("one")
@@ -142,6 +164,7 @@ def test_for_project_preserves_layout_and_keeps_scopes_independent(
         project = tmp_path / "root/jobs" / slug
         assert scoped.readonly == tmp_path / "root/references"
         assert scoped.shared == tmp_path / "root/team"
+        assert scoped.tool_data_dir == tmp_path / "external"
         assert scoped.project == project
         assert scoped.logs == project / "conversations"
         assert scoped.snapshots == project / "summaries"

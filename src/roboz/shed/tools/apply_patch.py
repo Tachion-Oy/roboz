@@ -145,6 +145,7 @@ def get_apply_patch(
     takes_precedence: ActionVerdict | None = None,
     execute_cli_truncation: TruncationSpec = default_cli_truncation(),
     pipe: EventPipe | None = None,
+    tool_data_dir: Path | None = None,
     file_editing_skill_name: str = FILESYSTEM_SKILL_NAME,
 ) -> list[Tool]:
     """Single-file apply_patch: same guard chain as CLI tools, Python replace executor.
@@ -157,6 +158,7 @@ def get_apply_patch(
         ask_rules: Rules that require interactive approval when matched.
         takes_precedence: Verdict that wins when allow and deny rules both match.
         execute_cli_truncation: Truncation policy for executor output.
+        tool_data_dir: Optional host directory whose trash subtree is protected.
         pipe: Optional event pipe used for interactive guard prompts.
         file_editing_skill_name: Skill id (``Skill.name``) referenced in the tool
             description as the source of detailed file-editing usage instructions.
@@ -177,6 +179,7 @@ def get_apply_patch(
         ask=ask,
         default_verdict=default_verdict,
         pipe=pipe,
+        tool_data_dir=tool_data_dir,
     )
 
     description = (

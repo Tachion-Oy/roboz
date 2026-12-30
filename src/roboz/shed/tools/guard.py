@@ -14,6 +14,7 @@ from roboz.shed.models import (
     GuardFileSingleResult,
     GuardFilesResult,
     GuardStatus,
+    Operation,
     PermissionRule,
     TInput,
     TPayload,
@@ -81,7 +82,13 @@ def _check_policy(
     base: Path,
 ) -> GuardFilesResult[TInput, TPayload] | None:
     """Return the first policy denial without requesting approval."""
+    storage = ctx.tool_data_dir / "trash" if ctx.tool_data_dir else None
     for item in input.items:
+        if storage and item.operation in (Operation.CREATE, Operation.DELETE):
+            if item.location.is_relative_to(storage) or (
+                item.operation == Operation.DELETE and storage.is_relative_to(item.location)
+            ):
+                return _denied(input, item, f"Protected trash storage: {item.location}")
         allow = _matches(ctx.allow, item, base)
         deny = _matches(ctx.deny, item, base)
         verdict = _policy_verdict(allow, deny, ctx)

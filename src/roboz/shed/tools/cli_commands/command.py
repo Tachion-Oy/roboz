@@ -116,6 +116,7 @@ def get_run_file_command(
     takes_precedence: ActionVerdict = ActionVerdict.deny,
     execute_cli_truncation: TruncationSpec = default_cli_truncation(),
     pipe: EventPipe | None = None,
+    tool_data_dir: Path | None = None,
     cli_skill_name: str = FILESYSTEM_SKILL_NAME,
 ) -> list[Tool]:
     """Build the guarded file-command resolve -> guard -> execute chain.
@@ -148,12 +149,16 @@ def get_run_file_command(
                 deny=list(deny_rules or []),
                 ask=list(ask_rules or []),
                 pipe=pipe,
+                tool_data_dir=tool_data_dir,
             )
         ),
         execute=execute_file_command(
             FileCommandExecutionContext(
                 truncation=execute_cli_truncation,
-                commands=ExecutableCommandCatalog.from_names(COMMANDS),
+                commands=ExecutableCommandCatalog.from_names(
+                    name for name in COMMANDS if name != "trash"
+                ),
+                tool_data_dir=tool_data_dir,
             )
         ),
         continuation=continue_file_command(resolved_base).copy(

@@ -72,7 +72,7 @@ def test_public_contract_accepts_only_tokens_and_rejects_progress() -> None:
     assert "CommandSequence" not in schema.get("$defs", {})
     assert schema["$defs"]["CommandName"]["enum"] == [
         "cp", "mv", "pwd", "cat", "head", "tail", "wc", "sort", "uniq", "cut", "base64", "sed", "tee", "touch",
-        "mkdir", "grep", "rg", "ls", "find", "diff", "gio", "rm",
+        "mkdir", "grep", "rg", "ls", "find", "diff", "gio", "trash", "rm",
     ]
     assert schema["$defs"]["ControlOperator"]["enum"] == ["&&", "||", ";", "|"]
     with pytest.raises(ValidationError):
@@ -331,6 +331,38 @@ def test_skipped_pipeline_never_scans_sources_or_prompts(
     assert _result(responses).startswith("Overall: success")
     assert sum(r["caller"] == "guard_file_command" for r in responses) == 2
     assert (tmp_path / "last").read_text() == "data"
+
+
+@pytest.mark.parametrize("rm_reply", ["no", "y"])
+def test_failed_trash_then_rm_requires_independent_approval(tmp_path, monkeypatch, rm_reply):
+    target = tmp_path / "a"
+    target.write_text("original")
+    prompts = []
+    replies = iter(["yes", rm_reply])
+
+    def answer(message, **kwargs):
+        assert target.read_text() == "original"
+        prompts.append(message)
+        return Str(value=next(replies))
+
+    monkeypatch.setattr(runtime, "interact_with_user", answer)
+    tools = get_run_file_command(
+        base=tmp_path,
+        default_verdict=ActionVerdict.allow,
+        ask_rules=[PermissionRule(pattern="a", operations={Operation.DELETE})],
+        pipe=EventPipe(),
+    )
+    result = _result(_invoke(tools, [
+        ("trash", "CMD"), ("a", "PTH"), ("||", "CTL"), ("rm", "CMD"), ("a", "PTH"),
+    ]))
+
+    trash_prompt, rm_prompt = prompts
+    assert "Allow delete" in trash_prompt
+    assert "Permanently delete" in rm_prompt and target.as_posix() in rm_prompt
+    assert "No protected tool_data_dir" in result
+    assert result.count("Permission prompt:") == 2
+    assert result.startswith("Overall: success") is (rm_reply == "y")
+    assert target.exists() is (rm_reply == "no")
 
 
 @pytest.mark.parametrize("denial", ["policy", "approval"])

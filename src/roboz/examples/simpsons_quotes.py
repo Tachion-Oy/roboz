@@ -200,4 +200,5 @@ QUOTES: Final[list[str]] = [
     "I see you've played knifey-spoony before!",
     "My son is also named Bort.",
     "It was like that when I got here.",
+    "I’m going to clown college!",
 ]

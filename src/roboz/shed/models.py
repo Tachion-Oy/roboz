@@ -35,11 +35,11 @@ class ParseError(ToolValueBase):
 
 
 class CommandReady(ToolValueBase):
-    """Guarded command ready for subprocess execution."""
+    """Guarded command ready for execution."""
 
     kind: Literal["command_ready"] = Field(default="command_ready")
     command_name: str = Field(..., description="Validated command specification name")
-    argv: list[str] = Field(..., description="Full subprocess argv to run")
+    argv: list[str] = Field(..., description="Full command arguments")
     base_workdir: Path = Field(..., description="Resolved base working directory")
     display_command: str = Field(..., description="Human-readable command label")
     stdin: str | None = Field(default=None, description="Optional subprocess stdin")

@@ -15,7 +15,7 @@ from roboz.shed.models import CommandReady, Operation
 type TokenTag = Literal["CMD", "FLG", "ARG", "PTH", "CTL"]
 type CommandName = Literal[
     "cp", "mv", "pwd", "cat", "head", "tail", "wc", "sort", "uniq", "cut", "base64", "sed", "tee", "touch",
-    "mkdir", "grep", "rg", "ls", "find", "diff", "gio", "rm"
+    "mkdir", "grep", "rg", "ls", "find", "diff", "gio", "trash", "rm"
 ]
 type ControlOperator = Literal["&&", "||", ";", "|"]
 type Token = (

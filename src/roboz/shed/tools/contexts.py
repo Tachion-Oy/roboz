@@ -30,7 +30,14 @@ class GuardContext:
     allow: list[PermissionRule]
     ask: list[PermissionRule]
     default_verdict: ActionVerdict
+    tool_data_dir: Path | None = None
     pipe: EventPipe | None = None
+
+    def __post_init__(self) -> None:
+        """Compare recovery storage and guarded targets using resolved paths."""
+        data = self.tool_data_dir
+        if data is not None and data != data.resolve():
+            raise ValueError("tool_data_dir must be an absolute, resolved path")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -39,6 +46,7 @@ class FileCommandExecutionContext(HasExternalDependencies):
 
     truncation: TruncationSpec
     commands: ExecutableCommandCatalog
+    tool_data_dir: Path | None = None
 
     def external_dependencies(self) -> tuple[ExternalDependency, ...]:
         """Report declared commands without resolving or running executables."""

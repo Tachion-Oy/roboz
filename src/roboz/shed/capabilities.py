@@ -193,10 +193,12 @@ class Filesystem(Capability):
     def build(self, agent: DeployableAgent, pipe: EventPipe) -> tuple[Skill, ...]:
         """Construct all tool chains with this agent's permissions and event pipe."""
         sandbox = cast(Sandbox, agent.sandbox)
-        skill = filesystem_skill(
-            FilesystemContext(permissions=sandbox.permissions(), pipe=pipe)
+        ctx = FilesystemContext(
+            permissions=sandbox.permissions(),
+            pipe=pipe,
+            tool_data_dir=sandbox.tool_data_dir,
         )
-        return (skill,)
+        return (filesystem_skill(ctx),)
 
 
 class Pdf(Capability):
