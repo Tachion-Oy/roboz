@@ -16,6 +16,7 @@ from roboz.shed.capabilities import (
     Stop,
 )
 from roboz.shed.sandbox import Sandbox
+from roboz.shed.tools.cli_commands import FileCommand, get_run_file_command
 from roboz.shed.tools.consolidate_memory_prompts import MemorySection
 from roboz.shed.tools.snapshot_conversation_prompts import SnapshotSection
 
@@ -337,6 +338,43 @@ def test_repeated_deployment_construction_without_a_web_host(tmp_path: Path) -> 
     assert first.invoke()[0].value == second.invoke()[0].value == "complete"
     assert observed
     assert list(sandbox.logs.rglob("*.json"))
+
+
+def test_filesystem_recovers_files_in_the_sandbox_tool_directory(tmp_path):
+    sandbox = Sandbox(tmp_path, tool_data_dir=Path("storage")).for_project("one")
+    sandbox.project.mkdir(parents=True)
+    note = sandbox.project / "note"
+    note.write_text("recover me")
+    endpoint = MockLLMEndpoint([
+        {
+            "action": "run_file_command",
+            "rationale": "Clean up",
+            "value": [["trash", "CMD"], ["projects/one/note", "PTH"]],
+        },
+        {"action": "stop", "rationale": "Done", "value": "done"},
+    ])
+    agent, _ = orchestrator_definition(sandbox, agent_endpoint=endpoint).build()
+    agent.invoke()
+    batch, = (tmp_path / "storage/trash").iterdir()
+    assert (batch / "projects/one/note").read_text() == "recover me"
+    assert not note.exists()
+
+
+def test_trash_rejects_linked_parents_with_native_separators(tmp_path):
+    sandbox = Sandbox(tmp_path, scope="project")
+    sandbox.project.mkdir(parents=True)
+    other = sandbox.project.with_name("other")
+    other.mkdir()
+    (other / "keep").touch()
+    link = sandbox.project / "link"
+    link.symlink_to(other, target_is_directory=True)
+    path = (link / "keep").relative_to(sandbox.root)
+    entry, guard, execute, _ = get_run_file_command(
+        tool_data_dir=sandbox.tool_data_dir, **sandbox.permissions().tool_options(EventPipe())
+    )
+    command = FileCommand(value=[("trash", "CMD"), (str(path), "PTH")])
+    assert "Symlink" in execute(guard(entry(command, []), []), []).value
+    assert (other / "keep").is_file()
 
 
 def test_filesystem_capability_writes_and_removes_with_its_skill(tmp_path):

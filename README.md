@@ -742,6 +742,20 @@ contain the full option allowlist and describe command-specific operand ordering
 and restrictions. Its [patch instructions](src/roboz/shed/skills/filesystem/patch.py)
 cover literal replacements and choosing between patches and full-file rewrites.
 
+Use `trash` for routine cleanup. The filesystem skill uses `sandbox.tool_data_dir`,
+which defaults to `tool-data` under the sandbox root. Configure a different path
+with `Sandbox(root, tool_data_dir=Path("storage"))` or supply an absolute path.
+Keep it separate from the projects, shared and read-only areas. Standalone
+callers can pass an absolute, resolved `tool_data_dir` to `FilesystemContext`
+or to both `get_run_file_command` and `get_apply_patch`. Without storage,
+standalone tools still work except for `trash`.
+
+Each invocation moves the selected entries into
+`tool_data_dir/trash/<UTC timestamp>-<id>/` with their original paths relative
+to the tool base. Recover them with a file manager. They remain until you
+remove them manually. The tool rejects symlink parents and cross-filesystem
+moves. If a move fails, report it and leave the remaining files untouched.
+
 Use `rm` only for an explicit request to delete permanently. After all policy
 checks pass, each reached `rm` asks once for all expanded targets and recursive
 contents, even with `-f`. Only `y` or `yes` (case-insensitive) permits execution.

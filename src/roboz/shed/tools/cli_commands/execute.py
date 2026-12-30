@@ -22,6 +22,7 @@ from roboz.shed.tools.formatting import _framed_cli_output
 from roboz.shed.tools.contexts import FileCommandExecutionContext
 from roboz.tooling.decorators import factory
 
+from .commands.trash import execute_trash
 from .contracts import CommandExecution
 from .sequence import next_command, split_command
 
@@ -47,6 +48,8 @@ def _run_command(
     ready: CommandReady, ctx: FileCommandExecutionContext, stdin: bytes | None
 ) -> subprocess.CompletedProcess[bytes]:
     """Run with pipe bytes or UTF-8 inline text and map expected launch failures."""
+    if ready.command_name == "trash":
+        return execute_trash(ready, ctx.tool_data_dir)
     binding = ctx.commands.binding_for(ready.command_name)
     try:
         executable = binding.require()

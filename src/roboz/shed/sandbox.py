@@ -102,6 +102,7 @@ class Sandbox:
         snapshots: Path = Path("snapshots"),
         memory: Path = Path("memory"),
         *,
+        tool_data_dir: Path = Path("tool-data"),
         scope: str | None = None,
     ) -> None:
         """Validate the layout and optional initial scope without creating folders."""
@@ -112,8 +113,11 @@ class Sandbox:
         self._logs = logs
         self._snapshots = snapshots
         self._memory = memory
+        self._tool_data_dir = tool_data_dir
         self._scope: str | None = None
-        _require_disjoint("sandbox areas", self.readonly, self.shared, self.projects)
+        _require_disjoint(
+            "sandbox areas", self.readonly, self.shared, self.projects, self.tool_data_dir
+        )
         if scope is not None:
             self.configure_scope(scope)
 
@@ -126,6 +130,7 @@ class Sandbox:
             logs=self._logs,
             snapshots=self._snapshots,
             memory=self._memory,
+            tool_data_dir=self._tool_data_dir,
             scope=scope,
         )
 
@@ -157,6 +162,14 @@ class Sandbox:
     def projects(self) -> Path:
         """Return the parent of project directories."""
         return _within(self.root, self._projects)
+
+    @property
+    def tool_data_dir(self) -> Path:
+        """Return shared tool storage relative to the root or at an absolute path."""
+        path = self.root / self._tool_data_dir
+        if path != path.resolve():
+            raise ValueError("tool_data_dir must not contain '..' or traverse symlinks")
+        return path
 
     def _resolve_project(self, folder: str) -> Path:
         """Resolve one direct child, rejecting symbolic-link project aliases."""

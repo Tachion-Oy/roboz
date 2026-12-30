@@ -29,7 +29,7 @@ def _reject_symlink_components(path: Path) -> None:
     current = Path(path.anchor)
     for part in path.parts[1:]:
         current /= part
-        if current.is_symlink():
+        if current.is_symlink() or current.is_junction():
             raise ValueError(f"Symlinks are unsupported: {current}")
 
 
@@ -64,12 +64,9 @@ def inspect_entry_path(value: str, base: Path) -> tuple[Path, os.stat_result | N
     Missing and non-directory branches are left for the native command to report.
     """
     path_arg = os.path.join(str(base), value)
-    parts = path_arg.split("/")
-    current = "/"
-    for index, part in enumerate(parts):
-        current = os.path.join(current, part)
-        if index < len(parts) - 1 and os.path.islink(current):
-            raise ValueError(f"Symlink parents are unsupported: {current}")
+    _reject_symlink_components(Path(os.path.dirname(path_arg)))
+    if os.name == "posix":
+        path_arg = "/" + path_arg.lstrip("/")
     resolved_path = Path(os.path.abspath(path_arg))
     try:
         return resolved_path, os.lstat(path_arg)

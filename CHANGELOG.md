@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added `trash` for recoverable cleanup under `Sandbox.tool_data_dir`, which
+  defaults to `tool-data` under the sandbox root. File commands and patches
+  cannot write to the recovery directory.
+
 - Each guarded `rm` now requires fresh user approval for the expanded targets,
   including recursive contents. Without interaction, permanent deletion fails.
 

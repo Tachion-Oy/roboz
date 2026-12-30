@@ -20,6 +20,7 @@ from .commands.sort import SORT
 from .commands.tail import TAIL
 from .commands.tee import TEE
 from .commands.touch import TOUCH
+from .commands.trash import TRASH
 from .commands.uniq import UNIQ
 from .commands.wc import WC
 
@@ -27,6 +28,6 @@ COMMANDS = {
     spec.name: spec
     for spec in (
         CP, MV, PWD, CAT, HEAD, TAIL, WC, SORT, UNIQ, CUT, BASE64, SED, TEE, TOUCH, MKDIR,
-        GREP, RG, LS, FIND, DIFF, GIO, RM,
+        GREP, RG, LS, FIND, DIFF, GIO, TRASH, RM,
     )
 }
