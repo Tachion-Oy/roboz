@@ -15,5 +15,6 @@ UNIQ = CommandSpec(
         TokenRule(tag="FLG", pattern=re.compile(r"-u"), option="-u"),
     ),
     forbidden_pairs=(("-d", "-u"),),
+    always_ask=False,
     prepare_command=prepare_filter,
 )

@@ -15,16 +15,18 @@ from roboz.shed.models import (
     CommandReady,
     GuardFileSingle,
     GuardFilesResult,
+    Operation,
     PermissionRule,
 )
 from roboz.shed.tools.contexts import FileCommandExecutionContext, GuardContext
-from roboz.shed.tools.guard import build_guarded_tool_chain, guard_items
+from roboz.shed.tools.guard import build_guarded_tool_chain, guard_resolved
 from roboz.shed.tools.runner import ExecutableCommandCatalog
 from roboz.shed.tools.truncation import default_cli_truncation
 from roboz.shed.tools.types import ResolvedFileCommand
 from roboz.tooling import Tool
 from roboz.tooling.decorators import factory
 
+from .commands.rm import rm_prompt
 from .contracts import CommandExecution, FileCommand
 from .execute import execute_file_command
 from .paths import resolve_tool_base
@@ -53,9 +55,7 @@ def guard_file_command(
     ctx: GuardContext,
 ) -> GuardFilesResult[CommandExecution, CommandReady]:
     """Check every required filesystem permission, then obtain all approvals."""
-    return guard_items(
-        items_to_guard=input.items, original_input=input.original_input, ctx=ctx
-    )
+    return guard_resolved(input, ctx)
 
 
 @factory
@@ -74,23 +74,36 @@ def _prepare_step(
     tokens, _ = split_command(input.remaining)
     try:
         name = tokens[0][0]
-        if name not in COMMANDS:
+        spec = COMMANDS.get(name)
+        if spec is None:
             raise ValueError(f"Unsupported command: {name!r}")
-        spec = COMMANDS[name]
         parsed = validate_tokens(tokens, spec)
         prepared = spec.prepare_command(parsed, base)
     except (ValueError, OSError) as error:
         input.failure = str(error)
         return ResolvedFileCommand(original_input=input, items=[])
 
-    input.ready = prepared.ready
-    return ResolvedFileCommand(
+    ready = prepared.ready
+    input.ready = ready
+    resolved = ResolvedFileCommand(
         original_input=input,
         items=[
-            GuardFileSingle(operation=operation, location=path, value=prepared.ready)
+            GuardFileSingle(operation=operation, location=path, value=ready)
             for operation, path in prepared.operations
         ],
     )
+    if spec.always_ask:
+        resolved.command_approval = GuardFileSingle(
+            operation=Operation.EXECUTE,
+            location=ready.base_workdir,
+            value=ready,
+            prompt=(
+                rm_prompt(resolved.locations)
+                if name == "rm"
+                else f"Run {ready.display_command!r} in {str(ready.base_workdir)!r}? (y/n)"
+            ),
+        )
+    return resolved
 
 
 def get_run_file_command(

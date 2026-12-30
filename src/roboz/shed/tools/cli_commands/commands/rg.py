@@ -125,5 +125,6 @@ RG = CommandSpec(
         TokenRule(tag="FLG", pattern=re.compile(r"-uu"), option="-uu"),
     ),
     forbidden_pairs=(("-H", "-I"),),
+    always_ask=False,
     prepare_command=prepare_rg,
 )

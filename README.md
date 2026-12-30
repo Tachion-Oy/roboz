@@ -742,6 +742,11 @@ contain the full option allowlist and describe command-specific operand ordering
 and restrictions. Its [patch instructions](src/roboz/shed/skills/filesystem/patch.py)
 cover literal replacements and choosing between patches and full-file rewrites.
 
+Use `rm` only for an explicit request to delete permanently. After all policy
+checks pass, each reached `rm` asks once for all expanded targets and recursive
+contents, even with `-f`. Only `y` or `yes` (case-insensitive) permits execution.
+Missing interaction or cancellation denies the command.
+
 ### User-approved shell commands
 
 `ShellCommands()` adds `run_shell_command`, which takes one Bash command line as

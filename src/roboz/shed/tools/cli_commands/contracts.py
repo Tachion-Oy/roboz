@@ -142,12 +142,13 @@ class PreparedCommand:
 
 @dataclass(frozen=True)
 class CommandSpec:
-    """Supported tokens, option conflicts, and command-specific preparation."""
+    """Ask once per command by default. Set always_ask=False to use context rules."""
 
     command: tuple[CommandName, Literal["CMD"]]
     allowed: tuple[TokenRule, ...]
     forbidden_pairs: tuple[tuple[str, str], ...]
     prepare_command: Callable[[ParsedCommand, Path], PreparedCommand]
+    always_ask: bool = True
 
     @property
     def name(self) -> str:

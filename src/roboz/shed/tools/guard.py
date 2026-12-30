@@ -95,16 +95,15 @@ def _check_policy(
 def _request_approvals(
     input: ResolvedFileCommand[TInput, TPayload],
     ctx: GuardContext,
-    base: Path,
+    pending: list[GuardFileSingle[TPayload]],
 ) -> GuardFilesResult[TInput, TPayload]:
-    """Collect required approvals, then stop at the first declined or failed prompt."""
-    pending = [item for item in input.items if _matches(ctx.ask, item, base)]
+    """Stop at the first declined or failed prompt."""
     exchanges: list[str] = []
-    if pending and ctx.pipe is None:
-        return _denied(
-            input, pending[0], "Approval unavailable: no interaction context"
-        )
     for item in pending:
+        if ctx.pipe is None:
+            return _denied(input, item, "Approval unavailable: no interaction context")
+        if ctx.pipe.cancelled:
+            return _denied(input, item, "Approval cancelled")
         prompt = (
             item.prompt
             or f"Allow {item.operation} for {str(item.location)!r}? (yes/no)"
@@ -114,7 +113,11 @@ def _request_approvals(
         except (UserInputUnavailableError, RuntimeError, ValueError) as error:
             exchanges.append(f"Permission prompt: {prompt}\nApproval unavailable: {error}")
             return _denied(input, item, "\n".join(exchanges))
-        approved = reply is not None and reply.value.strip().lower() in ("y", "yes")
+        approved = (
+            not ctx.pipe.cancelled
+            and reply is not None
+            and reply.value.strip().lower() in ("y", "yes")
+        )
         reply_text = (
             json.dumps(reply.value, ensure_ascii=False)
             if reply is not None
@@ -158,24 +161,36 @@ def _allowed(
     )
 
 
+def guard_resolved(
+    input: ResolvedFileCommand[TInput, TPayload], ctx: GuardContext
+) -> GuardFilesResult[TInput, TPayload]:
+    """Check all requirements before asking once for the command or per matching item."""
+    if ctx.base is None:
+        raise ValueError("Base is required")
+    denial = _check_policy(input, ctx, ctx.base)
+    if denial is not None:
+        return denial
+    if input.command_approval is not None:
+        pending = [input.command_approval]
+    else:
+        pending = [item for item in input.items if _matches(ctx.ask, item, ctx.base)]
+    return _request_approvals(input, ctx, pending)
+
+
 def guard_items(
     *,
     items_to_guard: list[GuardFileSingle[TPayload]],
     original_input: TInput,
     ctx: GuardContext,
 ) -> GuardFilesResult[TInput, TPayload]:
-    """Check all explicit requirements before prompting; retain typed payloads.
+    """Check all explicit requirements before prompting and retain typed payloads.
 
     Resolvers supply canonical permission locations and every operation required
     by the effect, including READ and DELETE when overwriting an existing file.
     """
-    if ctx.base is None:
-        raise ValueError("Base is required")
-    input = ResolvedFileCommand(original_input=original_input, items=items_to_guard)
-    denial = _check_policy(input, ctx, ctx.base)
-    if denial is not None:
-        return denial
-    return _request_approvals(input, ctx, ctx.base)
+    return guard_resolved(
+        ResolvedFileCommand(original_input=original_input, items=items_to_guard), ctx
+    )
 
 
 @factory
@@ -183,9 +198,7 @@ def operation_guard(
     input: ResolvedFileCommand, messages: list[Message], ctx: GuardContext
 ) -> GuardFilesResult:
     """Check every required filesystem permission, then obtain all approvals."""
-    return guard_items(
-        items_to_guard=input.items, original_input=input.original_input, ctx=ctx
-    )
+    return guard_resolved(input, ctx)
 
 
 def build_guarded_tool_chain(

@@ -9,7 +9,20 @@ from roboz.shed.models import ActionVerdict
 from roboz.shed.tools import get_run_file_command
 from roboz.shed.tools.cli_commands import FileCommand
 from roboz.shed.tools.cli_commands import get_run_file_command as cli_factory
+from roboz.shed.tools.cli_commands.contracts import CommandSpec
 from roboz.shed.tools.cli_commands.specs import COMMANDS
+
+
+def test_commands_require_approval_unless_explicitly_configured():
+    pwd = COMMANDS["pwd"]
+    default = CommandSpec(
+        command=pwd.command,
+        allowed=pwd.allowed,
+        forbidden_pairs=pwd.forbidden_pairs,
+        prepare_command=pwd.prepare_command,
+    )
+    assert default.always_ask is True
+    assert {name for name, spec in COMMANDS.items() if spec.always_ask} == {"rm"}
 
 
 def test_canonical_factory_exposes_one_entry_and_declares_its_executables(tmp_path):

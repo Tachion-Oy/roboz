@@ -14,5 +14,6 @@ BASE64 = CommandSpec(
         TokenRule(tag="FLG", pattern=re.compile(r"-d|--decode"), option="-d"),
     ),
     forbidden_pairs=(),
+    always_ask=False,
     prepare_command=prepare_read,
 )

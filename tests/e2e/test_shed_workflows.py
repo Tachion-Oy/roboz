@@ -378,7 +378,18 @@ def test_filesystem_capability_writes_and_removes_with_its_skill(tmp_path):
     agent, _ = definition.build()
     assert [(skill.name, skill.auto_load) for skill in agent.skills] == [("filesystem", True)]
     assert "run_file_command" not in {tool.name for tool in agent.active_tools.values()}
-    _, messages = agent.invoke()
+    from roboz.runtime.io import bind_api_user_io, reset_api_user_io
+
+    def approve(message, timeout=None, *, accepts_images=False):
+        assert "Permanently delete" in message and (sandbox.root / path).as_posix() in message
+        assert (sandbox.root / path).exists()
+        return Str(value="Y")
+
+    token = bind_api_user_io(SimpleNamespace(request_input=approve))
+    try:
+        _, messages = agent.invoke()
+    finally:
+        reset_api_user_io(token)
     active_names = {tool.name for tool in agent.active_tools.values()}
     assert {"run_file_command", "apply_patch"} <= active_names
     assert (

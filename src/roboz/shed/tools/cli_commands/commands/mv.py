@@ -28,5 +28,6 @@ MV = CommandSpec(
     command=("mv", "CMD"),
     allowed=_TRANSFER_TOKENS,
     forbidden_pairs=(("-t", "-T"),),
+    always_ask=False,
     prepare_command=prepare_mv,
 )

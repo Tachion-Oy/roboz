@@ -45,5 +45,6 @@ CUT = CommandSpec(
         TokenRule(tag="FLG", pattern=re.compile(r"-d"), option="-d", takes="ARG"),
     ),
     forbidden_pairs=(),
+    always_ask=False,
     prepare_command=prepare_cut,
 )

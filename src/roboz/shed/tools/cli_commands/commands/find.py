@@ -95,5 +95,6 @@ FIND = CommandSpec(
         ),
     ),
     forbidden_pairs=(),
+    always_ask=False,
     prepare_command=prepare_find,
 )

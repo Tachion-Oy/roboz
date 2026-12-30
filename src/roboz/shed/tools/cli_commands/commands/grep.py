@@ -71,5 +71,6 @@ GREP = CommandSpec(
         ),
     ),
     forbidden_pairs=(("-E", "-F"), ("-H", "-h")),
+    always_ask=False,
     prepare_command=prepare_grep,
 )

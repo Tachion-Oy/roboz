@@ -20,5 +20,6 @@ HEAD = CommandSpec(
         TokenRule(tag="FLG", pattern=re.compile(r"-v|--verbose"), option="-v"),
     ),
     forbidden_pairs=(("-n", "-c"), ("-q", "-v")),
+    always_ask=False,
     prepare_command=prepare_counted_read,
 )

@@ -51,5 +51,6 @@ SED = CommandSpec(
         TokenRule(tag="FLG", pattern=re.compile(r"-i|--in-place"), option="-i"),
     ),
     forbidden_pairs=(),
+    always_ask=False,
     prepare_command=prepare_sed,
 )
