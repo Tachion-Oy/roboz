@@ -16,7 +16,7 @@ def _build_tools(ctx: FilesystemContext) -> list[Tool]:
     return [
         *get_run_file_command(ctx),
         *get_apply_patch(ctx),
-        *get_read_images_tool(**ctx.permissions.tool_options(ctx.pipe)),
+        *get_read_images_tool(ctx),
     ]
 
 

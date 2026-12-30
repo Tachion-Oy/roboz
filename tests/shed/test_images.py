@@ -20,7 +20,7 @@ from roboz.runtime.persistence import ConversationRun
 from roboz.runtime.sinks import PersistenceSink
 from roboz.shed.models import ActionVerdict, Operation, PermissionRule
 from roboz.shed.sandbox import PermissionPolicy
-from roboz.shed.tools import ReadImagesInput, get_read_images_tool
+from roboz.shed.tools import FilesystemContext, ReadImagesInput, get_read_images_tool
 from roboz.tools import stop
 
 
@@ -28,15 +28,15 @@ GIF = base64.b64decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7
 
 
 @pytest.fixture
-def options(tmp_path):
-    return PermissionPolicy.local(tmp_path).tool_options(EventPipe())
+def ctx(tmp_path):
+    return FilesystemContext(PermissionPolicy.local(tmp_path), EventPipe())
 
 
-def invoke(options, paths, *, detail=None, tools=None):
+def invoke(ctx, paths, *, detail=None, tools=None):
     agent = Agent(
         name="image_reader", system_prompt="Inspect the images and stop.",
-        tools=[*(tools if tools is not None else get_read_images_tool(**options)), stop],
-        event_pipe=options.get("pipe"),
+        tools=[*(tools if tools is not None else get_read_images_tool(ctx)), stop],
+        event_pipe=ctx.pipe,
         agent_endpoint=MockLLMEndpoint([
             {"action": "read_images", "rationale": "Inspect", "paths": paths, "detail": detail},
             {"action": "stop", "rationale": "Done", "value": "done"},
@@ -51,16 +51,16 @@ def invoke(options, paths, *, detail=None, tools=None):
 
 
 def test_batch_delivers_ordered_images_once_and_persists_only_names(
-    options, tmp_path,
+    ctx, tmp_path,
 ):
     (tmp_path / "first.gif").write_bytes(GIF)
     png = b"\x89PNG\r\n\x1a\nimage bytes"
     (tmp_path / "second.png").write_bytes(png)
     sink = PersistenceSink.for_path(tmp_path / "conversations")
-    options["pipe"].add_sink(sink)
-    tools = get_read_images_tool(**options)
+    ctx.pipe.add_sink(sink)
+    tools = get_read_images_tool(ctx)
     result, messages = invoke(
-        options, ["first.gif", str(tmp_path / "second.png"), "first.gif"],
+        ctx, ["first.gif", str(tmp_path / "second.png"), "first.gif"],
         detail="high", tools=tools,
     )
     expected = [
@@ -90,11 +90,11 @@ def test_batch_delivers_ordered_images_once_and_persists_only_names(
     assert all(image.url not in serialized for image in expected)
 
 
-def test_reusing_tools_starts_a_fresh_batch(options, tmp_path):
+def test_reusing_tools_starts_a_fresh_batch(ctx, tmp_path):
     (tmp_path / "image.gif").write_bytes(GIF)
-    tools = get_read_images_tool(**options)
-    invoke(options, ["image.gif", "image.gif"], detail="high", tools=tools)
-    fresh, _ = invoke(options, ["image.gif"], tools=tools)
+    tools = get_read_images_tool(ctx)
+    invoke(ctx, ["image.gif", "image.gif"], detail="high", tools=tools)
+    fresh, _ = invoke(ctx, ["image.gif"], tools=tools)
     assert fresh.images == [Image.from_bytes(GIF, media_type="image/gif", name="image.gif")]
     assert "Read 1 of 1 images" in json.loads(fresh.content)["value"]
 
@@ -106,9 +106,9 @@ def test_reusing_tools_starts_a_fresh_batch(options, tmp_path):
     (b"GIF87a", "image/gif"),
     (b"GIF89a", "image/gif"),
 ])
-def test_format_uses_signature_and_keeps_original_bytes(options, tmp_path, data, media_type):
+def test_format_uses_signature_and_keeps_original_bytes(ctx, tmp_path, data, media_type):
     (tmp_path / "unknown.bin").write_bytes(data)
-    result, _ = invoke(options, ["unknown.bin"])
+    result, _ = invoke(ctx, ["unknown.bin"])
     assert result.images == [Image.from_bytes(data, media_type=media_type, name="unknown.bin")]
 
 
@@ -116,12 +116,13 @@ def test_mixed_batch_does_not_open_denied_files_and_continues(tmp_path, monkeypa
     for name in ("allowed.gif", "denied.gif", "declined.gif", "unreadable.gif"):
         (tmp_path / name).write_bytes(GIF)
     (tmp_path / "invalid.png").write_text("not an image")
-    options = PermissionPolicy(
+    policy = PermissionPolicy(
         base=tmp_path,
         allow=(PermissionRule("**", {Operation.READ}),),
         deny=(PermissionRule("denied.gif", {Operation.READ}),),
         ask=(PermissionRule("*.gif", {Operation.READ}),),
-    ).tool_options(EventPipe())
+    )
+    ctx = FilesystemContext(policy, EventPipe())
     original_read = Path.read_bytes
     opened = []
 
@@ -136,7 +137,7 @@ def test_mixed_batch_does_not_open_denied_files_and_continues(tmp_path, monkeypa
         "roboz.runtime.interact_with_user",
         side_effect=[Str(value=reply) for reply in ("no", "yes", "yes")],
     ) as prompt:
-        result, _ = invoke(options, [
+        result, _ = invoke(ctx, [
             "denied.gif", "declined.gif", "missing.gif", "invalid.png",
             "unreadable.gif", "allowed.gif",
         ])
@@ -155,9 +156,9 @@ def test_mixed_batch_does_not_open_denied_files_and_continues(tmp_path, monkeypa
 
 def test_all_denied_batch_returns_report_without_opening_files(tmp_path):
     (tmp_path / "image.gif").write_bytes(GIF)
-    options = PermissionPolicy(base=tmp_path).tool_options(EventPipe())
+    ctx = FilesystemContext(PermissionPolicy(base=tmp_path), EventPipe())
     with patch.object(Path, "read_bytes", side_effect=AssertionError("Unauthorized read")):
-        result, _ = invoke(options, ["image.gif"])
+        result, _ = invoke(ctx, ["image.gif"])
     assert result.images == []
     assert "Read 0 of 1 images" in json.loads(result.content)["value"]
 
@@ -165,12 +166,13 @@ def test_all_denied_batch_returns_report_without_opening_files(tmp_path):
 @pytest.mark.parametrize("ask_for_approval", [False, True])
 def test_standalone_reader_without_pipe_fails_closed_for_approvals(tmp_path, ask_for_approval):
     (tmp_path / "image.gif").write_bytes(GIF)
-    options = {
-        "base": tmp_path,
-        "default_verdict": ActionVerdict.allow,
-        "ask_rules": [PermissionRule("*.gif", {Operation.READ})] if ask_for_approval else [],
-    }
-    result, _ = invoke(options, ["image.gif"])
+    policy = PermissionPolicy(
+        base=tmp_path,
+        default_verdict=ActionVerdict.allow,
+        ask=(PermissionRule("*.gif", {Operation.READ}),) if ask_for_approval else (),
+    )
+    ctx = FilesystemContext(policy)
+    result, _ = invoke(ctx, ["image.gif"])
     if ask_for_approval:
         assert result.images == []
         assert "Approval unavailable" in json.loads(result.content)["value"]
@@ -182,21 +184,21 @@ def test_standalone_reader_without_pipe_fails_closed_for_approvals(tmp_path, ask
     ("*.gif", "not a glob"), ("link.gif", "Symlinks are unsupported"),
     ("folder", "existing regular file"), ("image.gif/", "trailing slash"),
 ])
-def test_path_restrictions_report_failure_and_continue(options, tmp_path, path, expected):
+def test_path_restrictions_report_failure_and_continue(ctx, tmp_path, path, expected):
     (tmp_path / "image.gif").write_bytes(GIF)
     (tmp_path / "link.gif").symlink_to(tmp_path / "image.gif")
     (tmp_path / "folder").mkdir()
-    result, _ = invoke(options, [path, "image.gif"])
+    result, _ = invoke(ctx, [path, "image.gif"])
     assert expected in json.loads(result.content)["value"]
     assert result.images == [Image.from_bytes(GIF, media_type="image/gif", name="image.gif")]
 
 
-def test_cancellation_between_images_prevents_the_next_read(options, tmp_path):
+def test_cancellation_between_images_prevents_the_next_read(ctx, tmp_path):
     (tmp_path / "image.gif").write_bytes(GIF)
-    entry, guard, execute, continuation = get_read_images_tool(**options)
+    entry, guard, execute, continuation = get_read_images_tool(ctx)
     prepared = entry(ReadImagesInput(paths=["image.gif", "image.gif"]), [])
     progress = execute(guard(prepared, []), [])
-    options["pipe"].cancel()
+    ctx.pipe.cancel()
     with patch.object(Path, "read_bytes", side_effect=AssertionError("Read after cancellation")):
         with pytest.raises(ExternalCallCancelledError):
             continuation(progress, [])
@@ -234,11 +236,16 @@ def test_unsupported_reader_explains_and_next_text_turn_succeeds(tmp_path, monke
         raise AssertionError("Unsupported image request read a file")
 
     monkeypatch.setattr(Path, "read_bytes", unexpected_read)
+    policy = PermissionPolicy(
+        base=tmp_path,
+        default_verdict=ActionVerdict.allow,
+        ask=(PermissionRule("**", {Operation.READ}),),
+    )
+    ctx = FilesystemContext(policy, pipe)
     child = Agent(
         name="reader", system_prompt="Inspect and continue.", event_pipe=pipe,
         agent_endpoint=endpoint,
-        tools=[*get_read_images_tool(base=tmp_path, default_verdict=ActionVerdict.allow, pipe=EventPipe(),
-                                     ask_rules=[PermissionRule("**", {Operation.READ})]), stop],
+        tools=[*get_read_images_tool(ctx), stop],
     )
     root = Agent(
         name="parent", system_prompt="Delegate.",
@@ -300,11 +307,16 @@ def test_reader_rechecks_model_after_waits_and_before_attaching(tmp_path, monkey
         return read_bytes(path)
 
     monkeypatch.setattr(Path, "read_bytes", read)
+    policy = PermissionPolicy(
+        base=tmp_path,
+        default_verdict=ActionVerdict.allow,
+        ask=(PermissionRule("**", {Operation.READ}),),
+    )
+    ctx = FilesystemContext(policy, EventPipe())
     agent = Agent(
-        name="reader", system_prompt="Inspect.",
+        name="reader", system_prompt="Inspect.", event_pipe=ctx.pipe,
         agent_endpoint=LLMEndpointRoute(lambda: selected),
-        tools=[*get_read_images_tool(base=tmp_path, default_verdict=ActionVerdict.allow, pipe=EventPipe(),
-                                     ask_rules=[PermissionRule("**", {Operation.READ})]), stop],
+        tools=[*get_read_images_tool(ctx), stop],
     )
     token = bind_api_user_io(UserIO())
     try:

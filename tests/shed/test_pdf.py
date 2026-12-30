@@ -15,7 +15,8 @@ from roboz.models import Str, StrImage, render_content
 from roboz.models.truncation import LIGHT_MAX_CHARS
 from roboz.runtime import EventPipe
 from roboz.shed.capabilities import Pdf, Stop
-from roboz.shed.models import ActionVerdict, GuardFilesResult, GuardStatus
+from roboz.shed.models import GuardFilesResult, GuardStatus
+from roboz.shed.tools import FilesystemContext
 from roboz.shed.sandbox import PermissionPolicy, Sandbox
 from roboz.shed.tools.images import JPEG_MEDIA_TYPE, PNG_MEDIA_TYPE
 from roboz.shed.tools.pdf import (
@@ -56,12 +57,12 @@ def write_pdf(path, texts=("First page", "Finnish: ä ö Å"), *, encrypted=Fals
 
 
 @pytest.fixture
-def options(tmp_path):
-    return PermissionPolicy.local(tmp_path).tool_options(EventPipe())
+def ctx(tmp_path):
+    return FilesystemContext(PermissionPolicy.local(tmp_path), EventPipe())
 
 
-def invoke(options, **kwargs):
-    entry, guard, execute = get_pdf_tool(**options)
+def invoke(ctx, **kwargs):
+    entry, guard, execute = get_pdf_tool(ctx)
     prepared = entry(PdfInput(**kwargs), [])
     if not guard.chain_condition(prepared):
         return prepared
@@ -69,30 +70,28 @@ def invoke(options, **kwargs):
     return execute(permitted, []) if execute.chain_condition(permitted) else permitted
 
 
-def test_read_page_range(options, tmp_path):
+def test_read_page_range(ctx, tmp_path):
     write_pdf(tmp_path / "input.pdf")
-    result = invoke(options, path="input.pdf", start_page=2, end_page=2)
+    result = invoke(ctx, path="input.pdf", start_page=2, end_page=2)
     assert isinstance(result, Str)
     assert "2 pages" in result.value and "Page 2" in result.value
     assert "Finnish: ä ö Å" in result.value and "First page" not in result.value
 
 
-def test_read_image_only_page(options, tmp_path):
+def test_read_image_only_page(ctx, tmp_path):
     write_pdf(tmp_path / "scan.pdf", texts=(None,))
-    assert "No extractable text" in invoke(options, path="scan.pdf").value
+    assert "No extractable text" in invoke(ctx, path="scan.pdf").value
 
 
 def test_standalone_reader_without_pipe(tmp_path):
     write_pdf(tmp_path / "input.pdf")
-    result = invoke(
-        {"base": tmp_path, "default_verdict": ActionVerdict.allow}, path="input.pdf"
-    )
+    result = invoke(FilesystemContext(PermissionPolicy.local(tmp_path)), path="input.pdf")
     assert isinstance(result, Str) and "First page" in result.value
 
 
-def test_read_caps_combined_output(options, tmp_path):
+def test_read_caps_combined_output(ctx, tmp_path):
     write_pdf(tmp_path / "large.pdf", texts=("x" * 25_000, "y" * 25_000))
-    result = invoke(options, path="large.pdf")
+    result = invoke(ctx, path="large.pdf")
     assert len(result.value) <= LIGHT_MAX_CHARS
     assert "Page 2" in result.value and "Text truncated" in result.value
 
@@ -100,13 +99,13 @@ def test_read_caps_combined_output(options, tmp_path):
 @pytest.mark.parametrize("kind,expected", [
     ("encrypted", "Encrypted PDFs"), ("invalid", "failed"), ("range", "Page range"),
 ])
-def test_read_errors_are_tool_results(options, tmp_path, kind, expected):
+def test_read_errors_are_tool_results(ctx, tmp_path, kind, expected):
     path = tmp_path / "input.pdf"
     if kind == "invalid":
         path.write_text("This is not a PDF")
     else:
         write_pdf(path, encrypted=kind == "encrypted")
-    result = invoke(options, path="input.pdf", end_page=3 if kind == "range" else None)
+    result = invoke(ctx, path="input.pdf", end_page=3 if kind == "range" else None)
     assert isinstance(result, Str) and expected in result.value
 
 
@@ -118,10 +117,10 @@ def red(size=(120, 90)):
     return PILImage.new("RGB", size, (200, 30, 30))
 
 
-def test_images_attach_distinct_embedded_pictures(options, tmp_path):
+def test_images_attach_distinct_embedded_pictures(ctx, tmp_path):
     palette = PILImage.new("P", (100, 100), 3)
     write_image_pdf(tmp_path / "figures.pdf", [red(), palette, red(), red((10, 10))])
-    result = invoke(options, path="figures.pdf", images="embedded", detail="low")
+    result = invoke(ctx, path="figures.pdf", images="embedded", detail="low")
     assert isinstance(result, StrImage)
     assert [(image.name, image.detail) for image in result.images] == [
         ("page1-image1.jpg", "low"), ("page2-image1.png", "low"),
@@ -130,17 +129,17 @@ def test_images_attach_distinct_embedded_pictures(options, tmp_path):
     assert result.images[1].url.startswith(f"data:{PNG_MEDIA_TYPE};")
 
 
-def test_images_stop_at_the_cap(options, tmp_path):
+def test_images_stop_at_the_cap(ctx, tmp_path):
     pictures = [PILImage.new("RGB", (80, 80), (i * 10, 0, 0)) for i in range(MAX_PDF_IMAGES + 1)]
     write_image_pdf(tmp_path / "many.pdf", pictures)
-    result = invoke(options, path="many.pdf", images="embedded")
+    result = invoke(ctx, path="many.pdf", images="embedded")
     assert isinstance(result, StrImage) and len(result.images) == MAX_PDF_IMAGES
     assert IMAGE_CAP_NOTICE in result.value
 
 
-def test_images_are_off_by_default(options, tmp_path):
+def test_images_are_off_by_default(ctx, tmp_path):
     write_image_pdf(tmp_path / "figures.pdf", [red()])
-    result = invoke(options, path="figures.pdf")
+    result = invoke(ctx, path="figures.pdf")
     assert type(result) is Str and IMAGES_NOT_INTERPRETED in result.value
 
 
@@ -179,11 +178,11 @@ def decoded(image):
     return PILImage.open(BytesIO(base64.b64decode(image.url.split(",", 1)[1])))
 
 
-def test_pages_render_vector_graphics_that_embedded_misses(options, tmp_path):
+def test_pages_render_vector_graphics_that_embedded_misses(ctx, tmp_path):
     write_vector_chart(tmp_path / "chart.pdf")
-    embedded = invoke(options, path="chart.pdf", images="embedded")
+    embedded = invoke(ctx, path="chart.pdf", images="embedded")
     assert type(embedded) is Str
-    result = invoke(options, path="chart.pdf", images="pages", detail="high")
+    result = invoke(ctx, path="chart.pdf", images="pages", detail="high")
     assert isinstance(result, StrImage) and PAGES_TAKE_PRECEDENCE in result.value
     [image] = result.images
     assert (image.name, image.detail) == ("page1.png", "high")
@@ -194,22 +193,22 @@ def test_pages_render_vector_graphics_that_embedded_misses(options, tmp_path):
     assert picture.getpixel((width - 5, 5)) == (255, 255, 255)
 
 
-def test_pages_render_only_the_selected_range(options, tmp_path):
+def test_pages_render_only_the_selected_range(ctx, tmp_path):
     write_vector_chart(tmp_path / "chart.pdf", pages=3)
-    result = invoke(options, path="chart.pdf", images="pages", start_page=2, end_page=3)
+    result = invoke(ctx, path="chart.pdf", images="pages", start_page=2, end_page=3)
     assert [image.name for image in result.images] == ["page2.png", "page3.png"]
 
 
 @pytest.mark.parametrize("size", [(612, 792), (5000, 3000), (100, 50)])
-def test_pages_fit_the_render_bound(options, tmp_path, size):
+def test_pages_fit_the_render_bound(ctx, tmp_path, size):
     write_vector_chart(tmp_path / "chart.pdf", size=size)
-    [image] = invoke(options, path="chart.pdf", images="pages").images
+    [image] = invoke(ctx, path="chart.pdf", images="pages").images
     assert max(decoded(image).size) <= MAX_RENDER_SIDE
 
 
-def test_pages_stop_at_the_cap(options, tmp_path):
+def test_pages_stop_at_the_cap(ctx, tmp_path):
     write_vector_chart(tmp_path / "long.pdf", pages=MAX_PDF_IMAGES + 1)
-    result = invoke(options, path="long.pdf", images="pages")
+    result = invoke(ctx, path="long.pdf", images="pages")
     assert len(result.images) == MAX_PDF_IMAGES and PAGE_CAP_NOTICE in result.value
     assert result.images[-1].name == f"page{MAX_PDF_IMAGES}.png"
 
@@ -217,8 +216,8 @@ def test_pages_stop_at_the_cap(options, tmp_path):
 def test_denied_paths_stop_before_execution(tmp_path):
     source = tmp_path / "input.pdf"
     source.write_text("This must not be parsed")
-    options = PermissionPolicy(base=tmp_path).tool_options(EventPipe())
-    result = invoke(options, path=str(source))
+    ctx = FilesystemContext(PermissionPolicy(base=tmp_path), EventPipe())
+    result = invoke(ctx, path=str(source))
     assert isinstance(result, GuardFilesResult) and result.status == GuardStatus.DENIED
 
 

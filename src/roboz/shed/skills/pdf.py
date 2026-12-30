@@ -1,24 +1,12 @@
 """PDF instructions and the guarded text, image, and page reader."""
 
-from pathlib import Path
-
-from roboz.runtime import EventPipe
 from roboz.skill import Skill
-from roboz.shed.models import ActionVerdict, PermissionRule
+from roboz.shed.tools.contexts import FilesystemContext
 from roboz.shed.tools.pdf import MAX_PDF_IMAGES, get_pdf_tool
 
 
-def pdf_skill(
-    *,
-    base: Path,
-    default_verdict: ActionVerdict,
-    deny_rules: list[PermissionRule] | None = None,
-    allow_rules: list[PermissionRule] | None = None,
-    ask_rules: list[PermissionRule] | None = None,
-    takes_precedence: ActionVerdict = ActionVerdict.deny,
-    pipe: EventPipe | None = None,
-) -> Skill:
-    """Build the PDF skill with the same permission options as get_pdf_tool."""
+def pdf_skill(ctx: FilesystemContext) -> Skill:
+    """Bind the PDF instructions and reader to one filesystem context."""
     return Skill(
         name="pdf",
         description=(
@@ -47,15 +35,7 @@ def pdf_skill(
             "need an image-capable model. "
             "Encrypted PDFs require a decrypted copy."
         ),
-        tools=get_pdf_tool(
-            base=base,
-            default_verdict=default_verdict,
-            deny_rules=deny_rules,
-            allow_rules=allow_rules,
-            ask_rules=ask_rules,
-            takes_precedence=takes_precedence,
-            pipe=pipe,
-        ),
+        tools=get_pdf_tool(ctx),
     )
 
 

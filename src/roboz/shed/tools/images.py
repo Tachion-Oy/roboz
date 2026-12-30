@@ -1,6 +1,5 @@
 """Read batches of local images through filesystem permission guards."""
 
-from pathlib import Path
 from typing import Literal
 
 from pydantic import ConfigDict, Field, PrivateAttr
@@ -9,16 +8,12 @@ from roboz.agent._execution_context import get_active_agent_endpoint
 from roboz.llm import resolve_endpoint
 from roboz.models import Empty, Image, Location, Message, Str, StrImage
 from roboz.models.truncation import NO_MESSAGE
-from roboz.runtime import EventPipe
 from roboz.shed.identifiers import READ_IMAGES_TOOL_NAME
-from roboz.shed.sandbox import PermissionPolicy
 from roboz.shed.models import (
-    ActionVerdict,
     GuardFileSingle,
     GuardFilesResult,
     GuardStatus,
     Operation,
-    PermissionRule,
 )
 from roboz.shed.tools.cli_commands.paths import resolve_single_file_path
 from roboz.shed.tools.contexts import FilesystemContext
@@ -184,20 +179,9 @@ def continue_read_images(
     return _prepare(request, ctx)
 
 
-def get_read_images_tool(
-    *,
-    base: Path,
-    default_verdict: ActionVerdict,
-    deny_rules: list[PermissionRule] | None = None,
-    allow_rules: list[PermissionRule] | None = None,
-    ask_rules: list[PermissionRule] | None = None,
-    takes_precedence: ActionVerdict = ActionVerdict.deny,
-    pipe: EventPipe | None = None,
-) -> list[Tool]:
+def get_read_images_tool(ctx: FilesystemContext) -> list[Tool]:
     """Build the batch image reader and its passive guard/execution loop.
 
-    Supply the same absolute base and permission options as the other file
-    tools, directly or through PermissionPolicy.tool_options(pipe).
     Only read_images is model-facing. Each path receives the supplied policy's
     read checks and approvals before its contents are opened. The final result
     reports every path and attaches successful images once, in request order.
@@ -205,15 +189,6 @@ def get_read_images_tool(
     Provider image limits apply. These guards share the file tools' limitations
     concerning concurrent filesystem changes and do not provide an OS sandbox.
     """
-    permissions = PermissionPolicy(
-        base=base,
-        default_verdict=default_verdict,
-        takes_precedence=takes_precedence,
-        allow=tuple(allow_rules or ()),
-        deny=tuple(deny_rules or ()),
-        ask=tuple(ask_rules or ()),
-    )
-    ctx = FilesystemContext(permissions=permissions, pipe=pipe)
     return build_guarded_tool_chain(
         entry=read_images(ctx).copy(name=READ_IMAGES_TOOL_NAME),
         guard=operation_guard(ctx),

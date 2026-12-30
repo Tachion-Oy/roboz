@@ -153,3 +153,23 @@ def test_canonical_file_cli_imports_and_removed_names():
         assert find_spec(name) is None
     assert not hasattr(models, "RunFileCommand")
     assert not hasattr(models, "RunFileCommands")
+
+
+def test_filesystem_context_binds_all_reader_and_writer_factories(tmp_path):
+    from roboz.runtime import EventPipe
+    from roboz.shed import sandbox, skills, tools
+    from roboz.shed.tools import contexts
+    from roboz.shed.tools.pdf import get_pdf_tool
+
+    assert skills.FilesystemContext is tools.FilesystemContext is contexts.FilesystemContext
+    assert not hasattr(contexts, "GuardContext")
+    assert not hasattr(tools, "GuardContext")
+    assert not hasattr(sandbox, "ToolOptions")
+    policy = sandbox.PermissionPolicy.local(tmp_path)
+    assert not hasattr(policy, "tool_options")
+    ctx = tools.FilesystemContext(permissions=policy, pipe=EventPipe())
+    assert tools.get_run_file_command(ctx)[0].name == "run_file_command"
+    assert tools.get_apply_patch(ctx)[0].name == "apply_patch"
+    assert tools.get_read_images_tool(ctx)[0].name == "read_images"
+    assert get_pdf_tool(ctx)[0].name == "process_pdf"
+    assert skills.pdf_skill(ctx).name == "pdf"
