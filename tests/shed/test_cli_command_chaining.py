@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from filesystem_support import permissive_context
 from roboz.models import render_content
 from roboz import Agent, runtime
 from roboz.dependencies import ExecutableDependency
@@ -18,6 +19,8 @@ from roboz.llm import MockLLMEndpoint
 from roboz.models import Role, Str
 from roboz.models.truncation import LIGHT_MAX_CHARS
 from roboz.runtime import EventPipe
+from roboz.shed.sandbox import PermissionPolicy
+from roboz.shed.tools import FilesystemContext
 from roboz.shed.models import ActionVerdict, Operation, PermissionRule
 from roboz.shed.tools.cli_commands import (
     FileCommand,
@@ -98,9 +101,7 @@ def test_malformed_sequence_rejects_before_first_transfer(
     with pytest.raises(ValidationError):
         FileCommand(value=tokens)
     (tmp_path / "a").write_text("data")
-    tools = get_run_file_command(
-        base=tmp_path, default_verdict=ActionVerdict.allow
-    )
+    tools = get_run_file_command(permissive_context(tmp_path))
     responses = _invoke(tools, tokens)
     assert not any(r.get("caller") == "guard_file_command" for r in responses)
     assert not any(r.get("caller") == "execute_file_command" for r in responses)
@@ -117,9 +118,7 @@ def test_failure_labels_use_prepared_command_or_command_name(
         ("head", "CMD"), ("-n", "FLG"),
         ("2" if failure == "denial" else "-2", "ARG"), (source.name, "PTH"),
     ]
-    tools = get_run_file_command(
-        base=tmp_path, default_verdict=ActionVerdict.deny
-    )
+    tools = get_run_file_command(FilesystemContext(PermissionPolicy(base=tmp_path)))
     result = _result(_invoke(tools, tokens))
     label = shlex.join(["head", "-n", "2", str(source)]) if failure == "denial" else "head"
     assert result.startswith("Overall: failure (exit 1)")
@@ -131,9 +130,7 @@ def test_one_continuation_reuses_guard_and_resolves_after_prior_writes(
     tmp_path: Path,
 ) -> None:
     (tmp_path / "source").write_text("data")
-    tools = get_run_file_command(
-        base=tmp_path, default_verdict=ActionVerdict.allow
-    )
+    tools = get_run_file_command(permissive_context(tmp_path))
     entry, guard, execute, continuation = tools
     assert entry.chained_to is None
     assert guard.chained_to == [entry, continuation]
@@ -178,9 +175,7 @@ def test_one_continuation_reuses_guard_and_resolves_after_prior_writes(
 @pytest.mark.parametrize("name", ["&&", "||", ";", "|"])
 def test_operator_text_in_pth_is_literal(tmp_path: Path, name: str) -> None:
     (tmp_path / name).write_text("data")
-    tools = get_run_file_command(
-        base=tmp_path, default_verdict=ActionVerdict.allow
-    )
+    tools = get_run_file_command(permissive_context(tmp_path))
     assert _result(_invoke(tools, _copy(name, "target"))).startswith("Overall: success")
     assert (tmp_path / "target").read_text() == "data"
 
@@ -225,7 +220,7 @@ def test_recursive_partial_move_status_controls_continuation(
         *_copy("out/src/file", "continued"),
     ]
     responses = _invoke(
-        get_run_file_command(base=guarded, default_verdict=ActionVerdict.allow),
+        get_run_file_command(permissive_context(guarded)),
         tokens,
     )
     status = "success" if expected.returncode == 0 else "failure"
@@ -285,9 +280,7 @@ def test_mixed_lists_match_shell(
         capture_output=True,
         check=False,
     )
-    tools = get_run_file_command(
-        base=guarded, default_verdict=ActionVerdict.allow
-    )
+    tools = get_run_file_command(permissive_context(guarded))
     result = _result(_invoke(tools, tokens))
     status = "success" if expected.returncode == 0 else "failure"
     assert result.startswith(f"Overall: {status} (exit {expected.returncode})")
@@ -313,10 +306,14 @@ def test_skipped_pipeline_never_scans_sources_or_prompts(
     monkeypatch.setattr(Path, "iterdir", iterdir)
     monkeypatch.setattr(runtime, "interact_with_user", unexpected_prompt)
     tools = get_run_file_command(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        ask_rules=[PermissionRule(pattern="skip*", operations={Operation.CREATE})],
-        pipe=EventPipe(),
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                ask=(PermissionRule(pattern="skip*", operations={Operation.CREATE}),),
+            ),
+            pipe=EventPipe(),
+        )
     )
     tokens = [
         *_copy("source", "first"),
@@ -347,10 +344,14 @@ def test_failed_trash_then_rm_requires_independent_approval(tmp_path, monkeypatc
 
     monkeypatch.setattr(runtime, "interact_with_user", answer)
     tools = get_run_file_command(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        ask_rules=[PermissionRule(pattern="a", operations={Operation.DELETE})],
-        pipe=EventPipe(),
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                ask=(PermissionRule(pattern="a", operations={Operation.DELETE}),),
+            ),
+            pipe=EventPipe(),
+        )
     )
     result = _result(_invoke(tools, [
         ("trash", "CMD"), ("a", "PTH"), ("||", "CTL"), ("rm", "CMD"), ("a", "PTH"),
@@ -387,14 +388,18 @@ def test_denied_step_never_launches_and_fallback_is_guarded(
     monkeypatch.setattr(subprocess, "run", run)
     protected = PermissionRule(pattern="protected", operations={Operation.DELETE})
     tools = get_run_file_command(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        deny_rules=[protected] if denial == "policy" else [],
-        ask_rules=[
-            protected,
-            PermissionRule(pattern="fallback", operations={Operation.CREATE}),
-        ],
-        pipe=EventPipe(),
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                deny=(protected,) if denial == "policy" else (),
+                ask=(
+                    protected,
+                    PermissionRule(pattern="fallback", operations={Operation.CREATE}),
+                ),
+            ),
+            pipe=EventPipe(),
+        )
     )
     responses = _invoke(
         tools,
@@ -427,9 +432,7 @@ def test_pipeline_preserves_exact_stdout_and_uses_last_status(
         )
 
     monkeypatch.setattr(subprocess, "run", run)
-    tools = get_run_file_command(
-        base=tmp_path, default_verdict=ActionVerdict.allow
-    )
+    tools = get_run_file_command(permissive_context(tmp_path))
     result = _result(
         _invoke(
             tools,
@@ -462,11 +465,15 @@ def test_failed_pipeline_stage_supplies_empty_input_to_next_guarded_stage(
 
     monkeypatch.setattr(subprocess, "run", run)
     tools = get_run_file_command(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        deny_rules=[PermissionRule(pattern="first", operations={Operation.CREATE})]
-        if failure == "denial"
-        else [],
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                deny=(PermissionRule(pattern="first", operations={Operation.CREATE}),)
+                if failure == "denial"
+                else (),
+            )
+        )
     )
     source = "missing" if failure == "preparation" else "source"
     responses = _invoke(
@@ -525,9 +532,7 @@ def test_ordinary_process_failures_allow_fallback(
 
     monkeypatch.setattr(ExecutableDependency, "require", require)
     monkeypatch.setattr(subprocess, "run", run)
-    tools = get_run_file_command(
-        base=tmp_path, default_verdict=ActionVerdict.allow
-    )
+    tools = get_run_file_command(permissive_context(tmp_path))
     result = _result(
         _invoke(
             tools,
@@ -564,9 +569,7 @@ def test_terminal_failures_never_reach_fallback(
         )
 
     monkeypatch.setattr(subprocess, "run", run)
-    tools = get_run_file_command(
-        base=tmp_path, default_verdict=ActionVerdict.allow
-    )
+    tools = get_run_file_command(permissive_context(tmp_path))
     tokens = [*_copy("source", "first"), ("||", "CTL"), *_copy("source", "fallback")]
     if failure == "cancelled":
         with pytest.raises(asyncio.CancelledError):
@@ -581,7 +584,7 @@ def test_piped_stdout_does_not_count_towards_the_reported_output_limit(
 ) -> None:
     size = MAX_COMMAND_OUTPUT_CHARS + 50_000
     (tmp_path / "big").write_text("x" * size)
-    tools = get_run_file_command(base=tmp_path, default_verdict=ActionVerdict.allow)
+    tools = get_run_file_command(permissive_context(tmp_path))
     result = _result(
         _invoke(
             tools,
@@ -607,7 +610,7 @@ def test_step_records_keep_their_own_result_and_not_the_whole_call(
 ) -> None:
     (tmp_path / "first").write_text("alpha\n")
     (tmp_path / "second").write_text("beta\n")
-    tools = get_run_file_command(base=tmp_path, default_verdict=ActionVerdict.allow)
+    tools = get_run_file_command(permissive_context(tmp_path))
     responses = _invoke(
         tools,
         [
@@ -645,7 +648,7 @@ def test_step_records_keep_their_own_result_and_not_the_whole_call(
 def test_piped_bytes_are_not_stored_in_messages(tmp_path: Path) -> None:
     size = 30_000
     (tmp_path / "data").write_text("x" * size)
-    tools = get_run_file_command(base=tmp_path, default_verdict=ActionVerdict.allow)
+    tools = get_run_file_command(permissive_context(tmp_path))
     responses = _invoke(
         tools,
         [
@@ -666,7 +669,7 @@ def test_piped_bytes_are_not_stored_in_messages(tmp_path: Path) -> None:
 def test_pipe_carries_exactly_100_mb(tmp_path: Path) -> None:
     with (tmp_path / "data").open("wb") as stream:
         stream.truncate(100_000_000)
-    tools = get_run_file_command(base=tmp_path, default_verdict=ActionVerdict.allow)
+    tools = get_run_file_command(permissive_context(tmp_path))
     result = _result(_invoke(tools, [
         ("cat", "CMD"), ("data", "PTH"), ("|", "CTL"), ("wc", "CMD"), ("-c", "FLG"),
     ]))
@@ -677,7 +680,7 @@ def test_pipe_carries_exactly_100_mb(tmp_path: Path) -> None:
 def test_piped_stdout_over_the_pipe_limit_stops_the_chain(tmp_path: Path) -> None:
     with (tmp_path / "huge").open("wb") as stream:
         stream.truncate(MAX_PIPED_OUTPUT_BYTES + 1)
-    tools = get_run_file_command(base=tmp_path, default_verdict=ActionVerdict.allow)
+    tools = get_run_file_command(permissive_context(tmp_path))
     result = _result(
         _invoke(
             tools,
@@ -719,7 +722,7 @@ def test_sequence_history_is_bounded_and_keeps_latest_diagnostics(
             tokens.append((";", "CTL"))
         tokens.extend(_copy("source", f"out{step}"))
     responses = _invoke(
-        get_run_file_command(base=tmp_path, default_verdict=ActionVerdict.allow),
+        get_run_file_command(permissive_context(tmp_path)),
         tokens,
     )
     outputs = [r["output"] for r in responses if "output" in r]
@@ -753,7 +756,7 @@ def test_bounding_history_preserves_full_piped_stdout(tmp_path: Path, monkeypatc
 
     monkeypatch.setattr(subprocess, "run", run)
     responses = _invoke(
-        get_run_file_command(base=tmp_path, default_verdict=ActionVerdict.allow),
+        get_run_file_command(permissive_context(tmp_path)),
         [*_copy("source", "first"), ("|", "CTL"), *_copy("source", "last")],
     )
     assert inputs == [b"", stdout.encode()]
@@ -770,9 +773,9 @@ def test_bounding_history_preserves_full_piped_stdout(tmp_path: Path, monkeypatc
 def test_each_filter_is_guarded_between_independent_read_and_write_checks(tmp_path, allowed):
     (tmp_path / "source").write_text("private,x\nprivate,y\n")
     tools = get_run_file_command(
-        base=tmp_path,
-        default_verdict=ActionVerdict.deny,
-        allow_rules=[PermissionRule("*", {allowed})],
+        FilesystemContext(
+            PermissionPolicy(base=tmp_path, allow=(PermissionRule("*", {allowed}),))
+        )
     )
     responses = _invoke(tools, [
         ("cat", "CMD"), ("source", "PTH"), ("|", "CTL"),

@@ -3,6 +3,7 @@
 from pathlib import Path
 from typing import assert_type
 
+from roboz.shed.sandbox import PermissionPolicy
 from roboz.shed.models import ApplyPatch, GuardFilesResult, ParseError, CommandReady
 from roboz.shed.tools import (
     CompactionContext,
@@ -13,6 +14,8 @@ from roboz.shed.tools import (
     SleepContext,
     SnapshotConversationsContext,
     StopWhenWatchedAgentsInactiveContext,
+    get_apply_patch,
+    get_run_file_command,
     consolidate_memory,
     purge_files,
     sleep,
@@ -56,7 +59,13 @@ assert_type(
 )
 
 
+def bind_file_tools(ctx: FilesystemContext) -> None:
+    assert_type(get_run_file_command(ctx, cli_skill_name="cli"), list[Tool])
+    assert_type(get_apply_patch(ctx, file_editing_skill_name="edits"), list[Tool])
+
+
 def bind(context: FileCommandExecutionContext) -> None:
+    assert_type(context.permissions, PermissionPolicy)
     assert_type(
         context.commands.external_dependencies(), tuple[ExternalDependency, ...]
     )

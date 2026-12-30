@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from filesystem_support import permissive_context
 from roboz.models import render_content
 from roboz import Agent, runtime
 from roboz.agent import AgentMode
@@ -19,6 +20,8 @@ from roboz.llm import MockLLMEndpoint
 from roboz.llm._truncation import get_truncated_messages_for_context
 from roboz.models import Role, Str
 from roboz.runtime import EventPipe
+from roboz.shed.sandbox import PermissionPolicy
+from roboz.shed.tools import FilesystemContext
 from roboz.shed.models import (
     ActionVerdict,
     CommandReady,
@@ -287,14 +290,17 @@ def test_agent_executes_copy_and_move_through_existing_chain(tmp_path: Path) -> 
     (tmp_path / "-source").write_text("payload")
     (tmp_path / "out").mkdir()
     tools = get_run_file_command(
-        base=tmp_path,
-        default_verdict=ActionVerdict.deny,
-        allow_rules=[
-            PermissionRule(pattern="-source", operations={Operation.READ}),
-            PermissionRule(
-                pattern="out/*", operations={Operation.CREATE, Operation.DELETE}
-            ),
-        ],
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                allow=(
+                    PermissionRule(pattern="-source", operations={Operation.READ}),
+                    PermissionRule(
+                        pattern="out/*", operations={Operation.CREATE, Operation.DELETE}
+                    ),
+                ),
+            )
+        )
     )
     calls = [
         _call([("cp", "CMD"), ("--", "FLG"), ("-source", "PTH"), ("out", "PTH")]),
@@ -359,9 +365,7 @@ def test_single_command_execution_reports_failures(
         return subprocess.CompletedProcess(argv, 2, b"", b"Copy failed")
 
     monkeypatch.setattr(subprocess, "run", run)
-    tools = get_run_file_command(
-        base=tmp_path, default_verdict=ActionVerdict.allow
-    )
+    tools = get_run_file_command(permissive_context(tmp_path))
     responses = _invoke(
         tools, [_call([("cp", "CMD"), ("source", "PTH"), ("target", "PTH")])]
     )
@@ -399,7 +403,7 @@ def test_chain_stops_before_execution_on_invalid_or_denied_call(
             PermissionRule(pattern="out/*", operations={Operation.CREATE})
         )
     tools = get_run_file_command(
-        base=tmp_path, default_verdict=ActionVerdict.deny, allow_rules=allow_rules
+        FilesystemContext(PermissionPolicy(base=tmp_path, allow=tuple(allow_rules)))
     )
     source_tag = "ARG" if failure == "invalid_tag" else "PTH"
     responses = _invoke(
@@ -428,15 +432,18 @@ def test_overwrite_permissions_are_explicit_and_preserve_input(tmp_path: Path) -
     (tmp_path / "source").write_text("new")
     (tmp_path / "target").write_text("old")
     entry, guard, execute, _ = get_run_file_command(
-        base=tmp_path,
-        default_verdict=ActionVerdict.deny,
-        allow_rules=[
-            PermissionRule(pattern="source", operations={Operation.READ}),
-            PermissionRule(
-                pattern="target",
-                operations={Operation.CREATE, Operation.READ, Operation.DELETE},
-            ),
-        ],
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                allow=(
+                    PermissionRule(pattern="source", operations={Operation.READ}),
+                    PermissionRule(
+                        pattern="target",
+                        operations={Operation.CREATE, Operation.READ, Operation.DELETE},
+                    ),
+                ),
+            )
+        )
     )
     command = FileCommand(
         value=[("cp", "CMD"), ("source", "PTH"), ("target", "PTH")]
@@ -469,10 +476,14 @@ def test_user_decline_stops_the_chain(
         lambda *args, **kwargs: None if reply is None else Str(value=reply),
     )
     tools = get_run_file_command(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        ask_rules=[PermissionRule(pattern="source", operations={Operation.DELETE})],
-        pipe=EventPipe(),
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                ask=(PermissionRule(pattern="source", operations={Operation.DELETE}),),
+            ),
+            pipe=EventPipe(),
+        )
     )
     responses = _invoke(
         tools, [_call([("mv", "CMD"), ("source", "PTH"), ("target", "PTH")])]
@@ -505,18 +516,21 @@ def test_hard_linked_files_stop_before_execution(
 
     monkeypatch.setattr(subprocess, "run", unexpected_execution)
     tools = get_run_file_command(
-        base=tmp_path,
-        default_verdict=ActionVerdict.deny,
-        allow_rules=[
-            PermissionRule(
-                pattern="source", operations={Operation.READ, Operation.DELETE}
-            ),
-            PermissionRule(
-                pattern="alias", operations={Operation.READ, Operation.DELETE}
-            ),
-            PermissionRule(pattern="allowed/*", operations=set(Operation)),
-        ],
-        deny_rules=[PermissionRule(pattern="private/**", operations=set(Operation))],
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                allow=(
+                    PermissionRule(
+                        pattern="source", operations={Operation.READ, Operation.DELETE}
+                    ),
+                    PermissionRule(
+                        pattern="alias", operations={Operation.READ, Operation.DELETE}
+                    ),
+                    PermissionRule(pattern="allowed/*", operations=set(Operation)),
+                ),
+                deny=(PermissionRule(pattern="private/**", operations=set(Operation)),),
+            )
+        )
     )
     source = "alias" if role == "source" else "source"
     responses = _invoke(
@@ -543,12 +557,15 @@ def test_filename_rules_preserve_spaces_and_backslashes(
 ) -> None:
     (tmp_path / name).write_text("data")
     entry, guard, execute, _ = get_run_file_command(
-        base=tmp_path,
-        default_verdict=ActionVerdict.deny,
-        allow_rules=[
-            PermissionRule(pattern=pattern, operations={Operation.READ}),
-            PermissionRule(pattern="target", operations={Operation.CREATE}),
-        ],
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                allow=(
+                    PermissionRule(pattern=pattern, operations={Operation.READ}),
+                    PermissionRule(pattern="target", operations={Operation.CREATE}),
+                ),
+            )
+        )
     )
     prepared = entry(
         FileCommand(value=[("cp", "CMD"), (name, "PTH"), ("target", "PTH")]), []
@@ -582,10 +599,14 @@ def test_each_overwrite_approval_controls_execution(
 
     monkeypatch.setattr(runtime, "interact_with_user", approve)
     tools = get_run_file_command(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        ask_rules=[PermissionRule(pattern="target", operations={operation})],
-        pipe=EventPipe(),
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                ask=(PermissionRule(pattern="target", operations={operation}),),
+            ),
+            pipe=EventPipe(),
+        )
     )
     responses = _invoke(
         tools, [_call([(command, "CMD"), ("source", "PTH"), ("target", "PTH")])]
@@ -613,11 +634,15 @@ def test_later_policy_denial_prevents_all_approval_prompts(
 
     monkeypatch.setattr(runtime, "interact_with_user", unexpected_prompt)
     tools = get_run_file_command(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        ask_rules=[PermissionRule(pattern="source", operations={Operation.READ})],
-        deny_rules=[PermissionRule(pattern="target", operations={operation})],
-        pipe=EventPipe(),
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                ask=(PermissionRule(pattern="source", operations={Operation.READ}),),
+                deny=(PermissionRule(pattern="target", operations={operation}),),
+            ),
+            pipe=EventPipe(),
+        )
     )
     responses = _invoke(
         tools, [_call([("cp", "CMD"), ("source", "PTH"), ("target", "PTH")])]
@@ -641,15 +666,19 @@ def test_every_required_approval_must_succeed_before_execution(
 
     monkeypatch.setattr(runtime, "interact_with_user", approve_first_only)
     tools = get_run_file_command(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        ask_rules=[
-            PermissionRule(
-                pattern="target", operations={Operation.READ, Operation.DELETE}
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                ask=(
+                    PermissionRule(
+                        pattern="target", operations={Operation.READ, Operation.DELETE}
+                    ),
+                    PermissionRule(pattern="target", operations={Operation.READ}),
+                ),
             ),
-            PermissionRule(pattern="target", operations={Operation.READ}),
-        ],
-        pipe=EventPipe(),
+            pipe=EventPipe(),
+        )
     )
     responses = _invoke(
         tools, [_call([("cp", "CMD"), ("source", "PTH"), ("target", "PTH")])]
@@ -676,13 +705,17 @@ def test_policy_precedence_does_not_bypass_approval(
     monkeypatch.setattr(runtime, "interact_with_user", decline)
     rules = [PermissionRule(pattern="source", operations={Operation.READ})]
     tools = get_run_file_command(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        allow_rules=rules,
-        deny_rules=rules,
-        ask_rules=rules,
-        takes_precedence=precedence,
-        pipe=EventPipe(),
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                allow=tuple(rules),
+                deny=tuple(rules),
+                ask=tuple(rules),
+                takes_precedence=precedence,
+            ),
+            pipe=EventPipe(),
+        )
     )
     responses = _invoke(
         tools, [_call([("cp", "CMD"), ("source", "PTH"), ("target", "PTH")])]
@@ -700,10 +733,14 @@ def test_missing_interaction_channel_denies_and_agent_continues(tmp_path: Path) 
     (tmp_path / "source").write_text("new")
     (tmp_path / "target").write_text("old")
     tools = get_run_file_command(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        ask_rules=[PermissionRule(pattern="target", operations={Operation.DELETE})],
-        pipe=EventPipe(),
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                ask=(PermissionRule(pattern="target", operations={Operation.DELETE}),),
+            ),
+            pipe=EventPipe(),
+        )
     )
     responses = _invoke(
         tools,
@@ -733,10 +770,14 @@ def test_unavailable_approval_denies_execution(
 
     monkeypatch.setattr(runtime, "interact_with_user", unavailable)
     tools = get_run_file_command(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        ask_rules=[PermissionRule(pattern="source", operations={Operation.READ})],
-        pipe=None if failure == "no_context" else EventPipe(),
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                ask=(PermissionRule(pattern="source", operations={Operation.READ}),),
+            ),
+            pipe=None if failure == "no_context" else EventPipe(),
+        )
     )
     responses = _invoke(
         tools, [_call([("cp", "CMD"), ("source", "PTH"), ("target", "PTH")])]
@@ -757,15 +798,18 @@ def test_only_absolute_rules_can_authorize_a_source_outside_base(
     source = tmp_path / "source"
     source.write_text("data")
     entry, guard, execute, _ = get_run_file_command(
-        base=work,
-        default_verdict=ActionVerdict.deny,
-        allow_rules=[
-            PermissionRule(
-                pattern=lambda: str(source) if absolute else "**",
-                operations={Operation.READ},
-            ),
-            PermissionRule(pattern="target", operations={Operation.CREATE}),
-        ],
+        FilesystemContext(
+            PermissionPolicy(
+                base=work,
+                allow=(
+                    PermissionRule(
+                        pattern=lambda: str(source) if absolute else "**",
+                        operations={Operation.READ},
+                    ),
+                    PermissionRule(pattern="target", operations={Operation.CREATE}),
+                ),
+            )
+        )
     )
     prepared = entry(
         FileCommand(
@@ -836,9 +880,7 @@ def test_directory_transfers_match_native_commands(
             (root / existing / "unrelated").write_text("keep")
     argv = arguments.split()
     expected = subprocess.run([command, *argv], cwd=native, capture_output=True)
-    tools = get_run_file_command(
-        base=guarded, default_verdict=ActionVerdict.allow
-    )
+    tools = get_run_file_command(permissive_context(guarded))
     tokens: list[Token] = [(command, "CMD")]
     tokens.extend((value, "FLG" if value.startswith("-") else "PTH") for value in argv)
     responses = _invoke(tools, [_call(tokens)])
@@ -916,11 +958,15 @@ def test_recursive_policy_denial_prevents_every_write_and_prompt(
 
     monkeypatch.setattr(runtime, "interact_with_user", unexpected_prompt)
     tools = get_run_file_command(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        deny_rules=[PermissionRule(pattern=denied_path, operations={operation})],
-        ask_rules=[PermissionRule(pattern="src", operations=set(Operation))],
-        pipe=EventPipe(),
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                deny=(PermissionRule(pattern=denied_path, operations={operation}),),
+                ask=(PermissionRule(pattern="src", operations=set(Operation)),),
+            ),
+            pipe=EventPipe(),
+        )
     )
     tokens: list[Token] = [(command, "CMD")]
     if command == "cp":
@@ -948,12 +994,16 @@ def test_recursive_force_copy_respects_nested_overwrite_approval(
 
     monkeypatch.setattr(runtime, "interact_with_user", approve)
     tools = get_run_file_command(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        ask_rules=[
-            PermissionRule(pattern="out/nested/file", operations={Operation.DELETE})
-        ],
-        pipe=EventPipe(),
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                ask=(
+                    PermissionRule(pattern="out/nested/file", operations={Operation.DELETE}),
+                ),
+            ),
+            pipe=EventPipe(),
+        )
     )
     responses = _invoke(
         tools,
@@ -993,9 +1043,7 @@ def test_recursive_unsupported_entries_reject_the_whole_transfer(
         (tmp_path / "src/nested/link").hardlink_to(tmp_path / "private")
     else:
         os.mkfifo(tmp_path / "src/nested/pipe")
-    tools = get_run_file_command(
-        base=tmp_path, default_verdict=ActionVerdict.allow
-    )
+    tools = get_run_file_command(permissive_context(tmp_path))
     responses = _invoke(
         tools,
         [
@@ -1043,9 +1091,7 @@ def test_recursive_conflicts_fail_before_execution(
         (value, "FLG" if value.startswith("-") else "PTH")
         for value in arguments.split()
     )
-    tools = get_run_file_command(
-        base=tmp_path, default_verdict=ActionVerdict.allow
-    )
+    tools = get_run_file_command(permissive_context(tmp_path))
     responses = _invoke(tools, [_call(tokens)])
     assert _execution_result(responses).startswith("Overall: failure")
     assert _tree_contents(tmp_path) == before
@@ -1283,7 +1329,7 @@ def test_invalid_patterns_and_expanded_counts_stop_the_chain(
     tokens: list[Token] = [("cp", "CMD")]
     tokens.extend((arg, "FLG" if arg.startswith("-") else "PTH") for arg in arguments)
     responses = _invoke(
-        get_run_file_command(base=tmp_path, default_verdict=ActionVerdict.allow),
+        get_run_file_command(permissive_context(tmp_path)),
         [_call(tokens)],
     )
     assert _execution_result(responses).startswith("Overall: failure")
@@ -1408,16 +1454,20 @@ def test_one_denied_pattern_match_blocks_every_transfer_and_prompt(
 
     monkeypatch.setattr(runtime, "interact_with_user", unexpected_prompt)
     tools = get_run_file_command(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        deny_rules=[
-            PermissionRule(
-                pattern="b.py",
-                operations={Operation.READ if command == "cp" else Operation.DELETE},
-            )
-        ],
-        ask_rules=[PermissionRule(pattern="out/a.py", operations={Operation.CREATE})],
-        pipe=EventPipe(),
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                deny=(
+                    PermissionRule(
+                        pattern="b.py",
+                        operations={Operation.READ if command == "cp" else Operation.DELETE},
+                    ),
+                ),
+                ask=(PermissionRule(pattern="out/a.py", operations={Operation.CREATE}),),
+            ),
+            pipe=EventPipe(),
+        )
     )
     responses = _invoke(
         tools,
@@ -1452,10 +1502,14 @@ def test_pattern_force_transfer_requires_overwrite_approval(
 
     monkeypatch.setattr(runtime, "interact_with_user", approve)
     tools = get_run_file_command(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        ask_rules=[PermissionRule(pattern="out/a.py", operations={Operation.DELETE})],
-        pipe=EventPipe(),
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                ask=(PermissionRule(pattern="out/a.py", operations={Operation.DELETE}),),
+            ),
+            pipe=EventPipe(),
+        )
     )
     responses = _invoke(
         tools,
@@ -1545,7 +1599,7 @@ def test_pattern_transfers_match_explicit_native_expansions(
     if "-t" not in flags:
         tokens.append(("out", "PTH"))
     responses = _invoke(
-        get_run_file_command(base=guarded, default_verdict=ActionVerdict.allow),
+        get_run_file_command(permissive_context(guarded)),
         [_call(tokens)],
     )
     execution = next(
@@ -1587,11 +1641,15 @@ def test_matched_directory_descendant_denial_blocks_the_call(tmp_path: Path) -> 
     (tmp_path / "src/nested").mkdir(parents=True)
     (tmp_path / "src/nested/file").write_text("data")
     tools = get_run_file_command(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        deny_rules=[
-            PermissionRule(pattern="src/nested/file", operations={Operation.READ})
-        ],
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                deny=(
+                    PermissionRule(pattern="src/nested/file", operations={Operation.READ}),
+                ),
+            )
+        )
     )
     responses = _invoke(
         tools, [_call([("cp", "CMD"), ("-R", "FLG"), ("s*", "PTH"), ("out", "PTH")])]
@@ -1745,16 +1803,20 @@ def test_recursive_matches_guard_hidden_descendants_before_any_approval(
 
     monkeypatch.setattr(runtime, "interact_with_user", unexpected_prompt)
     tools = get_run_file_command(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        deny_rules=[
-            PermissionRule(
-                pattern="src/sub/.secret",
-                operations={Operation.READ if command == "cp" else Operation.DELETE},
-            )
-        ],
-        ask_rules=[PermissionRule(pattern="out/**", operations={Operation.CREATE})],
-        pipe=EventPipe(),
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                deny=(
+                    PermissionRule(
+                        pattern="src/sub/.secret",
+                        operations={Operation.READ if command == "cp" else Operation.DELETE},
+                    ),
+                ),
+                ask=(PermissionRule(pattern="out/**", operations={Operation.CREATE}),),
+            ),
+            pipe=EventPipe(),
+        )
     )
     flags: list[Token] = [("-R", "FLG")] if command == "cp" else []
     responses = _invoke(
@@ -1772,7 +1834,7 @@ def test_model_context_holds_only_the_final_result_of_a_command(tmp_path: Path) 
     tree.mkdir()
     for index in range(200):
         (tree / f"note-{index}.txt").write_text("needle" if index == 7 else "hay")
-    tools = get_run_file_command(base=tmp_path, default_verdict=ActionVerdict.allow)
+    tools = get_run_file_command(permissive_context(tmp_path))
 
     context = _model_context(
         tools,

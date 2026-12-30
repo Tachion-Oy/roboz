@@ -699,8 +699,10 @@ skill already contains all three tool chains. `Filesystem()` derives the policy 
 pipe from its owning deployment and registers the complete skill automatically.
 `Filesystem(loading=SkillLoading.ON_DEMAND)` offers the complete skill for
 on-demand activation: loading it makes both its instructions and tool chains available.
-The standalone `get_run_file_command`, `get_apply_patch`, and
-`get_read_images_tool` builders remain available for tool-only compositions.
+For tool-only compositions, pass the same context to `get_run_file_command(ctx)`
+and `get_apply_patch(ctx)`. Move the base, rules and storage into `PermissionPolicy`
+and the event pipe into `FilesystemContext`. Truncation and skill names remain
+keyword options on the builders.
 
 Migration: replace `FileCommands()` and `FileEditing()` with a single
 `Filesystem()`. Replace the `cli_skill` and `file_editing` instruction objects

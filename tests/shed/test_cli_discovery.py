@@ -7,23 +7,22 @@ from pathlib import Path
 
 import pytest
 
+from filesystem_support import permissive_context
 from roboz.models import render_content
 from roboz import Agent, runtime
 from roboz.llm import MockLLMEndpoint
 from roboz.models import Role, Str
 from roboz.runtime import EventPipe
+from roboz.shed.sandbox import PermissionPolicy
+from roboz.shed.tools import FilesystemContext
 from roboz.shed.models import ActionVerdict, Operation, PermissionRule
 from roboz.shed.tools.cli_commands import FileCommand, get_run_file_command
 from roboz.shed.tools.cli_commands.command import resolve_command
 from roboz.tools import stop
 
 
-def _invoke(base: Path, tokens: list, **policy) -> str:
-    tools = get_run_file_command(
-        base=base,
-        default_verdict=policy.pop("default_verdict", ActionVerdict.allow),
-        **policy,
-    )
+def _invoke(ctx: FilesystemContext, tokens: list) -> str:
+    tools = get_run_file_command(ctx)
     agent = Agent(
         name="discovery_test",
         system_prompt="Discover files.",
@@ -76,10 +75,13 @@ def test_discovery_output_matches_native_bytes(tmp_path: Path, command, argument
         [command, *(value for value, _ in arguments)],
         cwd=tmp_path, capture_output=True, check=True,
     )
-    result = _invoke(tmp_path, [
-        (command, "CMD"), *arguments,
-        ("|", "CTL"), ("tee", "CMD"), (".captured", "PTH"),
-    ])
+    result = _invoke(
+        permissive_context(tmp_path),
+        [
+            (command, "CMD"), *arguments,
+            ("|", "CTL"), ("tee", "CMD"), (".captured", "PTH"),
+        ],
+    )
     assert result.startswith("Overall: success")
     assert (tmp_path / ".captured").read_bytes() == native.stdout
 
@@ -99,10 +101,14 @@ def test_roots_only_are_authorized_and_descendant_links_are_not_followed(
     (base / "src/hardlink").hardlink_to(base / "src/denied.txt")
     flags = [("-R", "FLG")] if command == "ls" else []
     result = _invoke(
-        base, [(command, "CMD"), *flags, ("src", "PTH")],
-        default_verdict=ActionVerdict.deny,
-        allow_rules=[PermissionRule(pattern="src", operations={Operation.READ})],
-        deny_rules=[PermissionRule(pattern="src/*", operations={Operation.READ})],
+        FilesystemContext(
+            PermissionPolicy(
+                base=base,
+                allow=(PermissionRule(pattern="src", operations={Operation.READ}),),
+                deny=(PermissionRule(pattern="src/*", operations={Operation.READ}),),
+            )
+        ),
+        [(command, "CMD"), *flags, ("src", "PTH")],
     )
     assert result.startswith("Overall: success")
     assert all(name in result for name in ("denied.txt", "link", "pipe", "hardlink"))
@@ -132,10 +138,18 @@ def test_root_checks_and_approvals_complete_before_execution(
     monkeypatch.setattr(runtime, "interact_with_user", approve)
     monkeypatch.setattr(subprocess, "run", record)
     result = _invoke(
-        tmp_path, [(command, "CMD"), ("a", "PTH"), ("a", "PTH"), ("b", "PTH")],
-        deny_rules=[PermissionRule(pattern="b", operations={Operation.READ})] if denied else [],
-        ask_rules=[PermissionRule(pattern="*", operations={Operation.READ})],
-        pipe=EventPipe(),
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                deny=(PermissionRule(pattern="b", operations={Operation.READ}),)
+                if denied
+                else (),
+                ask=(PermissionRule(pattern="*", operations={Operation.READ}),),
+            ),
+            pipe=EventPipe(),
+        ),
+        [(command, "CMD"), ("a", "PTH"), ("a", "PTH"), ("b", "PTH")],
     )
     assert result.startswith("Overall: success") is not denied
     assert len(prompts) == (0 if denied else 2)
@@ -148,15 +162,25 @@ def test_default_base_requires_read_and_external_roots_need_absolute_rules(
 ) -> None:
     base = tmp_path / "base"
     base.mkdir()
-    assert _invoke(base, [(command, "CMD")], default_verdict=ActionVerdict.deny).startswith(
+    assert _invoke(
+        FilesystemContext(PermissionPolicy(base=base)),
+        [(command, "CMD")],
+    ).startswith(
         "Overall: failure"
     )
     target = tmp_path / "external"
     target.touch()
     tokens = [(command, "CMD"), (str(target), "PTH")]
     for pattern, success in [("**", False), (str(target), True)]:
-        result = _invoke(base, tokens, default_verdict=ActionVerdict.deny,
-                         allow_rules=[PermissionRule(pattern=pattern, operations={Operation.READ})])
+        result = _invoke(
+            FilesystemContext(
+                PermissionPolicy(
+                    base=base,
+                    allow=(PermissionRule(pattern=pattern, operations={Operation.READ}),),
+                )
+            ),
+            tokens,
+        )
         assert result.startswith("Overall: success") is success
 
 
@@ -209,11 +233,14 @@ def test_predicate_option_text_is_literal_and_native_errors_control_fallback(
     tmp_path: Path,
 ) -> None:
     (tmp_path / "-delete").touch()
-    result = _invoke(tmp_path, [
-        ("find", "CMD"), ("-name", "FLG"), ("-delete", "ARG"),
-        (";", "CTL"), ("find", "CMD"), ("(", "FLG"),
-        ("||", "CTL"), ("ls", "CMD"), ("--", "FLG"), ("-delete", "PTH"),
-    ])
+    result = _invoke(
+        permissive_context(tmp_path),
+        [
+            ("find", "CMD"), ("-name", "FLG"), ("-delete", "ARG"),
+            (";", "CTL"), ("find", "CMD"), ("(", "FLG"),
+            ("||", "CTL"), ("ls", "CMD"), ("--", "FLG"), ("-delete", "PTH"),
+        ],
+    )
     assert result.startswith("Overall: success")
     assert "./-delete" in result and "exit 1" in result
     assert (tmp_path / "-delete").exists()
@@ -221,13 +248,16 @@ def test_predicate_option_text_is_literal_and_native_errors_control_fallback(
 
 def test_creation_and_discovery_are_resolved_lazily_with_raw_print0(tmp_path: Path) -> None:
     name = "new/a\nfile"
-    result = _invoke(tmp_path, [
-        ("mkdir", "CMD"), ("new", "PTH"), ("&&", "CTL"),
-        ("touch", "CMD"), (name, "PTH"), ("&&", "CTL"),
-        ("ls", "CMD"), ("new/*", "PTH"), (";", "CTL"),
-        ("find", "CMD"), ("new", "PTH"), ("-type", "FLG"), ("f", "ARG"),
-        ("-print0", "FLG"), ("|", "CTL"), ("tee", "CMD"), ("output", "PTH"),
-    ])
+    result = _invoke(
+        permissive_context(tmp_path),
+        [
+            ("mkdir", "CMD"), ("new", "PTH"), ("&&", "CTL"),
+            ("touch", "CMD"), (name, "PTH"), ("&&", "CTL"),
+            ("ls", "CMD"), ("new/*", "PTH"), (";", "CTL"),
+            ("find", "CMD"), ("new", "PTH"), ("-type", "FLG"), ("f", "ARG"),
+            ("-print0", "FLG"), ("|", "CTL"), ("tee", "CMD"), ("output", "PTH"),
+        ],
+    )
     assert result.startswith("Overall: success")
     assert (tmp_path / "output").read_bytes() == os.fsencode(name) + b"\0"
 
@@ -236,16 +266,22 @@ def test_creation_and_discovery_are_resolved_lazily_with_raw_print0(tmp_path: Pa
 def test_missing_literals_keep_native_status_and_unmatched_patterns_fail(
     tmp_path: Path, command, status,
 ) -> None:
-    result = _invoke(tmp_path, [(command, "CMD"), ("missing", "PTH")])
+    result = _invoke(
+        permissive_context(tmp_path),
+        [(command, "CMD"), ("missing", "PTH")],
+    )
     assert result.startswith(f"Overall: failure (exit {status})")
-    result = _invoke(tmp_path, [(command, "CMD"), ("missing*", "PTH")])
+    result = _invoke(
+        permissive_context(tmp_path),
+        [(command, "CMD"), ("missing*", "PTH")],
+    )
     assert "Source pattern has no matches" in result
 
 
 @pytest.mark.parametrize("root", ["-name", "!", "("])
 def test_find_pth_cannot_become_an_expression(tmp_path: Path, root) -> None:
     (tmp_path / root).touch()
-    result = _invoke(tmp_path, [("find", "CMD"), (root, "PTH")])
+    result = _invoke(permissive_context(tmp_path), [("find", "CMD"), (root, "PTH")])
     assert result.startswith("Overall: success")
     assert f"./{root}" in result
 
@@ -259,10 +295,13 @@ def test_find_newermt_selects_newer_files(tmp_path, timestamp):
         path = tmp_path / name
         path.touch()
         os.utime(path, (modified, modified))
-    result = _invoke(tmp_path, [
-        ("find", "CMD"), ("-type", "FLG"), ("f", "ARG"),
-        ("-newermt", "FLG"), (timestamp, "ARG"),
-    ])
+    result = _invoke(
+        permissive_context(tmp_path),
+        [
+            ("find", "CMD"), ("-type", "FLG"), ("f", "ARG"),
+            ("-newermt", "FLG"), (timestamp, "ARG"),
+        ],
+    )
     assert "\n./newer\n" in result and "./older" not in result
 
 

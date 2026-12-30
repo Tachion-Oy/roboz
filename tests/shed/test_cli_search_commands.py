@@ -8,11 +8,14 @@ from pathlib import Path
 
 import pytest
 
+from filesystem_support import permissive_context
 from roboz.models import render_content
 from roboz import Agent, runtime
 from roboz.llm import MockLLMEndpoint
 from roboz.models import Role, Str
 from roboz.runtime import EventPipe
+from roboz.shed.sandbox import PermissionPolicy
+from roboz.shed.tools import FilesystemContext
 from roboz.shed.models import ActionVerdict, Operation, PermissionRule
 from roboz.shed.tools.cli_commands import (
     FileCommand,
@@ -24,12 +27,8 @@ from roboz.shed.tools.cli_commands.contracts import CommandExecution
 from roboz.tools import stop
 
 
-def _invoke(base: Path, tokens: list, **policy) -> str:
-    tools = get_run_file_command(
-        base=base,
-        default_verdict=policy.pop("default_verdict", ActionVerdict.allow),
-        **policy,
-    )
+def _invoke(ctx: FilesystemContext, tokens: list) -> str:
+    tools = get_run_file_command(ctx)
     agent = Agent(
         name="search_test",
         system_prompt="Search the requested inputs.",
@@ -93,7 +92,8 @@ def test_search_output_and_status_match_native(
         capture_output=True,
     )
     result = _invoke(
-        tmp_path, [(command, "CMD"), *options, (pattern, "ARG"), ("source", "PTH")]
+        permissive_context(tmp_path),
+        [(command, "CMD"), *options, (pattern, "ARG"), ("source", "PTH")],
     )
     status = "success" if native.returncode == 0 else "failure"
     assert result.startswith(f"Overall: {status} (exit {native.returncode})")
@@ -115,7 +115,7 @@ def test_recursive_search_matches_native(tmp_path: Path, command, flags) -> None
         check=True,
     )
     result = _invoke(
-        tmp_path,
+        permissive_context(tmp_path),
         [
             (command, "CMD"),
             *((f, "FLG") for f in flags),
@@ -211,7 +211,7 @@ def test_rg_honors_ancestor_and_nested_ignores_in_native_search(
     (tmp_path / "src/sub/private").write_text("hidden needle\n")
     (tmp_path / "src/visible").write_text("needle\n")
     result = _invoke(
-        tmp_path,
+        permissive_context(tmp_path),
         [("rg", "CMD"), ("needle", "ARG"), ("src", "PTH")],
     )
     assert result.startswith("Overall: success")
@@ -223,7 +223,10 @@ def test_rg_ignore_named_directory_does_not_block_search(tmp_path: Path) -> None
     (tmp_path / "src/.ignore").mkdir(parents=True)
     (tmp_path / "src/.ignore/nested").write_text("hidden needle\n")
     (tmp_path / "src/visible").write_text("needle\n")
-    result = _invoke(tmp_path, [("rg", "CMD"), ("needle", "ARG"), ("src", "PTH")])
+    result = _invoke(
+        permissive_context(tmp_path),
+        [("rg", "CMD"), ("needle", "ARG"), ("src", "PTH")],
+    )
     assert result.startswith("Overall: success")
     assert "visible:needle" in result
     assert "hidden needle" not in result
@@ -239,14 +242,19 @@ def test_rg_explicit_files_globs_and_unrestricted_search_require_selected_read(
     (tmp_path / "src/.ignore").write_text("ignored\n")
     (tmp_path / "src/ignored").write_text("needle\n")
     result = _invoke(
-        tmp_path,
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                deny=(PermissionRule(pattern="src/ignored", operations={Operation.READ}),),
+            )
+        ),
         [
             ("rg", "CMD"),
             *((flag, "FLG") for flag in flags),
             ("needle", "ARG"),
             (target, "PTH"),
         ],
-        deny_rules=[PermissionRule(pattern="src/ignored", operations={Operation.READ})],
     )
     assert f"Denied {Operation.READ}" in result
     assert "needle\n" not in result
@@ -279,11 +287,16 @@ def test_rg_denied_candidate_or_ignore_file_prevents_execution_and_approvals(
     monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setattr(runtime, "interact_with_user", approve)
     result = _invoke(
-        tmp_path,
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                deny=(PermissionRule(pattern=denied, operations={Operation.READ}),),
+                ask=(PermissionRule(pattern="src/**", operations={Operation.READ}),),
+            ),
+            pipe=EventPipe(),
+        ),
         [("rg", "CMD"), ("needle", "ARG"), ("src", "PTH")],
-        deny_rules=[PermissionRule(pattern=denied, operations={Operation.READ})],
-        ask_rules=[PermissionRule(pattern="src/**", operations={Operation.READ})],
-        pipe=EventPipe(),
     )
     assert f"Denied {Operation.READ}" in result
     assert calls == []
@@ -296,9 +309,7 @@ def test_rg_preserves_pipe_bytes_through_serialized_continuation(
     (tmp_path / "src").mkdir()
     (tmp_path / "src/file").write_bytes(b"other\n")
     (tmp_path / "source").write_bytes(b"needle\r\n")
-    entry, guard, execute, continuation = get_run_file_command(
-        base=tmp_path, default_verdict=ActionVerdict.allow
-    )
+    entry, guard, execute, continuation = get_run_file_command(permissive_context(tmp_path))
     request = FileCommand(
         value=[
             ("cat", "CMD"),
@@ -344,10 +355,15 @@ def test_rg_deduplicates_ignore_file_approval_across_operands(
 
     monkeypatch.setattr(runtime, "interact_with_user", approve)
     result = _invoke(
-        tmp_path,
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                ask=(PermissionRule(pattern="src/.ignore", operations={Operation.READ}),),
+            ),
+            pipe=EventPipe(),
+        ),
         [("rg", "CMD"), ("needle", "ARG"), ("src", "PTH"), ("src/.ignore", "PTH")],
-        ask_rules=[PermissionRule(pattern="src/.ignore", operations={Operation.READ})],
-        pipe=EventPipe(),
     )
     assert len(prompts) == 1
     assert result.startswith("Overall: success") is (reply == "yes")
@@ -359,7 +375,10 @@ def test_rg_ignores_ambient_command_configuration(tmp_path: Path, monkeypatch) -
     monkeypatch.setenv("RIPGREP_CONFIG_PATH", str(config))
     (tmp_path / "src").mkdir()
     (tmp_path / "src/source").write_text("needle\n")
-    result = _invoke(tmp_path, [("rg", "CMD"), ("needle", "ARG"), ("src", "PTH")])
+    result = _invoke(
+        permissive_context(tmp_path),
+        [("rg", "CMD"), ("needle", "ARG"), ("src", "PTH")],
+    )
     assert "source:needle" in result
 
 
@@ -370,7 +389,7 @@ def test_search_stdin_requires_no_filesystem_permissions(
     tmp_path: Path, command, flags
 ) -> None:
     result = _invoke(
-        tmp_path,
+        FilesystemContext(PermissionPolicy(base=tmp_path)),
         [
             ("tee", "CMD"),
             ("needle\nother\n", "ARG"),
@@ -380,7 +399,6 @@ def test_search_stdin_requires_no_filesystem_permissions(
             ("needle", "ARG"),
             ("-", "ARG"),
         ],
-        default_verdict=ActionVerdict.deny,
     )
     assert result.startswith("Overall: success")
     assert "\nneedle\n" in result
@@ -389,7 +407,10 @@ def test_search_stdin_requires_no_filesystem_permissions(
 
 def test_grep_recursive_without_paths_searches_base(tmp_path: Path) -> None:
     (tmp_path / "source").write_text("needle\n")
-    result = _invoke(tmp_path, [("grep", "CMD"), ("-r", "FLG"), ("needle", "ARG")])
+    result = _invoke(
+        permissive_context(tmp_path),
+        [("grep", "CMD"), ("-r", "FLG"), ("needle", "ARG")],
+    )
     assert "source:needle" in result
 
 
@@ -406,7 +427,7 @@ def test_recursive_search_skips_native_excluded_entries(
         os.mkfifo(tmp_path / "src/pipe")
     (tmp_path / "src/source").write_text("needle\n")
     result = _invoke(
-        tmp_path,
+        permissive_context(tmp_path),
         [
             (command, "CMD"),
             *((f, "FLG") for f in flags),
@@ -424,7 +445,7 @@ def test_search_rejects_selected_hardlinks(tmp_path: Path, command, flags) -> No
     (tmp_path / "source").write_text("needle\n")
     (tmp_path / "src/link").hardlink_to(tmp_path / "source")
     result = _invoke(
-        tmp_path,
+        permissive_context(tmp_path),
         [
             (command, "CMD"),
             *((f, "FLG") for f in flags),
@@ -468,7 +489,7 @@ def test_search_invalid_arguments_leave_no_payload(
 def test_no_matches_in_empty_tree_select_native_fallback(tmp_path: Path) -> None:
     (tmp_path / "empty").mkdir()
     result = _invoke(
-        tmp_path,
+        permissive_context(tmp_path),
         [
             ("rg", "CMD"),
             ("needle", "ARG"),
@@ -506,7 +527,7 @@ def test_rg_filters_match_native_selection(tmp_path: Path, flag, expected) -> No
         (tmp_path / "src" / name).write_text("needle\n")
     flags = [(flag, "FLG")] if flag else []
     result = _invoke(
-        tmp_path,
+        permissive_context(tmp_path),
         [("rg", "CMD"), *flags, ("-l", "FLG"), ("needle", "ARG"), ("src", "PTH")],
     )
     body = result.split("\n", 2)[2].rsplit("\n--- end:", 1)[0]
@@ -519,7 +540,8 @@ def test_rg_search_keeps_newlines_in_filenames(tmp_path: Path) -> None:
     (tmp_path / "src").mkdir()
     (tmp_path / "src/line\nbreak").write_text("needle\n")
     result = _invoke(
-        tmp_path, [("rg", "CMD"), ("-I", "FLG"), ("needle", "ARG"), ("src", "PTH")]
+        permissive_context(tmp_path),
+        [("rg", "CMD"), ("-I", "FLG"), ("needle", "ARG"), ("src", "PTH")],
     )
     assert result.startswith("Overall: success")
     assert "\nneedle\n" in result
@@ -527,9 +549,12 @@ def test_rg_search_keeps_newlines_in_filenames(tmp_path: Path) -> None:
 
 def test_grep_combines_line_numbers_and_extended_regex(tmp_path):
     (tmp_path / "source").write_text("first\nfixme\n")
-    result = _invoke(tmp_path, [
-        ("grep", "CMD"), ("-nE", "FLG"), ("todo|fixme", "ARG"), ("source", "PTH"),
-    ])
+    result = _invoke(
+        permissive_context(tmp_path),
+        [
+            ("grep", "CMD"), ("-nE", "FLG"), ("todo|fixme", "ARG"), ("source", "PTH"),
+        ],
+    )
     assert "\n2:fixme\n" in result
 
 
@@ -538,11 +563,14 @@ def test_rg_limits_previews_with_literal_glob(tmp_path, glob_flag, limit_flag):
     (tmp_path / "src").mkdir()
     (tmp_path / "src/a.md").write_text("TODO " + "x" * 1000 + "\n")
     (tmp_path / "src/b.txt").write_text("TODO\n")
-    result = _invoke(tmp_path, [
-        ("rg", "CMD"), ("-ni", "FLG"), (glob_flag, "FLG"), ("*.[m]d", "ARG"),
-        (limit_flag, "FLG"), ("12", "ARG"), ("--max-columns-preview", "FLG"),
-        ("todo", "ARG"), ("src", "PTH"),
-    ])
+    result = _invoke(
+        permissive_context(tmp_path),
+        [
+            ("rg", "CMD"), ("-ni", "FLG"), (glob_flag, "FLG"), ("*.[m]d", "ARG"),
+            (limit_flag, "FLG"), ("12", "ARG"), ("--max-columns-preview", "FLG"),
+            ("todo", "ARG"), ("src", "PTH"),
+        ],
+    )
     assert "a.md:1:TODO xxxxxxx" in result
     assert "xxxxxxxx" not in result and "b.txt" not in result
 
@@ -553,9 +581,18 @@ def test_rg_glob_does_not_narrow_permission_checks(tmp_path, denied):
     (tmp_path / ".ignore").write_text("ignored.txt\n")
     (tmp_path / "src/ignored.txt").write_text("hidden needle\n")
     (tmp_path / "src/visible.md").write_text("public needle\n")
-    result = _invoke(tmp_path, [
-        ("rg", "CMD"), ("-g", "FLG"), ("*.md", "ARG"), ("needle", "ARG"), ("src", "PTH"),
-    ], deny_rules=[PermissionRule(denied, {Operation.READ})])
+    result = _invoke(
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                deny=(PermissionRule(denied, {Operation.READ}),),
+            )
+        ),
+        [
+            ("rg", "CMD"), ("-g", "FLG"), ("*.md", "ARG"), ("needle", "ARG"), ("src", "PTH"),
+        ],
+    )
     assert f"Denied {Operation.READ}" in result
     assert "public needle" not in result
 

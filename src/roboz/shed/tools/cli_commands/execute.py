@@ -49,7 +49,7 @@ def _run_command(
 ) -> subprocess.CompletedProcess[bytes]:
     """Run with pipe bytes or UTF-8 inline text and map expected launch failures."""
     if ready.command_name == "trash":
-        return execute_trash(ready, ctx.tool_data_dir)
+        return execute_trash(ready, ctx.permissions.tool_data_dir)
     binding = ctx.commands.binding_for(ready.command_name)
     try:
         executable = binding.require()

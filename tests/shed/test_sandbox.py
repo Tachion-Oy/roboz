@@ -372,7 +372,7 @@ def test_policy_denies_escape_and_symlink_target(tmp_path: Path, project_scoped)
     if project_scoped:
         sandbox.configure_scope("research")
     policy = sandbox.permissions() if project_scoped else PermissionPolicy.local(root)
-    entry, guard, execute = get_apply_patch(**policy.tool_options(runtime.EventPipe()))
+    entry, guard, execute = get_apply_patch(FilesystemContext(policy, runtime.EventPipe()))
     for path in [outside, root / ".." / "outside.txt", root / "link.txt"]:
         prepared = entry(
             ApplyPatch(path=str(path), old_string="", new_string="changed"), []

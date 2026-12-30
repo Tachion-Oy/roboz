@@ -9,12 +9,15 @@ from pathlib import Path
 
 import pytest
 
+from filesystem_support import permissive_context
 from roboz.models import render_content
 from roboz import Agent, runtime
 from roboz.exceptions import UserInputUnavailableError
 from roboz.llm import MockLLMEndpoint
 from roboz.models import Role, Str
 from roboz.runtime import EventPipe
+from roboz.shed.sandbox import PermissionPolicy
+from roboz.shed.tools import FilesystemContext
 from roboz.shed.models import ActionVerdict, GuardDenyReason, Operation, PermissionRule
 from roboz.shed.tools.cli_commands import FileCommand, get_run_file_command
 from roboz.shed.tools.cli_commands import paths
@@ -22,12 +25,8 @@ from roboz.shed.tools.cli_commands.command import resolve_command
 from roboz.tools import stop
 
 
-def _invoke(base: Path, tokens: list, **policy) -> str:
-    tools = get_run_file_command(
-        base=base,
-        default_verdict=policy.pop("default_verdict", ActionVerdict.allow),
-        **policy,
-    )
+def _invoke(ctx: FilesystemContext, tokens: list) -> str:
+    tools = get_run_file_command(ctx)
     agent = Agent(
         name="diff_delete_test",
         system_prompt="Compare or delete the requested files.",
@@ -73,9 +72,12 @@ def test_diff_output_and_status_match_native(tmp_path: Path, flags, second) -> N
     a.write_text("same\n")
     b.write_text(second)
     native = subprocess.run(["diff", *flags, str(a), str(b)], capture_output=True)
-    result = _invoke(tmp_path, [
-        ("diff", "CMD"), *((flag, "FLG") for flag in flags), ("a", "PTH"), ("b", "PTH")
-    ])
+    result = _invoke(
+        permissive_context(tmp_path),
+        [
+            ("diff", "CMD"), *((flag, "FLG") for flag in flags), ("a", "PTH"), ("b", "PTH")
+        ],
+    )
     status = "success" if native.returncode == 0 else "failure"
     assert result.startswith(f"Overall: {status} (exit {native.returncode})")
     if native.stdout:
@@ -126,11 +128,14 @@ def test_diff_reuses_reader_restrictions(tmp_path: Path, kind) -> None:
 def test_diff_status_controls_chaining(tmp_path: Path, identical) -> None:
     (tmp_path / "a").write_text("a\n")
     (tmp_path / "b").write_text("a\n" if identical else "b\n")
-    result = _invoke(tmp_path, [
-        ("diff", "CMD"), ("a", "PTH"), ("b", "PTH"), ("&&", "CTL"),
-        ("touch", "CMD"), ("equal", "PTH"), ("||", "CTL"),
-        ("touch", "CMD"), ("different", "PTH"),
-    ])
+    result = _invoke(
+        permissive_context(tmp_path),
+        [
+            ("diff", "CMD"), ("a", "PTH"), ("b", "PTH"), ("&&", "CTL"),
+            ("touch", "CMD"), ("equal", "PTH"), ("||", "CTL"),
+            ("touch", "CMD"), ("different", "PTH"),
+        ],
+    )
     assert result.startswith("Overall: success")
     assert (tmp_path / "equal").exists() is identical
     assert (tmp_path / "different").exists() is not identical
@@ -157,7 +162,7 @@ def test_invalid_syntax_never_launches(tmp_path: Path, monkeypatch, tokens) -> N
         pytest.fail("Invalid command launched a process")
 
     monkeypatch.setattr(subprocess, "run", unexpected)
-    assert _invoke(tmp_path, tokens).startswith("Overall: failure (exit 1)")
+    assert _invoke(permissive_context(tmp_path), tokens).startswith("Overall: failure (exit 1)")
 
 
 @pytest.fixture
@@ -184,9 +189,14 @@ def test_rm_recursively_removes_all_entry_types_without_following_links(
     with socket.socket(socket.AF_UNIX) as listener:
         listener.bind(str(tree / "socket"))
         result = _invoke(
-            tmp_path, [("rm", "CMD"), (recursive_flag, "FLG"), ("tree", "PTH")], pipe=allow_rm,
-            default_verdict=ActionVerdict.deny,
-            allow_rules=[PermissionRule(pattern="tree/**", operations={Operation.DELETE})],
+            FilesystemContext(
+                PermissionPolicy(
+                    base=tmp_path,
+                    allow=(PermissionRule(pattern="tree/**", operations={Operation.DELETE}),),
+                ),
+                pipe=allow_rm,
+            ),
+            [("rm", "CMD"), (recursive_flag, "FLG"), ("tree", "PTH")],
         )
     assert result.startswith("Overall: success")
     assert not tree.exists()
@@ -205,9 +215,14 @@ def test_rm_globs_select_terminal_links_including_dangling_links(
     (tmp_path / "links/directory").symlink_to(tmp_path / "outside", target_is_directory=True)
     (tmp_path / "links/file").symlink_to(tmp_path / "outside/keep")
     result = _invoke(
-        tmp_path, [("rm", "CMD"), (pattern, "PTH")], pipe=allow_rm,
-        default_verdict=ActionVerdict.deny,
-        allow_rules=[PermissionRule(pattern="links/*", operations={Operation.DELETE})],
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                allow=(PermissionRule(pattern="links/*", operations={Operation.DELETE}),),
+            ),
+            pipe=allow_rm,
+        ),
+        [("rm", "CMD"), (pattern, "PTH")],
     )
     assert result.startswith("Overall: success")
     assert not (tmp_path / "links/dangling").is_symlink()
@@ -222,7 +237,10 @@ def test_symlink_parent_paths_prevent_every_deletion(tmp_path: Path, operand) ->
     (tmp_path / "outside").mkdir()
     (tmp_path / "outside/file").touch()
     (tmp_path / "link").symlink_to(tmp_path / "outside", target_is_directory=True)
-    result = _invoke(tmp_path, [*_delete_tokens("rm"), ("safe", "PTH"), (operand, "PTH")])
+    result = _invoke(
+        permissive_context(tmp_path),
+        [*_delete_tokens("rm"), ("safe", "PTH"), (operand, "PTH")],
+    )
     assert result.startswith("Overall: failure")
     assert (tmp_path / "safe").exists()
     assert (tmp_path / "outside/file").exists()
@@ -239,7 +257,7 @@ def test_rm_preserves_meaningful_path_suffixes(tmp_path: Path, operand, exit_cod
     tokens = [("rm", "CMD"), ("-r", "FLG"), (operand, "PTH")]
     resolved = _resolve(tmp_path, tokens)
     assert resolved.original_input.ready.argv[-1] == str(tmp_path) + "/" + operand
-    result = _invoke(tmp_path, tokens, pipe=allow_rm)
+    result = _invoke(permissive_context(tmp_path, pipe=allow_rm), tokens)
     assert f"(exit {exit_code})" in result.splitlines()[0]
     assert (tmp_path / "tree").exists() is not removed
     assert (tmp_path / "file").exists()
@@ -257,9 +275,12 @@ def test_rm_native_missing_no_operand_and_nonrecursive_behavior(
     for name in ("file", "--force", "-"):
         (tmp_path / name).touch()
     (tmp_path / "directory").mkdir()
-    result = _invoke(tmp_path, [
-        ("rm", "CMD"), *((f, "FLG") for f in flags), *((p, "PTH") for p in operands)
-    ], pipe=allow_rm)
+    result = _invoke(
+        permissive_context(tmp_path, pipe=allow_rm),
+        [
+            ("rm", "CMD"), *((f, "FLG") for f in flags), *((p, "PTH") for p in operands)
+        ],
+    )
     assert result.count("Permission prompt: Permanently delete") == 1
     assert f"(exit {exit_code})" in result.splitlines()[0]
     assert (tmp_path / "file").exists() is ("file" not in operands)
@@ -279,12 +300,15 @@ def test_only_reached_rm_commands_require_fresh_approval(tmp_path, monkeypatch):
         return Str(value=next(replies))
 
     monkeypatch.setattr(runtime, "interact_with_user", answer)
-    result = _invoke(tmp_path, [
-        ("rm", "CMD"), ("*.old", "PTH"), ("extra", "PTH"),
-        ("||", "CTL"), ("rm", "CMD"), ("keep", "PTH"),
-        (";", "CTL"), ("cat", "CMD"), ("keep", "PTH"),
-        (";", "CTL"), ("rm", "CMD"), ("-rf", "FLG"), ("keep", "PTH"),
-    ], pipe=EventPipe())
+    result = _invoke(
+        permissive_context(tmp_path, pipe=EventPipe()),
+        [
+            ("rm", "CMD"), ("*.old", "PTH"), ("extra", "PTH"),
+            ("||", "CTL"), ("rm", "CMD"), ("keep", "PTH"),
+            (";", "CTL"), ("cat", "CMD"), ("keep", "PTH"),
+            (";", "CTL"), ("rm", "CMD"), ("-rf", "FLG"), ("keep", "PTH"),
+        ],
+    )
     assert len(prompts) == 2
     assert all(name in prompts[0] for name in ("a.old", "b.old", "extra"))
     assert "keep" in prompts[1] and "cannot be undone" in prompts[1]
@@ -301,9 +325,7 @@ def test_declined_rm_reports_one_command_denial(tmp_path, monkeypatch, targets):
         return Str(value="no")
 
     monkeypatch.setattr(runtime, "interact_with_user", decline)
-    entry, guard, _, _ = get_run_file_command(
-        base=tmp_path, default_verdict=ActionVerdict.allow, pipe=EventPipe()
-    )
+    entry, guard, _, _ = get_run_file_command(permissive_context(tmp_path, pipe=EventPipe()))
     command = FileCommand(value=[("rm", "CMD"), ("-f", "FLG"), *((p, "PTH") for p in targets)])
     resolved = entry(command, [])
     assert resolved.command_approval.operation == Operation.EXECUTE
@@ -338,8 +360,8 @@ def test_rm_force_requires_explicit_consent(tmp_path, monkeypatch, reply):
 
     monkeypatch.setattr(runtime, "interact_with_user", answer)
     result = _invoke(
-        tmp_path, [("rm", "CMD"), ("-f", "FLG"), ("keep", "PTH")],
-        pipe=None if reply == "no pipe" else pipe,
+        permissive_context(tmp_path, pipe=None if reply == "no pipe" else pipe),
+        [("rm", "CMD"), ("-f", "FLG"), ("keep", "PTH")],
     )
     assert result.startswith("Overall: failure")
     assert target.exists()
@@ -362,13 +384,23 @@ def test_deletion_permissions_and_approvals_complete_before_one_launch(
 
     monkeypatch.setattr(runtime, "interact_with_user", approve)
     result = _invoke(
-        tmp_path, [*_delete_tokens(command), ("tree", "PTH")], tool_data_dir=data,
-        default_verdict=ActionVerdict.deny,
-        allow_rules=[PermissionRule(pattern="tree/**", operations={Operation.DELETE})],
-        deny_rules=[PermissionRule(pattern="tree/.hidden/file", operations={Operation.DELETE})]
-        if decision == "deny" else [],
-        ask_rules=[PermissionRule(pattern="tree/**", operations={Operation.DELETE})],
-        pipe=EventPipe(),
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                tool_data_dir=data,
+                allow=(PermissionRule(pattern="tree/**", operations={Operation.DELETE}),),
+                deny=(
+                    PermissionRule(
+                        pattern="tree/.hidden/file", operations={Operation.DELETE}
+                    ),
+                )
+                if decision == "deny"
+                else (),
+                ask=(PermissionRule(pattern="tree/**", operations={Operation.DELETE}),),
+            ),
+            pipe=EventPipe(),
+        ),
+        [*_delete_tokens(command), ("tree", "PTH")],
     )
     assert result.startswith("Overall: success") is (decision == "approve")
     assert len(prompts) == {"deny": 0, "decline": 1, "approve": 1 if command == "rm" else 3}[decision]
@@ -393,9 +425,19 @@ def test_denied_descendant_prevents_actual_deletion(
 
     monkeypatch.setattr(subprocess, "run", unexpected)
     result = _invoke(
-        tmp_path, [*_delete_tokens(command), *((p, "PTH") for p in operands)],
-        tool_data_dir=tmp_path / "tool-data",
-        deny_rules=[PermissionRule(pattern="tree/.hidden/keep", operations={Operation.DELETE})],
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                tool_data_dir=tmp_path / "tool-data",
+                deny=(
+                    PermissionRule(
+                        pattern="tree/.hidden/keep", operations={Operation.DELETE}
+                    ),
+                ),
+            )
+        ),
+        [*_delete_tokens(command), *((p, "PTH") for p in operands)],
     )
     assert result.startswith("Overall: failure")
     assert (tmp_path / "first").exists()
@@ -406,8 +448,14 @@ def test_force_does_not_bypass_missing_target_policy_or_unmatched_glob(tmp_path:
     (tmp_path / "safe").touch()
     for operand in ("missing", "missing*"):
         result = _invoke(
-            tmp_path, [("rm", "CMD"), ("-f", "FLG"), ("safe", "PTH"), (operand, "PTH")],
-            deny_rules=[PermissionRule(pattern="missing", operations={Operation.DELETE})],
+            FilesystemContext(
+                PermissionPolicy(
+                    base=tmp_path,
+                    default_verdict=ActionVerdict.allow,
+                    deny=(PermissionRule(pattern="missing", operations={Operation.DELETE}),),
+                )
+            ),
+            [("rm", "CMD"), ("-f", "FLG"), ("safe", "PTH"), (operand, "PTH")],
         )
         assert result.startswith("Overall: failure")
         assert (tmp_path / "safe").exists()
@@ -446,7 +494,10 @@ def test_deletion_deadline_covers_all_operands_and_glob_expansion(
     monkeypatch.setattr(paths, "scandir", slow_scandir)
     monkeypatch.setattr(subprocess, "run", unexpected)
     operands = ["**/*"] if glob else ["first", "second"]
-    result = _invoke(tmp_path, [*_delete_tokens(command), *((p, "PTH") for p in operands)])
+    result = _invoke(
+        permissive_context(tmp_path),
+        [*_delete_tokens(command), *((p, "PTH") for p in operands)],
+    )
     assert "Deletion preparation timed out after 60 seconds" in result
     assert len(enumerated) == 2
     assert (tmp_path / "first/a").exists() and (tmp_path / "second/b").exists()
@@ -463,10 +514,17 @@ def test_trash_preserves_repeated_trees_and_terminal_links(tmp_path):
         (entries / "file name").write_text(content)
         (entries / "link").symlink_to(target)
         (entries / "dangling").symlink_to(tmp_path / "missing")
-        result = _invoke(tmp_path, [
-            ("trash", "CMD"), ("entries/*", "PTH"), ("&&", "CTL"),
-            ("touch", "CMD"), ("done", "PTH"),
-        ], tool_data_dir=data)
+        result = _invoke(
+            FilesystemContext(
+                PermissionPolicy(
+                    base=tmp_path, default_verdict=ActionVerdict.allow, tool_data_dir=data
+                )
+            ),
+            [
+                ("trash", "CMD"), ("entries/*", "PTH"), ("&&", "CTL"),
+                ("touch", "CMD"), ("done", "PTH"),
+            ],
+        )
         assert "Moved 4 entries" in result and (tmp_path / "done").exists()
         assert list(entries.iterdir()) == []
 

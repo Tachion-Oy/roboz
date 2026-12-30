@@ -5,23 +5,24 @@ from pathlib import Path
 
 import pytest
 
+from filesystem_support import permissive_context
 from roboz import Agent
 from roboz.llm import MockLLMEndpoint
 from roboz.models import Role, render_content
+from roboz.shed.sandbox import PermissionPolicy
+from roboz.shed.tools import FilesystemContext
 from roboz.shed.models import ActionVerdict, Operation, PermissionRule
 from roboz.shed.tools.cli_commands import FileCommand, Token, get_run_file_command
 from roboz.shed.tools.cli_commands.command import resolve_command
 from roboz.tools import stop
 
 
-def _run(tmp_path: Path, tokens: list[Token], **policy) -> str:
+def _run(ctx: FilesystemContext, tokens: list[Token]) -> str:
     agent = Agent(
         name="sed_test",
         system_prompt="Edit the requested files.",
         tools=[
-            *get_run_file_command(
-                base=tmp_path, default_verdict=ActionVerdict.allow, **policy
-            ),
+            *get_run_file_command(ctx),
             stop,
         ],
         agent_endpoint=MockLLMEndpoint(
@@ -60,7 +61,7 @@ def test_sed_prints_a_line_range_with_read_permission_only(tmp_path, notes, flag
         (Operation.READ, notes)
     ]
     assert resolved.original_input.ready.argv[:2] == ["sed", "--sandbox"]
-    result = _run(tmp_path, tokens)
+    result = _run(permissive_context(tmp_path), tokens)
     assert result.startswith("Overall: success (exit 0)")
     assert "\ntwo\nthree\n--- end:" in result
     assert notes.read_text() == "one\ntwo\nthree\nfour\n"
@@ -70,7 +71,10 @@ def test_sed_edits_piped_input_without_file_permissions(tmp_path, notes) -> None
     tokens = [("sed", "CMD"), ("--regexp-extended", "FLG"), ("s/(o)/\\1\\1/", "ARG")]
     resolved = resolve_command(tmp_path)(FileCommand(value=tokens), [])
     assert resolved.items == []
-    result = _run(tmp_path, [("head", "CMD"), ("notes", "PTH"), ("|", "CTL"), *tokens])
+    result = _run(
+        permissive_context(tmp_path),
+        [("head", "CMD"), ("notes", "PTH"), ("|", "CTL"), *tokens],
+    )
     assert "\noone\ntwoo\nthree\nfoour\n--- end:" in result
 
 
@@ -82,7 +86,7 @@ def test_sed_in_place_rewrites_the_file_and_prints_nothing(tmp_path, notes) -> N
         (Operation.CREATE, notes),
         (Operation.DELETE, notes),
     ]
-    result = _run(tmp_path, tokens)
+    result = _run(permissive_context(tmp_path), tokens)
     assert result.startswith("Overall: success (exit 0)")
     assert "Command completed with no output" in result
     assert notes.read_text() == "one\n4\n"
@@ -93,9 +97,14 @@ def test_sed_in_place_is_denied_without_write_permission(
     tmp_path, notes, operation
 ) -> None:
     result = _run(
-        tmp_path,
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                deny=(PermissionRule("notes", {operation}),),
+            )
+        ),
         [("sed", "CMD"), ("--in-place", "FLG"), ("d", "ARG"), ("notes", "PTH")],
-        deny_rules=[PermissionRule("notes", {operation})],
     )
     assert result.startswith("Overall: failure")
     assert notes.read_text() == "one\ntwo\nthree\nfour\n"
@@ -120,7 +129,10 @@ def test_sandbox_rejects_scripts_that_run_programs_or_touch_other_files(
 ) -> None:
     (tmp_path / "other").write_text("secret\n")
     flags: list[Token] = [("-i", "FLG")] if in_place else []
-    result = _run(tmp_path, [("sed", "CMD"), *flags, (script, "ARG"), ("notes", "PTH")])
+    result = _run(
+        permissive_context(tmp_path),
+        [("sed", "CMD"), *flags, (script, "ARG"), ("notes", "PTH")],
+    )
     assert result.startswith("Overall: failure")
     assert "commands disabled in sandbox mode" in result
     assert "secret" not in result

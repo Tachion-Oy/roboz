@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from roboz.shed.sandbox import PermissionPolicy
 from roboz.shed.tools import (
     CompactionContext,
     ConsolidateMemoryContext,
@@ -46,7 +47,7 @@ def _endpoint():
     )
 
 
-def test_command_context_reports_exact_resources_without_resolving_them():
+def test_command_context_reports_exact_resources_without_resolving_them(tmp_path):
     class Unresolved(ExecutableDependency):
         def resolve(self):
             pytest.fail("inspection resolved an executable")
@@ -54,7 +55,9 @@ def test_command_context_reports_exact_resources_without_resolving_them():
     resource = Unresolved("unavailable-program")
     catalog = ExecutableCommandCatalog({resource.executable: resource})
     context = FileCommandExecutionContext(
-        commands=catalog, truncation=default_cli_truncation()
+        permissions=PermissionPolicy(base=tmp_path),
+        commands=catalog,
+        truncation=default_cli_truncation(),
     )
     bound = execute_file_command(context)
     assert bound.external_dependencies() == (resource,)

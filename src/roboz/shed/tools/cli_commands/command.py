@@ -4,20 +4,16 @@ from pathlib import Path
 
 from roboz.models import Message
 from roboz.models.truncation import TruncationSpec
-from roboz.runtime import EventPipe
 from roboz.shed.identifiers import (
     FILESYSTEM_SKILL_NAME,
     CONTINUE_FILE_COMMAND_TOOL_NAME,
     RUN_FILE_COMMAND_TOOL_NAME,
 )
-from roboz.shed.sandbox import PermissionPolicy
 from roboz.shed.models import (
-    ActionVerdict,
     CommandReady,
     GuardFileSingle,
     GuardFilesResult,
     Operation,
-    PermissionRule,
 )
 from roboz.shed.tools.contexts import FileCommandExecutionContext, FilesystemContext
 from roboz.shed.tools.guard import build_guarded_tool_chain, guard_resolved
@@ -107,42 +103,21 @@ def _prepare_step(
 
 
 def get_run_file_command(
+    ctx: FilesystemContext,
     *,
-    base: Path,
-    default_verdict: ActionVerdict,
-    deny_rules: list[PermissionRule] | None = None,
-    allow_rules: list[PermissionRule] | None = None,
-    ask_rules: list[PermissionRule] | None = None,
-    takes_precedence: ActionVerdict = ActionVerdict.deny,
     execute_cli_truncation: TruncationSpec = default_cli_truncation(),
-    pipe: EventPipe | None = None,
-    tool_data_dir: Path | None = None,
     cli_skill_name: str = FILESYSTEM_SKILL_NAME,
 ) -> list[Tool]:
     """Build the guarded file-command resolve -> guard -> execute chain.
 
-    Supply an absolute base and allow/deny/ask rules. Patterns match literal POSIX
-    names, preserving spaces and backslashes. Only the entry tool is exposed to
-    the agent; permission checks and execution are automatic chained steps.
-    For a complete instruction-and-tool bundle, use
-    roboz.shed.skills.filesystem_skill(ctx) in the agent's skills
-    instead of registering this chain separately. Filesystem binds that skill
-    automatically. The retained cli_skill_name argument names the guidance
-    referenced in this standalone tool's description.
-    These guards do not provide an OS sandbox or
-    protection against concurrent filesystem changes.
+    Resolve paths from the policy base and check each reached command against
+    that policy. Only the entry tool is exposed to the agent. Use cli_skill_name
+    to name the guidance in its description. For instructions and all file
+    tools together, use filesystem_skill(ctx).
+    These guards do not protect against concurrent filesystem changes.
     """
-    permissions = PermissionPolicy(
-        base=base,
-        default_verdict=default_verdict,
-        takes_precedence=takes_precedence,
-        allow=tuple(allow_rules or ()),
-        deny=tuple(deny_rules or ()),
-        ask=tuple(ask_rules or ()),
-        tool_data_dir=tool_data_dir,
-    )
-    ctx = FilesystemContext(permissions=permissions, pipe=pipe)
-    entry = resolve_command(permissions.base)
+    base = ctx.permissions.base
+    entry = resolve_command(base)
     entry = entry.copy(
         name=RUN_FILE_COMMAND_TOOL_NAME,
         description=f"{entry.description}\nRead the `{cli_skill_name}` skill for syntax, commands, and chaining examples.",
@@ -152,14 +127,14 @@ def get_run_file_command(
         guard=guard_file_command(ctx),
         execute=execute_file_command(
             FileCommandExecutionContext(
+                permissions=ctx.permissions,
                 truncation=execute_cli_truncation,
                 commands=ExecutableCommandCatalog.from_names(
                     name for name in COMMANDS if name != "trash"
                 ),
-                tool_data_dir=tool_data_dir,
             )
         ),
-        continuation=continue_file_command(permissions.base).copy(
+        continuation=continue_file_command(base).copy(
             name=CONTINUE_FILE_COMMAND_TOOL_NAME,
             chain_condition=lambda output: isinstance(output, CommandExecution),
         ),
