@@ -4,7 +4,8 @@ import subprocess
 
 import pytest
 
-from roboz.shed.models import ActionVerdict
+from roboz.shed.sandbox import PermissionPolicy
+from roboz.shed.tools import FilesystemContext
 from roboz.shed.tools.cli_commands import FileCommand, get_run_file_command
 from roboz.shed.tools.cli_commands.command import resolve_command
 
@@ -26,9 +27,7 @@ from roboz.shed.tools.cli_commands.command import resolve_command
     ],
 )
 def test_filters_match_native_output_without_permissions(tmp_path, command, options, content):
-    entry, guard, execute, continuation = get_run_file_command(
-        base=tmp_path, default_verdict=ActionVerdict.deny
-    )
+    entry, guard, execute, continuation = get_run_file_command(FilesystemContext(PermissionPolicy(base=tmp_path)))
     tokens = [("tee", "CMD"), (content.decode(), "ARG"), ("|", "CTL"), (command, "CMD")]
     for index, option in enumerate(options):
         tag = "ARG" if command == "cut" and index % 2 else "FLG"

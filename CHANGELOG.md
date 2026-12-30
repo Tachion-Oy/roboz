@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Pass a shared `FilesystemContext` to `get_run_file_command(ctx)` and
+  `get_apply_patch(ctx)`. These builders no longer accept separate permission,
+  base, storage or event pipe arguments.
+
 - Replace `GuardContext` with `FilesystemContext(permissions=policy, pipe=pipe)`.
   Configure `Sandbox` with a relative folder name such as `tool_data_dir="storage"`.
   Tool storage stays inside the root and is protected from guarded writes and deletions.

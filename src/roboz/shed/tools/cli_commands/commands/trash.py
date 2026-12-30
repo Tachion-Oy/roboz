@@ -72,8 +72,6 @@ def execute_trash(
     try:
         if tool_data_dir is None:
             raise ValueError("No protected tool_data_dir configured")
-        if base.is_relative_to(tool_data_dir):
-            raise ValueError("Unsafe tool_data_dir")
         storage = resolve_literal_path(str(tool_data_dir / "trash"), base)
         if storage != tool_data_dir / "trash":
             raise ValueError("Unsafe trash storage")

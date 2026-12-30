@@ -3,16 +3,13 @@
 from pathlib import Path
 
 from roboz.shed.identifiers import APPLY_PATCH_TOOL_NAME, FILESYSTEM_SKILL_NAME
-from roboz.shed.sandbox import PermissionPolicy
 from roboz.shed.models import (
-    ActionVerdict,
     ApplyPatch,
     ApplyPatchReady,
     GuardFileSingle,
     GuardFilesResult,
     GuardStatus,
     ParseError,
-    PermissionRule,
 )
 from roboz.shed.tools.formatting import _framed_cli_output, _with_guard_message
 from roboz.shed.tools.cli_commands.commands.writers import write_operations
@@ -23,7 +20,6 @@ from roboz.shed.tools.types import ResolvedFileCommand
 from roboz.shed.tools.contexts import FilesystemContext
 from roboz.models import Message, Str
 from roboz.models.truncation import Severity, Truncation, TruncationSpec
-from roboz.runtime.pipe import EventPipe
 from roboz.tooling import Tool
 from roboz.tooling.decorators import factory
 
@@ -35,7 +31,7 @@ def apply_patch(
     input: ApplyPatch, messages: list[Message], ctx: Path
 ) -> ResolvedFileCommand | ParseError:
     """Prepare an exact single-file string replacement for permission checking."""
-    base = ctx.resolve()
+    base = ctx
     try:
         resolve_single_file_path(input.path, base=base)
         operations = write_operations(input.path, base, create_parents=True)
@@ -134,46 +130,16 @@ def execute_apply_patch_replace(
 
 
 def get_apply_patch(
+    ctx: FilesystemContext,
     *,
-    base: Path,
-    default_verdict: ActionVerdict,
-    deny_rules: list[PermissionRule] | None = None,
-    allow_rules: list[PermissionRule] | None = None,
-    ask_rules: list[PermissionRule] | None = None,
-    takes_precedence: ActionVerdict | None = None,
     execute_cli_truncation: TruncationSpec = default_cli_truncation(),
-    pipe: EventPipe | None = None,
-    tool_data_dir: Path | None = None,
     file_editing_skill_name: str = FILESYSTEM_SKILL_NAME,
 ) -> list[Tool]:
-    """Single-file apply_patch: same guard chain as CLI tools, Python replace executor.
+    """Build the guarded single-file patch chain using the policy base.
 
-    Args:
-        base: Absolute directory against which relative paths are resolved.
-        default_verdict: Decision used when no permission rule matches.
-        deny_rules: Rules that reject matching filesystem operations.
-        allow_rules: Rules that permit matching filesystem operations.
-        ask_rules: Rules that require interactive approval when matched.
-        takes_precedence: Verdict that wins when allow and deny rules both match.
-        execute_cli_truncation: Truncation policy for executor output.
-        tool_data_dir: Optional host directory protected from writes.
-        pipe: Optional event pipe used for interactive guard prompts.
-        file_editing_skill_name: Skill id (``Skill.name``) referenced in the tool
-            description as the source of detailed file-editing usage instructions.
-            Defaults to ``FILESYSTEM_SKILL_NAME``. The keyword is retained for
-            standalone callers; the filesystem skill binds both tool chains.
+    Use file_editing_skill_name to name the editing instructions in the tool
+    description. The truncation policy applies to the executor output.
     """
-    permissions = PermissionPolicy(
-        base=base,
-        default_verdict=default_verdict,
-        takes_precedence=takes_precedence or ActionVerdict.deny,
-        allow=tuple(allow_rules or ()),
-        deny=tuple(deny_rules or ()),
-        ask=tuple(ask_rules or ()),
-        tool_data_dir=tool_data_dir,
-    )
-    ctx = FilesystemContext(permissions=permissions, pipe=pipe)
-
     description = (
         "Perform a file edit to one file using literal find/replace under path guards. "
         f"The possibly available `{file_editing_skill_name}` skill provides detailed "
@@ -188,7 +154,9 @@ def get_apply_patch(
         "if the file is missing, it is created."
     )
 
-    entry = apply_patch(permissions.base).copy(name=APPLY_PATCH_NAME, description=description)
+    entry = apply_patch(ctx.permissions.base).copy(
+        name=APPLY_PATCH_NAME, description=description
+    )
     return build_guarded_tool_chain(
         entry=entry,
         guard=operation_guard(ctx),

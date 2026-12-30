@@ -6,6 +6,7 @@ import tempfile
 from pathlib import Path
 
 from roboz.models import render_content
+from roboz.shed.tools import FilesystemContext
 from roboz.shed.agents import orchestrator as orchestrator_definition
 from roboz.shed.capabilities import (
     ArtifactRetention,
@@ -370,7 +371,7 @@ def test_trash_rejects_linked_parents_with_native_separators(tmp_path):
     link.symlink_to(other, target_is_directory=True)
     path = (link / "keep").relative_to(sandbox.root)
     entry, guard, execute, _ = get_run_file_command(
-        tool_data_dir=sandbox.tool_data_dir, **sandbox.permissions().tool_options(EventPipe())
+        FilesystemContext(sandbox.permissions(), EventPipe())
     )
     command = FileCommand(value=[("trash", "CMD"), (str(path), "PTH")])
     assert "Symlink" in execute(guard(entry(command, []), []), []).value

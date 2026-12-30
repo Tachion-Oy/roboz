@@ -8,11 +8,14 @@ from pathlib import Path
 
 import pytest
 
+from filesystem_support import permissive_context
 from roboz.models import render_content
 from roboz import Agent, runtime
 from roboz.llm import MockLLMEndpoint
 from roboz.models import Role, Str
 from roboz.runtime import EventPipe
+from roboz.shed.sandbox import PermissionPolicy
+from roboz.shed.tools import FilesystemContext
 from roboz.shed.models import ActionVerdict, Operation, PermissionRule
 from roboz.shed.tools.cli_commands import (
     FileCommand,
@@ -23,12 +26,8 @@ from roboz.shed.tools.cli_commands.contracts import CommandExecution
 from roboz.tools import stop
 
 
-def _invoke(base: Path, tokens: list, **policy) -> str:
-    tools = get_run_file_command(
-        base=base,
-        default_verdict=policy.pop("default_verdict", ActionVerdict.allow),
-        **policy,
-    )
+def _invoke(ctx: FilesystemContext, tokens: list) -> str:
+    tools = get_run_file_command(ctx)
     agent = Agent(
         name="writer_test",
         system_prompt="Write the requested files.",
@@ -84,7 +83,7 @@ def test_tee_creates_and_updates_multiple_files_with_exact_inline_text(
     assert ready is not None and content not in ready.argv
     assert ready.stdin == content
     assert content not in ready.display_command
-    result = _invoke(tmp_path, tokens)
+    result = _invoke(permissive_context(tmp_path), tokens)
     assert result.startswith("Overall: success (exit 0)")
     assert content.rstrip("\n") in result
     assert (tmp_path / "existing").read_bytes() == (
@@ -96,7 +95,10 @@ def test_tee_creates_and_updates_multiple_files_with_exact_inline_text(
 @pytest.mark.parametrize("inline", [[], [("", "ARG")]])
 def test_tee_without_input_truncates_instead_of_waiting(tmp_path: Path, inline) -> None:
     (tmp_path / "target").write_text("old")
-    result = _invoke(tmp_path, [("tee", "CMD"), *inline, ("target", "PTH")])
+    result = _invoke(
+        permissive_context(tmp_path),
+        [("tee", "CMD"), *inline, ("target", "PTH")],
+    )
     assert result.startswith("Overall: success (exit 0)")
     assert (tmp_path / "target").read_bytes() == b""
 
@@ -104,9 +106,8 @@ def test_tee_without_input_truncates_instead_of_waiting(tmp_path: Path, inline) 
 def test_stdout_only_tee_produces_utf8_without_file_permissions(tmp_path: Path) -> None:
     content = "héllo 🌍\r\n"
     result = _invoke(
-        tmp_path,
+        FilesystemContext(PermissionPolicy(base=tmp_path)),
         [("tee", "CMD"), (content, "ARG"), ("|", "CTL"), ("wc", "CMD"), ("-c", "FLG")],
-        default_verdict=ActionVerdict.deny,
     )
     assert result.startswith("Overall: success (exit 0)")
     assert f"\n{len(content.encode('utf-8'))}\n--- end:" in result
@@ -119,7 +120,7 @@ def test_piped_bytes_override_inline_text_and_do_not_leak_to_later_steps(
 ) -> None:
     (tmp_path / "source").write_bytes(content)
     result = _invoke(
-        tmp_path,
+        permissive_context(tmp_path),
         [
             ("cat", "CMD"),
             ("source", "PTH"),
@@ -144,9 +145,7 @@ def test_serialized_pipe_bytes_stay_separate_from_prepared_inline_text(
 ) -> None:
     content = b"\xff\x00\r\n" + "🌍".encode("utf-8")
     (tmp_path / "source").write_bytes(content)
-    entry, guard, execute, continuation = get_run_file_command(
-        base=tmp_path, default_verdict=ActionVerdict.allow
-    )
+    entry, guard, execute, continuation = get_run_file_command(permissive_context(tmp_path))
     request = FileCommand(
         value=[
             ("cat", "CMD"),
@@ -172,7 +171,7 @@ def test_serialized_pipe_bytes_stay_separate_from_prepared_inline_text(
 
 def test_touch_then_tee_with_literal_dash_and_control_names(tmp_path: Path) -> None:
     result = _invoke(
-        tmp_path,
+        permissive_context(tmp_path),
         [
             ("touch", "CMD"),
             ("--", "FLG"),
@@ -221,7 +220,10 @@ def test_touch_timestamps_match_native_command(tmp_path: Path, options) -> None:
         check=True,
         capture_output=True,
     )
-    result = _invoke(tmp_path, [("touch", "CMD"), *options, ("actual", "PTH")])
+    result = _invoke(
+        permissive_context(tmp_path),
+        [("touch", "CMD"), *options, ("actual", "PTH")],
+    )
     assert result.startswith("Overall: success (exit 0)")
     actual, native = (tmp_path / "actual").stat(), (tmp_path / "native").stat()
     assert (actual.st_atime_ns, actual.st_mtime_ns) == (
@@ -242,7 +244,7 @@ def test_touch_no_create_keeps_missing_targets_as_guarded_noops(
     assert [(item.operation, item.location) for item in resolved.items] == [
         (Operation.CREATE, (tmp_path / target).resolve())
     ]
-    assert _invoke(tmp_path, tokens).startswith("Overall: success (exit 0)")
+    assert _invoke(permissive_context(tmp_path), tokens).startswith("Overall: success (exit 0)")
     assert list(tmp_path.iterdir()) == []
 
 
@@ -274,7 +276,7 @@ def test_touch_patterns_keep_order_and_directory_updates_do_not_recurse(
         (Operation.DELETE, "a.txt"),
         (Operation.CREATE, "dir.txt"),
     ]
-    assert _invoke(tmp_path, tokens).startswith("Overall: success (exit 0)")
+    assert _invoke(permissive_context(tmp_path), tokens).startswith("Overall: success (exit 0)")
     assert (tmp_path / "dir.txt").stat().st_mtime == 946684800
     assert child.stat().st_mtime == 100
 
@@ -284,7 +286,8 @@ def test_touch_unmatched_pattern_rejects_before_creating_any_file(
     tmp_path: Path, flags
 ) -> None:
     result = _invoke(
-        tmp_path, [("touch", "CMD"), *flags, ("new", "PTH"), ("*.txt", "PTH")]
+        permissive_context(tmp_path),
+        [("touch", "CMD"), *flags, ("new", "PTH"), ("*.txt", "PTH")],
     )
     assert result.startswith("Overall: failure (exit 1)")
     assert "no matches" in result
@@ -373,7 +376,10 @@ def test_unsafe_target_prevents_all_writes(tmp_path: Path, command, kind) -> Non
         target = "source/."
     else:
         target = "bad/"
-    result = _invoke(tmp_path, [(command, "CMD"), ("safe", "PTH"), (target, "PTH")])
+    result = _invoke(
+        permissive_context(tmp_path),
+        [(command, "CMD"), ("safe", "PTH"), (target, "PTH")],
+    )
     assert result.startswith("Overall: failure (exit 1)")
     assert not (tmp_path / "safe").exists()
     assert (tmp_path / "source").read_text() == "old"
@@ -383,7 +389,10 @@ def test_tee_rejects_directory_before_creating_other_destinations(
     tmp_path: Path,
 ) -> None:
     (tmp_path / "directory").mkdir()
-    result = _invoke(tmp_path, [("tee", "CMD"), ("new", "PTH"), ("directory", "PTH")])
+    result = _invoke(
+        permissive_context(tmp_path),
+        [("tee", "CMD"), ("new", "PTH"), ("directory", "PTH")],
+    )
     assert result.startswith("Overall: failure (exit 1)")
     assert not (tmp_path / "new").exists()
 
@@ -405,11 +414,16 @@ def test_existing_file_denial_prevents_all_writes_and_approvals(
     monkeypatch.setattr(runtime, "interact_with_user", unexpected_prompt)
     flags = [("-a", "FLG")] if command == "tee" else []
     result = _invoke(
-        tmp_path,
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                deny=(PermissionRule(pattern="target", operations={operation}),),
+                ask=(PermissionRule(pattern="**", operations=set(Operation)),),
+            ),
+            pipe=EventPipe(),
+        ),
         [(command, "CMD"), *flags, ("new", "PTH"), ("target", "PTH")],
-        deny_rules=[PermissionRule(pattern="target", operations={operation})],
-        ask_rules=[PermissionRule(pattern="**", operations=set(Operation))],
-        pipe=EventPipe(),
     )
     assert result.startswith("Overall: failure (exit 1)")
     assert target.stat().st_mtime == 100
@@ -430,7 +444,14 @@ def test_repeated_tee_destinations_keep_native_append_and_deduplicate_approvals(
 
     monkeypatch.setattr(runtime, "interact_with_user", approve)
     result = _invoke(
-        tmp_path,
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                ask=(PermissionRule(pattern="target", operations=set(Operation)),),
+            ),
+            pipe=EventPipe(),
+        ),
         [
             ("tee", "CMD"),
             ("-a", "FLG"),
@@ -438,8 +459,6 @@ def test_repeated_tee_destinations_keep_native_append_and_deduplicate_approvals(
             ("target", "PTH"),
             ("./target", "PTH"),
         ],
-        ask_rules=[PermissionRule(pattern="target", operations=set(Operation))],
-        pipe=EventPipe(),
     )
     assert result.startswith("Overall: success") is accepted
     assert len(prompts) == (3 if accepted else 1)
@@ -449,9 +468,14 @@ def test_repeated_tee_destinations_keep_native_append_and_deduplicate_approvals(
 def test_reference_read_denial_prevents_touch(tmp_path: Path) -> None:
     (tmp_path / "reference").mkdir()
     result = _invoke(
-        tmp_path,
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                deny=(PermissionRule(pattern="reference", operations={Operation.READ}),),
+            )
+        ),
         [("touch", "CMD"), ("-r", "FLG"), ("reference", "PTH"), ("target", "PTH")],
-        deny_rules=[PermissionRule(pattern="reference", operations={Operation.READ})],
     )
     assert result.startswith("Overall: failure (exit 1)")
     assert not (tmp_path / "target").exists()
@@ -465,7 +489,13 @@ def test_tee_failures_hide_inline_content_and_allow_independent_fallback(
     invalid = [("--invalid", "FLG")] if failure == "invalid" else []
     target = "missing/blocked" if failure == "path" else "blocked"
     result = _invoke(
-        tmp_path,
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                deny=(PermissionRule(pattern="blocked", operations={Operation.CREATE}),),
+            )
+        ),
         [
             ("tee", "CMD"),
             *invalid,
@@ -479,7 +509,6 @@ def test_tee_failures_hide_inline_content_and_allow_independent_fallback(
             ("--invalid", "FLG"),
             ("skipped", "PTH"),
         ],
-        deny_rules=[PermissionRule(pattern="blocked", operations={Operation.CREATE})],
     )
     assert result.startswith("Overall: success (exit 0)")
     assert content not in result

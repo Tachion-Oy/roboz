@@ -5,7 +5,8 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from roboz.shed.models import ActionVerdict
+from filesystem_support import permissive_context
+from roboz.shed.sandbox import PermissionPolicy
 from roboz.shed.tools import get_run_file_command
 from roboz.shed.tools.cli_commands import FileCommand
 from roboz.shed.tools.cli_commands import get_run_file_command as cli_factory
@@ -27,9 +28,10 @@ def test_commands_require_approval_unless_explicitly_configured():
 
 def test_canonical_factory_exposes_one_entry_and_declares_its_executables(tmp_path):
     assert cli_factory is get_run_file_command
-    entry, guard, execute, continuation = get_run_file_command(
-        base=tmp_path, default_verdict=ActionVerdict.allow, cli_skill_name="custom_cli"
-    )
+    ctx = permissive_context(tmp_path)
+    entry, guard, execute, continuation = get_run_file_command(ctx, cli_skill_name="custom_cli")
+    assert guard._context is ctx
+    assert execute._context.permissions is ctx.permissions
     assert [tool.name for tool in (entry, guard, execute, continuation)] == [
         "run_file_command",
         "guard_file_command",
@@ -66,9 +68,9 @@ def test_removed_call_shapes_are_rejected(payload):
         FileCommand.model_validate(payload)
 
 
-def test_factory_requires_an_absolute_base():
+def test_policy_requires_an_absolute_base():
     with pytest.raises(ValueError, match="Base must be absolute"):
-        get_run_file_command(base=Path("relative"), default_verdict=ActionVerdict.deny)
+        PermissionPolicy(base=Path("relative"))
 
 
 def test_file_commands_use_configured_base_not_process_cwd(tmp_path, monkeypatch):
@@ -77,9 +79,7 @@ def test_file_commands_use_configured_base_not_process_cwd(tmp_path, monkeypatch
     (base / "note").write_text("configured base")
     (tmp_path / "note").write_text("ambient directory")
     monkeypatch.chdir(tmp_path)
-    entry, guard, execute, _ = get_run_file_command(
-        base=base, default_verdict=ActionVerdict.allow
-    )
+    entry, guard, execute, _ = get_run_file_command(permissive_context(base))
     result = execute(
         guard(entry(FileCommand(value=[("cat", "CMD"), ("note", "PTH")]), []), []), []
     )

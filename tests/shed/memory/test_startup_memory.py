@@ -12,6 +12,7 @@ from roboz.llm import MockLLMEndpoint
 from roboz.models import Message, MessageKind, Role, render_content
 from roboz.runtime import EventPipe, PersistenceSink
 from roboz.runtime.persistence import RunStatus, clear_active_markers
+from roboz.shed.tools import FilesystemContext
 from roboz.shed.agents import startup_memory
 from roboz.shed.sandbox import Sandbox
 from roboz.shed.tools._snapshot_metadata import format_snapshot_document
@@ -125,7 +126,7 @@ def _run_search(sandbox: Sandbox, tool_input: str) -> str:
     agent = Agent(
         name="searcher",
         system_prompt="Search.",
-        tools=[*get_run_file_command(**sandbox.permissions().tool_options(None)), stop],
+        tools=[*get_run_file_command(FilesystemContext(sandbox.permissions(), None)), stop],
         agent_endpoint=MockLLMEndpoint(
             [
                 {

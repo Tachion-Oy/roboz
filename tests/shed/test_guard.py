@@ -186,11 +186,14 @@ def test_autonomous_approval_failure_leaves_operation_unexecuted(
         )
     ]
     entry, guard, execute = get_apply_patch(
-        base=tmp_path,
-        default_verdict=ActionVerdict.deny,
-        allow_rules=rules,
-        ask_rules=[PermissionRule(pattern=PATTERN, operations={CREATE})],
-        pipe=EventPipe(),
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                allow=tuple(rules),
+                ask=(PermissionRule(pattern=PATTERN, operations={CREATE}),),
+            ),
+            pipe=EventPipe(),
+        )
     )
     prepared = entry(
         ApplyPatch(

@@ -6,11 +6,14 @@ from pathlib import Path
 
 import pytest
 
+from filesystem_support import permissive_context
 from roboz.models import render_content
 from roboz import Agent, runtime
 from roboz.llm import MockLLMEndpoint
 from roboz.models import Role, Str
 from roboz.runtime import EventPipe
+from roboz.shed.sandbox import PermissionPolicy
+from roboz.shed.tools import FilesystemContext
 from roboz.shed.models import ActionVerdict, Operation, PermissionRule
 from roboz.shed.tools.cli_commands import (
     FileCommand,
@@ -20,12 +23,8 @@ from roboz.shed.tools.cli_commands.command import resolve_command
 from roboz.tools import stop
 
 
-def _invoke(base: Path, tokens: list, **policy) -> str:
-    tools = get_run_file_command(
-        base=base,
-        default_verdict=policy.pop("default_verdict", ActionVerdict.allow),
-        **policy,
-    )
+def _invoke(ctx: FilesystemContext, tokens: list) -> str:
+    tools = get_run_file_command(ctx)
     agent = Agent(
         name="mkdir_test",
         system_prompt="Create the requested directories.",
@@ -91,7 +90,7 @@ def test_mkdir_preserves_native_order_and_path_text(
         *flags,
         *(os.path.join(str(tmp_path), target) for target in targets),
     ]
-    result = _invoke(tmp_path, tokens)
+    result = _invoke(permissive_context(tmp_path), tokens)
     assert result.startswith("Overall: success") is success
     assert sorted(
         str(path.relative_to(tmp_path)) for path in tmp_path.rglob("*")
@@ -124,24 +123,19 @@ def test_mkdir_existing_intermediate_directories_need_no_permission(
     tmp_path: Path,
 ) -> None:
     (tmp_path / "existing").mkdir()
-    policy = {
-        "default_verdict": ActionVerdict.deny,
-        "allow_rules": [
-            PermissionRule(pattern="existing/new", operations={Operation.CREATE})
-        ],
-    }
+    ctx = FilesystemContext(
+        PermissionPolicy(
+            base=tmp_path,
+            allow=(PermissionRule("existing/new", {Operation.CREATE}),),
+        )
+    )
     result = _invoke(
-        tmp_path,
+        ctx,
         [("mkdir", "CMD"), ("-p", "FLG"), ("existing/new", "PTH")],
-        **policy,
     )
     assert result.startswith("Overall: success")
     assert (tmp_path / "existing/new").is_dir()
-    result = _invoke(
-        tmp_path,
-        [("mkdir", "CMD"), ("-p", "FLG"), ("existing", "PTH")],
-        **policy,
-    )
+    result = _invoke(ctx, [("mkdir", "CMD"), ("-p", "FLG"), ("existing", "PTH")])
     assert f"Denied {Operation.CREATE}" in result
 
 
@@ -150,14 +144,17 @@ def test_mkdir_absolute_target_uses_absolute_permissions(tmp_path: Path) -> None
     base.mkdir()
     target = tmp_path / "outside/child"
     result = _invoke(
-        base,
-        [("mkdir", "CMD"), ("-p", "FLG"), (str(target), "PTH")],
-        default_verdict=ActionVerdict.deny,
-        allow_rules=[
-            PermissionRule(
-                pattern=str(target.parent) + "/**", operations={Operation.CREATE}
+        FilesystemContext(
+            PermissionPolicy(
+                base=base,
+                allow=(
+                    PermissionRule(
+                        pattern=str(target.parent) + "/**", operations={Operation.CREATE}
+                    ),
+                ),
             )
-        ],
+        ),
+        [("mkdir", "CMD"), ("-p", "FLG"), (str(target), "PTH")],
     )
     assert result.startswith("Overall: success")
     assert target.is_dir()
@@ -172,11 +169,16 @@ def test_mkdir_denial_prevents_all_creations_and_approvals(
 
     monkeypatch.setattr(runtime, "interact_with_user", unexpected_prompt)
     result = _invoke(
-        tmp_path,
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                deny=(PermissionRule(pattern=blocked, operations={Operation.CREATE}),),
+                ask=(PermissionRule(pattern="**", operations={Operation.CREATE}),),
+            ),
+            pipe=EventPipe(),
+        ),
         [("mkdir", "CMD"), ("-p", "FLG"), ("safe", "PTH"), ("a/../new/child", "PTH")],
-        deny_rules=[PermissionRule(pattern=blocked, operations={Operation.CREATE})],
-        ask_rules=[PermissionRule(pattern="**", operations={Operation.CREATE})],
-        pipe=EventPipe(),
     )
     assert f"Denied {Operation.CREATE}" in result
     assert list(tmp_path.iterdir()) == []
@@ -195,12 +197,15 @@ def test_mkdir_approvals_are_deduplicated_and_complete_before_creation(
 
     monkeypatch.setattr(runtime, "interact_with_user", approve)
     result = _invoke(
-        tmp_path,
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                allow=(PermissionRule(pattern="new/**", operations={Operation.CREATE}),),
+                ask=(PermissionRule(pattern="new/**", operations={Operation.CREATE}),),
+            ),
+            pipe=EventPipe() if reply is not None else None,
+        ),
         [("mkdir", "CMD"), ("-p", "FLG"), ("new/child", "PTH"), ("./new/child", "PTH")],
-        default_verdict=ActionVerdict.deny,
-        allow_rules=[PermissionRule(pattern="new/**", operations={Operation.CREATE})],
-        ask_rules=[PermissionRule(pattern="new/**", operations={Operation.CREATE})],
-        pipe=EventPipe() if reply is not None else None,
     )
     assert result.startswith("Overall: success") is (reply == "yes")
     assert len(prompts) == {"yes": 2, "no": 1, None: 0}[reply]
@@ -231,7 +236,7 @@ def test_mkdir_unsupported_entries_reject_all_operands(
     else:
         os.mkfifo(bad)
     result = _invoke(
-        tmp_path,
+        permissive_context(tmp_path),
         [("mkdir", "CMD"), ("-p", "FLG"), ("safe", "PTH"), (target, "PTH")],
     )
     assert result.startswith("Overall: failure (exit 1)")
@@ -268,7 +273,7 @@ def test_mkdir_argument_errors_leave_no_executable_payload(
 @pytest.mark.parametrize("flags", [["-p", "-v"], ["-p", "--verbose"], ["-pv"]])
 def test_mkdir_verbose_output_can_be_piped(tmp_path: Path, flags) -> None:
     result = _invoke(
-        tmp_path,
+        permissive_context(tmp_path),
         [
             ("mkdir", "CMD"),
             *((flag, "FLG") for flag in flags),
@@ -287,7 +292,7 @@ def test_mkdir_verbose_output_can_be_piped(tmp_path: Path, flags) -> None:
 
 def test_mkdir_enables_dependent_touch_and_tee(tmp_path: Path) -> None:
     result = _invoke(
-        tmp_path,
+        permissive_context(tmp_path),
         [
             ("mkdir", "CMD"),
             ("-p", "FLG"),
@@ -309,7 +314,7 @@ def test_mkdir_native_failure_keeps_partial_effects_and_selects_fallback(
     tmp_path: Path,
 ) -> None:
     result = _invoke(
-        tmp_path,
+        permissive_context(tmp_path),
         [
             ("mkdir", "CMD"),
             ("safe", "PTH"),

@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -14,6 +15,8 @@ from roboz.models import Image, Role, Str, StrImage
 from roboz.models._serialization import get_finalized_message
 from roboz.models.truncation import LIGHT_MAX_CHARS
 from roboz.runtime import EventPipe, bind_api_user_io, reset_api_user_io
+from roboz.shed.sandbox import PermissionPolicy
+from roboz.shed.tools import FilesystemContext
 from roboz.shed.models import ActionVerdict, ApplyPatch, Operation, PermissionRule
 from roboz.shed.sandbox import Sandbox
 from roboz.shed.tools import get_apply_patch, get_run_file_command
@@ -110,7 +113,7 @@ def test_next_model_request_contains_replies_after_chaining_and_piping(
         system_prompt="Write files.",
         agent_endpoint=endpoint,
         tools=[
-            *get_run_file_command(**sandbox.permissions().tool_options(EventPipe())),
+            *get_run_file_command(FilesystemContext(sandbox.permissions(), EventPipe())),
             stop,
         ],
         initial_messages=None,
@@ -168,10 +171,14 @@ def test_approved_cli_failure_retains_user_reply(
 
     monkeypatch.setattr(subprocess, "run", run)
     entry, guard, execute, _ = get_run_file_command(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        ask_rules=[PermissionRule("note", {Operation.CREATE})],
-        pipe=EventPipe(),
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                ask=(PermissionRule("note", {Operation.CREATE}),),
+            ),
+            pipe=EventPipe(),
+        )
     )
     result = execute(
         guard(entry(FileCommand(value=[("tee", "CMD"), ("note", "PTH")]), []), []), []
@@ -211,10 +218,14 @@ def test_permission_reply_survives_large_command_reports(
         system_prompt="Write a file.",
         tools=[
             *get_run_file_command(
-                base=tmp_path,
-                default_verdict=ActionVerdict.allow,
-                ask_rules=[PermissionRule("note", {Operation.CREATE})],
-                pipe=EventPipe(),
+                FilesystemContext(
+                    PermissionPolicy(
+                        base=tmp_path,
+                        default_verdict=ActionVerdict.allow,
+                        ask=(PermissionRule("note", {Operation.CREATE}),),
+                    ),
+                    pipe=EventPipe(),
+                )
             ),
             stop,
         ],
@@ -255,10 +266,14 @@ def test_patch_report_retains_approval_on_success_and_failure(tmp_path, replies,
     target.write_text("before")
     prompts = replies(" Yes ")
     entry, guard, execute = get_apply_patch(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        ask_rules=[PermissionRule("note", {Operation.DELETE})],
-        pipe=EventPipe(),
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                ask=(PermissionRule("note", {Operation.DELETE}),),
+            ),
+            pipe=EventPipe(),
+        )
     )
     result = execute(
         guard(
@@ -278,8 +293,14 @@ def test_permission_uses_reply_text_without_propagating_images(tmp_path, replies
     target = tmp_path / "note"
     target.write_text("before")
     entry, guard, execute = get_apply_patch(
-        base=tmp_path, default_verdict=ActionVerdict.allow,
-        ask_rules=[PermissionRule("note", {Operation.DELETE})], pipe=EventPipe(),
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                ask=(PermissionRule("note", {Operation.DELETE}),),
+            ),
+            pipe=EventPipe(),
+        )
     )
     result = execute(
         guard(entry(ApplyPatch(path="note", old_string="before", new_string="after"), []), []),
@@ -297,9 +318,9 @@ def test_explicit_private_read_denial_allows_move_without_read(tmp_path):
     private = sandbox.project / "private"
     private.mkdir(parents=True)
     (private / "secret").write_text("PRIVATE-MARKER")
-    options = sandbox.permissions().tool_options(EventPipe())
-    options.update(
-        deny_rules=[PermissionRule("projects/testing/private/**", {Operation.READ})],
+    policy = replace(
+        sandbox.permissions(),
+        deny=(PermissionRule("projects/testing/private/**", {Operation.READ}),),
         takes_precedence=ActionVerdict.deny,
     )
     tokens = [
@@ -313,7 +334,7 @@ def test_explicit_private_read_denial_allows_move_without_read(tmp_path):
     agent = Agent(
         name="private_test",
         system_prompt="Try reading, then move.",
-        tools=[*get_run_file_command(**options), stop],
+        tools=[*get_run_file_command(FilesystemContext(policy, EventPipe())), stop],
         agent_endpoint=MockLLMEndpoint(
             [
                 {"action": "run_file_command", "rationale": "Check", "value": tokens},

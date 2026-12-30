@@ -13,11 +13,10 @@ from .prompts import DESCRIPTION, INSTRUCTIONS
 
 
 def _build_tools(ctx: FilesystemContext) -> list[Tool]:
-    options = ctx.permissions.tool_options(ctx.pipe)
     return [
-        *get_run_file_command(**options, tool_data_dir=ctx.permissions.tool_data_dir),
-        *get_apply_patch(**options, tool_data_dir=ctx.permissions.tool_data_dir),
-        *get_read_images_tool(**options),
+        *get_run_file_command(ctx),
+        *get_apply_patch(ctx),
+        *get_read_images_tool(**ctx.permissions.tool_options(ctx.pipe)),
     ]
 
 

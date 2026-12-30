@@ -30,11 +30,11 @@ class FilesystemContext:
 
 @dataclass(frozen=True, kw_only=True)
 class FileCommandExecutionContext(HasExternalDependencies):
-    """Executable bindings and output limits for permitted file commands."""
+    """Guard policy, executable bindings and output limits for file commands."""
 
+    permissions: PermissionPolicy
     truncation: TruncationSpec
     commands: ExecutableCommandCatalog
-    tool_data_dir: Path | None = None
 
     def external_dependencies(self) -> tuple[ExternalDependency, ...]:
         """Report declared commands without resolving or running executables."""

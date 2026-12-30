@@ -8,11 +8,14 @@ from pathlib import Path
 
 import pytest
 
+from filesystem_support import permissive_context
 from roboz.models import render_content
 from roboz import Agent, runtime
 from roboz.llm import MockLLMEndpoint
 from roboz.models import Role, Str
 from roboz.runtime import EventPipe
+from roboz.shed.sandbox import PermissionPolicy
+from roboz.shed.tools import FilesystemContext
 from roboz.shed.models import ActionVerdict, GuardStatus, Operation, PermissionRule
 from roboz.shed.tools.cli_commands import (
     FileCommand,
@@ -105,9 +108,7 @@ def test_reader_output_matches_native_command(tmp_path: Path, command, options) 
         (option, "ARG" if option.removeprefix("+").isdecimal() else "FLG") for option in options
     )
     tokens.extend((name, "PTH") for name in names)
-    entry, guard, execute, _ = get_run_file_command(
-        base=tmp_path, default_verdict=ActionVerdict.allow
-    )
+    entry, guard, execute, _ = get_run_file_command(permissive_context(tmp_path))
     resolved = entry(FileCommand(value=tokens), [])
     assert resolved.original_input.failure is None
     assert [(item.operation, item.location) for item in resolved.items] == [
@@ -190,9 +191,7 @@ def test_unsafe_reader_paths_reject_the_entire_command(
         pytest.fail("Unsafe reader reached native execution")
 
     monkeypatch.setattr(subprocess, "run", unexpected_run)
-    tools = get_run_file_command(
-        base=tmp_path, default_verdict=ActionVerdict.allow
-    )
+    tools = get_run_file_command(permissive_context(tmp_path))
     responses = _invoke(tools, [("cat", "CMD"), ("safe.txt", "PTH"), (operand, "PTH")])
     assert _result(responses).startswith("Overall: failure (exit 1)")
 
@@ -206,9 +205,7 @@ def test_reader_patterns_preserve_order_repeats_and_literal_names(
     (tmp_path / "src/.hidden.txt").write_text("hidden\n")
     unusual = "-report * space\\name\n.txt"
     (tmp_path / unusual).write_text("odd\n")
-    entry, guard, execute, _ = get_run_file_command(
-        base=tmp_path, default_verdict=ActionVerdict.allow
-    )
+    entry, guard, execute, _ = get_run_file_command(permissive_context(tmp_path))
     resolved = entry(
         FileCommand(
             value=[
@@ -247,13 +244,17 @@ def test_read_approvals_are_deduplicated_and_follow_all_policy_checks(
 
     monkeypatch.setattr(runtime, "interact_with_user", approve)
     tools = get_run_file_command(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        ask_rules=[PermissionRule(pattern="*.txt", operations={Operation.READ})],
-        deny_rules=[PermissionRule(pattern="b.txt", operations={Operation.READ})]
-        if policy_denied
-        else [],
-        pipe=EventPipe(),
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                ask=(PermissionRule(pattern="*.txt", operations={Operation.READ}),),
+                deny=(PermissionRule(pattern="b.txt", operations={Operation.READ}),)
+                if policy_denied
+                else (),
+            ),
+            pipe=EventPipe(),
+        )
     )
     result = _result(
         _invoke(tools, [("cat", "CMD"), ("a.txt", "PTH"), ("*.txt", "PTH")])
@@ -270,9 +271,7 @@ def test_read_approvals_are_deduplicated_and_follow_all_policy_checks(
 
 @pytest.mark.parametrize("command", ["cat", "head", "tail", "wc", "base64"])
 def test_stdin_only_readers_need_no_file_permissions(tmp_path: Path, command) -> None:
-    entry, guard, execute, _ = get_run_file_command(
-        base=tmp_path, default_verdict=ActionVerdict.deny
-    )
+    entry, guard, execute, _ = get_run_file_command(FilesystemContext(PermissionPolicy(base=tmp_path)))
     resolved = entry(FileCommand(value=[(command, "CMD")]), [])
     assert resolved.items == []
     assert resolved.original_input.ready.stdin == ""
@@ -294,9 +293,7 @@ def test_byte_readers_preserve_split_utf8_output(
         tokens.extend([("|", "CTL"), ("wc", "CMD"), ("-c", "FLG")])
     result = _result(
         _invoke(
-            get_run_file_command(
-                base=tmp_path, default_verdict=ActionVerdict.allow
-            ),
+            get_run_file_command(permissive_context(tmp_path)),
             tokens,
         )
     )
@@ -313,9 +310,7 @@ def test_base64_encodes_a_guarded_file(tmp_path: Path, options, wrapped: bool) -
     tokens = [("base64", "CMD")]
     tokens.extend((option, "ARG" if option.removeprefix("+").isdecimal() else "FLG") for option in options)
     tokens.append(("image", "PTH"))
-    entry, guard, execute, _ = get_run_file_command(
-        base=tmp_path, default_verdict=ActionVerdict.allow
-    )
+    entry, guard, execute, _ = get_run_file_command(permissive_context(tmp_path))
     resolved = entry(FileCommand(value=tokens), [])
     assert [(item.operation, item.location) for item in resolved.items] == [
         (Operation.READ, tmp_path / "image")
@@ -334,7 +329,7 @@ def test_base64_decodes_piped_text_back_to_the_original_bytes(tmp_path: Path) ->
     (tmp_path / "image").write_bytes(content)
     result = _result(
         _invoke(
-            get_run_file_command(base=tmp_path, default_verdict=ActionVerdict.allow),
+            get_run_file_command(permissive_context(tmp_path)),
             [
                 ("base64", "CMD"),
                 ("image", "PTH"),
@@ -361,9 +356,7 @@ def test_reader_pipeline_preserves_binary_and_crlf_bytes(
     (tmp_path / "data").write_bytes(content)
     result = _result(
         _invoke(
-            get_run_file_command(
-                base=tmp_path, default_verdict=ActionVerdict.allow
-            ),
+            get_run_file_command(permissive_context(tmp_path)),
             [("cat", "CMD"), ("data", "PTH"), ("|", "CTL"), ("wc", "CMD"), ("-c", "FLG")],
         )
     )
@@ -375,9 +368,12 @@ def test_reader_pipeline_distinguishes_literal_dash_from_stdin(tmp_path: Path) -
     (tmp_path / "data").write_text("one\ntwo\nthree\n")
     (tmp_path / "-").write_text("literal\n")
     tools = get_run_file_command(
-        base=tmp_path,
-        default_verdict=ActionVerdict.deny,
-        allow_rules=[PermissionRule(pattern="*", operations={Operation.READ})],
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                allow=(PermissionRule(pattern="*", operations={Operation.READ}),),
+            )
+        )
     )
     responses = _invoke(
         tools,
@@ -425,11 +421,15 @@ def test_failed_read_does_not_reuse_payload_and_fallback_runs(
     monkeypatch.setattr(runtime, "interact_with_user", lambda *args, **kwargs: Str(value="no"))
     rule = PermissionRule(pattern="secret", operations={Operation.READ})
     tools = get_run_file_command(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        deny_rules=[rule] if failure == "denied" else [],
-        ask_rules=[rule] if failure == "declined" else [],
-        pipe=EventPipe(),
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                deny=(rule,) if failure == "denied" else (),
+                ask=(rule,) if failure == "declined" else (),
+            ),
+            pipe=EventPipe(),
+        )
     )
     middle = [("cat", "CMD"), ("secret", "PTH")]
     if failure == "invalid":
@@ -455,9 +455,7 @@ def test_failed_read_does_not_reuse_payload_and_fallback_runs(
 
 def test_read_after_transfer_resolves_new_files_lazily(tmp_path: Path) -> None:
     (tmp_path / "source").write_text("new\n")
-    tools = get_run_file_command(
-        base=tmp_path, default_verdict=ActionVerdict.allow
-    )
+    tools = get_run_file_command(permissive_context(tmp_path))
     result = _result(
         _invoke(
             tools,
@@ -485,9 +483,7 @@ def test_read_after_transfer_resolves_new_files_lazily(tmp_path: Path) -> None:
 
 
 def test_pwd_requires_read_on_base(tmp_path: Path) -> None:
-    tools = get_run_file_command(
-        base=tmp_path, default_verdict=ActionVerdict.deny
-    )
+    tools = get_run_file_command(FilesystemContext(PermissionPolicy(base=tmp_path)))
     assert _result(_invoke(tools, [("pwd", "CMD")])).startswith("Overall: failure")
 
 
@@ -495,9 +491,7 @@ def test_denied_pipe_supplies_empty_stdin_and_clears_it_for_next_list(
     tmp_path: Path,
 ) -> None:
     (tmp_path / "secret").write_text("secret\n")
-    tools = get_run_file_command(
-        base=tmp_path, default_verdict=ActionVerdict.deny
-    )
+    tools = get_run_file_command(FilesystemContext(PermissionPolicy(base=tmp_path)))
     result = _result(
         _invoke(
             tools,
@@ -526,14 +520,19 @@ def test_absolute_reader_paths_use_absolute_permission_rules(tmp_path: Path) -> 
     outside.write_text("outside\n")
     tokens = [("cat", "CMD"), (str(outside), "PTH")]
     denied = get_run_file_command(
-        base=base,
-        default_verdict=ActionVerdict.deny,
-        allow_rules=[PermissionRule(pattern="**", operations={Operation.READ})],
+        FilesystemContext(
+            PermissionPolicy(
+                base=base, allow=(PermissionRule(pattern="**", operations={Operation.READ}),)
+            )
+        )
     )
     assert _result(_invoke(denied, tokens)).startswith("Overall: failure")
     allowed = get_run_file_command(
-        base=base,
-        default_verdict=ActionVerdict.deny,
-        allow_rules=[PermissionRule(pattern=str(outside), operations={Operation.READ})],
+        FilesystemContext(
+            PermissionPolicy(
+                base=base,
+                allow=(PermissionRule(pattern=str(outside), operations={Operation.READ}),),
+            )
+        )
     )
     assert "\noutside\n--- end:" in _result(_invoke(allowed, tokens))

@@ -4,9 +4,12 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from filesystem_support import permissive_context
 from roboz.models import Str
 from roboz.runtime import EventPipe
 from roboz.models.truncation import Severity, Truncation
+from roboz.shed.sandbox import PermissionPolicy
+from roboz.shed.tools import FilesystemContext
 from roboz.shed.models import (
     ActionVerdict,
     ApplyPatch,
@@ -20,33 +23,14 @@ from roboz.shed.tools import get_apply_patch
 from roboz.shed.tools.types import ResolvedFileCommand
 
 
-def test_get_apply_patch_rejects_relative_base() -> None:
-    with pytest.raises(ValueError, match="Base must be absolute"):
-        get_apply_patch(
-            base=Path("relative/workspace"),
-            default_verdict=ActionVerdict.deny,
-        )
-
-
-def test_get_apply_patch_requires_base() -> None:
+def test_get_apply_patch_requires_context() -> None:
     with pytest.raises(TypeError):
         get_apply_patch()  # type: ignore[call-arg]
 
 
 def test_apply_patch_connector_builds_guard_input_for_modify(tmp_path: Path) -> None:
     (tmp_path / "demo.txt").write_text("old\n")
-    tools = get_apply_patch(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        allow_rules=[
-            PermissionRule(
-                pattern="**",
-                operations={Operation.READ, Operation.CREATE, Operation.DELETE},
-            )
-        ],
-        deny_rules=[],
-        takes_precedence=ActionVerdict.allow,
-    )
+    tools = get_apply_patch(permissive_context(tmp_path))
     entry = tools[0]
     out = entry(
         input=ApplyPatch(
@@ -72,18 +56,7 @@ def test_apply_patch_connector_builds_guard_input_for_modify(tmp_path: Path) -> 
 
 def test_apply_patch_accepts_paths_with_spaces(tmp_path: Path) -> None:
     (tmp_path / "demo file.txt").write_text("hello world\n")
-    tools = get_apply_patch(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        allow_rules=[
-            PermissionRule(
-                pattern="**",
-                operations={Operation.READ, Operation.CREATE, Operation.DELETE},
-            )
-        ],
-        deny_rules=[],
-        takes_precedence=ActionVerdict.allow,
-    )
+    tools = get_apply_patch(permissive_context(tmp_path))
     entry = tools[0]
     out = entry(
         input=ApplyPatch(
@@ -100,17 +73,12 @@ def test_apply_patch_accepts_paths_with_spaces(tmp_path: Path) -> None:
 def test_apply_patch_accepts_absolute_path_input(tmp_path: Path) -> None:
     file_path = tmp_path / "demo.txt"
     file_path.write_text("old\n")
-    tools = get_apply_patch(
+    policy = PermissionPolicy(
         base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        allow_rules=[
-            PermissionRule(
-                pattern=str(file_path.resolve()),
-                operations={Operation.READ, Operation.CREATE, Operation.DELETE},
-            )
-        ],
-        deny_rules=[],
-        takes_precedence=ActionVerdict.allow,
+        allow=(PermissionRule(str(file_path), {Operation.READ, Operation.CREATE, Operation.DELETE}),),
+    )
+    tools = get_apply_patch(
+        FilesystemContext(policy),
         execute_cli_truncation=Truncation(threshold=0, severity=Severity.LIGHT),
     )
     entry, guard, execute = tools
@@ -133,11 +101,12 @@ def test_apply_patch_accepts_absolute_path_input(tmp_path: Path) -> None:
 def test_apply_patch_guard_denies_disallowed_write(tmp_path: Path) -> None:
     (tmp_path / "demo.txt").write_text("old\n")
     tools = get_apply_patch(
-        base=tmp_path,
-        default_verdict=ActionVerdict.deny,
-        allow_rules=[PermissionRule(pattern="**", operations={Operation.READ})],
-        deny_rules=[],
-        takes_precedence=ActionVerdict.deny,
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                allow=(PermissionRule(pattern="**", operations={Operation.READ}),),
+            )
+        ),
         execute_cli_truncation=Truncation(threshold=0, severity=Severity.LIGHT),
     )
     entry, guard, _ = tools
@@ -163,11 +132,15 @@ def test_patch_checks_overwrite_policy_before_asking_to_create(
     target = tmp_path / "file.txt"
     target.write_text("before")
     entry, guard, execute = get_apply_patch(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        deny_rules=[PermissionRule("file.txt", {operation})],
-        ask_rules=[PermissionRule("file.txt", {Operation.CREATE})],
-        pipe=EventPipe(),
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                deny=(PermissionRule("file.txt", {operation}),),
+                ask=(PermissionRule("file.txt", {Operation.CREATE}),),
+            ),
+            pipe=EventPipe(),
+        )
     )
     with patch("roboz.runtime.interact_with_user") as prompt:
         result = guard(
@@ -184,10 +157,14 @@ def test_patch_overwrite_requires_delete_approval(tmp_path: Path) -> None:
     target = tmp_path / "file.txt"
     target.write_text("before")
     entry, guard, execute = get_apply_patch(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        ask_rules=[PermissionRule("file.txt", {Operation.DELETE})],
-        pipe=EventPipe(),
+        FilesystemContext(
+            PermissionPolicy(
+                base=tmp_path,
+                default_verdict=ActionVerdict.allow,
+                ask=(PermissionRule("file.txt", {Operation.DELETE}),),
+            ),
+            pipe=EventPipe(),
+        )
     )
     with patch("roboz.runtime.interact_with_user", return_value=Str(value="no")) as prompt:
         result = guard(
@@ -207,9 +184,9 @@ def test_patch_permission_patterns_preserve_literal_names(
     tmp_path: Path, name: str
 ) -> None:
     entry, guard, execute = get_apply_patch(
-        base=tmp_path,
-        default_verdict=ActionVerdict.deny,
-        allow_rules=[PermissionRule(name, {Operation.CREATE})],
+        FilesystemContext(
+            PermissionPolicy(base=tmp_path, allow=(PermissionRule(name, {Operation.CREATE}),))
+        )
     )
     result = guard(
         entry(ApplyPatch(path=name, old_string="", new_string="content"), []), []
@@ -222,16 +199,7 @@ def test_patch_permission_patterns_preserve_literal_names(
 def test_apply_patch_executes_string_replace(tmp_path: Path) -> None:
     (tmp_path / "demo.txt").write_text("old\n")
     tools = get_apply_patch(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        allow_rules=[
-            PermissionRule(
-                pattern="**",
-                operations={Operation.READ, Operation.CREATE, Operation.DELETE},
-            )
-        ],
-        deny_rules=[],
-        takes_precedence=ActionVerdict.allow,
+        permissive_context(tmp_path),
         execute_cli_truncation=Truncation(threshold=0, severity=Severity.LIGHT),
     )
     entry, guard, execute = tools
@@ -255,16 +223,7 @@ def test_apply_patch_executes_string_replace(tmp_path: Path) -> None:
 def test_apply_patch_rewrite_mode_overwrites_existing_file(tmp_path: Path) -> None:
     (tmp_path / "demo.txt").write_text("old\n")
     tools = get_apply_patch(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        allow_rules=[
-            PermissionRule(
-                pattern="**",
-                operations={Operation.READ, Operation.CREATE, Operation.DELETE},
-            )
-        ],
-        deny_rules=[],
-        takes_precedence=ActionVerdict.allow,
+        permissive_context(tmp_path),
         execute_cli_truncation=Truncation(threshold=0, severity=Severity.LIGHT),
     )
     entry, guard, execute = tools
@@ -286,16 +245,7 @@ def test_apply_patch_rewrite_mode_overwrites_existing_file(tmp_path: Path) -> No
 
 def test_apply_patch_rewrite_mode_creates_missing_file(tmp_path: Path) -> None:
     tools = get_apply_patch(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        allow_rules=[
-            PermissionRule(
-                pattern="**",
-                operations={Operation.READ, Operation.CREATE, Operation.DELETE},
-            )
-        ],
-        deny_rules=[],
-        takes_precedence=ActionVerdict.allow,
+        permissive_context(tmp_path),
         execute_cli_truncation=Truncation(threshold=0, severity=Severity.LIGHT),
     )
     entry, guard, execute = tools
@@ -319,16 +269,7 @@ def test_apply_patch_rewrite_mode_creates_missing_file(tmp_path: Path) -> None:
 def test_apply_patch_replace_all(tmp_path: Path) -> None:
     (tmp_path / "demo.txt").write_text("foo bar foo\n")
     tools = get_apply_patch(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        allow_rules=[
-            PermissionRule(
-                pattern="**",
-                operations={Operation.READ, Operation.CREATE, Operation.DELETE},
-            )
-        ],
-        deny_rules=[],
-        takes_precedence=ActionVerdict.allow,
+        permissive_context(tmp_path),
         execute_cli_truncation=Truncation(threshold=0, severity=Severity.LIGHT),
     )
     entry, guard, execute = tools
@@ -351,16 +292,7 @@ def test_apply_patch_replace_all(tmp_path: Path) -> None:
 def test_apply_patch_single_mode_rejects_multiple_matches(tmp_path: Path) -> None:
     (tmp_path / "demo.txt").write_text("foo foo\n")
     tools = get_apply_patch(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        allow_rules=[
-            PermissionRule(
-                pattern="**",
-                operations={Operation.READ, Operation.CREATE, Operation.DELETE},
-            )
-        ],
-        deny_rules=[],
-        takes_precedence=ActionVerdict.allow,
+        permissive_context(tmp_path),
         execute_cli_truncation=Truncation(threshold=0, severity=Severity.LIGHT),
     )
     entry, guard, execute = tools
@@ -383,16 +315,7 @@ def test_apply_patch_single_mode_rejects_multiple_matches(tmp_path: Path) -> Non
 def test_apply_patch_replace_all_requires_at_least_one_match(tmp_path: Path) -> None:
     (tmp_path / "demo.txt").write_text("hello\n")
     tools = get_apply_patch(
-        base=tmp_path,
-        default_verdict=ActionVerdict.allow,
-        allow_rules=[
-            PermissionRule(
-                pattern="**",
-                operations={Operation.READ, Operation.CREATE, Operation.DELETE},
-            )
-        ],
-        deny_rules=[],
-        takes_precedence=ActionVerdict.allow,
+        permissive_context(tmp_path),
         execute_cli_truncation=Truncation(threshold=0, severity=Severity.LIGHT),
     )
     entry, guard, execute = tools
