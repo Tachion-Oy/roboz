@@ -17,7 +17,6 @@ from roboz.shed.identifiers import (
     STOP_WHEN_WATCHED_AGENTS_INACTIVE_TOOL_NAME,
 )
 from roboz.shed.skills import (
-    FilesystemContext,
     context_maintenance_skill,
     filesystem_skill,
     pdf_skill,
@@ -30,6 +29,7 @@ from roboz.shed.tools.compactification import (
 from roboz.shed.tools.consolidate_memory import consolidate_memory
 from roboz.shed.tools.contexts import (
     ConsolidateMemoryContext,
+    FilesystemContext,
     PurgeFilesContext,
     SleepContext,
     SnapshotConversationsContext,
@@ -193,10 +193,7 @@ class Filesystem(Capability):
     def build(self, agent: DeployableAgent, pipe: EventPipe) -> tuple[Skill, ...]:
         """Construct all tool chains with this agent's permissions and event pipe."""
         sandbox = cast(Sandbox, agent.sandbox)
-        ctx = FilesystemContext(
-            permissions=sandbox.permissions(),
-            pipe=pipe,
-        )
+        ctx = FilesystemContext(permissions=sandbox.permissions(), pipe=pipe)
         return (filesystem_skill(ctx),)
 
 
@@ -215,7 +212,8 @@ class Pdf(Capability):
     def build(self, agent: DeployableAgent, pipe: EventPipe) -> tuple[Skill, ...]:
         """Bind PDF reading to the owner's file permissions."""
         sandbox = cast(Sandbox, agent.sandbox)
-        return (pdf_skill(**sandbox.permissions().tool_options(pipe)),)
+        ctx = FilesystemContext(permissions=sandbox.permissions(), pipe=pipe)
+        return (pdf_skill(ctx),)
 
 
 class Compactification(Capability):

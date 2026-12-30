@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Pass `FilesystemContext` to `get_read_images_tool`, `get_pdf_tool` and
+  `pdf_skill`. Replace `ToolOptions` and `PermissionPolicy.tool_options()`
+  using the [migration guide](README.md#filesystem-context-migration).
+
 - Pass a shared `FilesystemContext` to `get_run_file_command(ctx)` and
   `get_apply_patch(ctx)`. These builders no longer accept separate permission,
   base, storage or event pipe arguments.

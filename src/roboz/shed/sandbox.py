@@ -4,23 +4,8 @@ from dataclasses import dataclass
 from glob import escape
 from itertools import combinations
 from pathlib import Path, PurePosixPath
-from typing import TypedDict
-
-from roboz.runtime import EventPipe
 
 from .models import ActionVerdict, Operation, PermissionRule
-
-
-class ToolOptions(TypedDict):
-    """Permission and runtime keyword inputs accepted by guarded file tools."""
-
-    base: Path
-    default_verdict: ActionVerdict
-    takes_precedence: ActionVerdict
-    allow_rules: list[PermissionRule]
-    deny_rules: list[PermissionRule]
-    ask_rules: list[PermissionRule]
-    pipe: EventPipe | None
 
 
 @dataclass(frozen=True)
@@ -113,18 +98,6 @@ class PermissionPolicy:
                 ),
             ),
         )
-
-    def tool_options(self, pipe: EventPipe | None) -> ToolOptions:
-        """Bind this permission policy to the owning agent's cancellation pipe."""
-        return {
-            "base": self.base,
-            "default_verdict": self.default_verdict,
-            "takes_precedence": self.takes_precedence,
-            "allow_rules": list(self.allow),
-            "deny_rules": list(self.deny),
-            "ask_rules": list(self.ask),
-            "pipe": pipe,
-        }
 
 
 def _within(root: Path, name: str) -> Path:

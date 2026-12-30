@@ -659,6 +659,57 @@ Absolute persistence paths explicitly select external storage. Neither case
 changes the permissions granted to file tools.
 For a path relative to the sandbox, use `sandbox.project.relative_to(sandbox.root)`.
 
+### Filesystem context migration
+
+For each run, bind the selected project's policy to the agent's event pipe.
+These standalone chains can share the same context.
+
+```python
+from pathlib import Path
+
+from roboz.runtime import EventPipe
+from roboz.shed.sandbox import Sandbox
+from roboz.shed.tools import (
+    FilesystemContext,
+    get_apply_patch,
+    get_read_images_tool,
+    get_run_file_command,
+)
+from roboz.shed.tools.pdf import get_pdf_tool
+
+sandbox = Sandbox(Path.cwd(), scope="notes")
+pipe = EventPipe()
+ctx = FilesystemContext(permissions=sandbox.permissions(), pipe=pipe)
+tools = [
+    *get_run_file_command(ctx),
+    *get_apply_patch(ctx),
+    *get_read_images_tool(ctx),
+    *get_pdf_tool(ctx),
+]
+```
+
+Pass `tools` and `event_pipe=pipe` to the agent. To include instructions, use
+`filesystem_skill(ctx)` and `pdf_skill(ctx)` from `roboz.shed.skills` in place
+of those chains. The skills module also exports `FilesystemContext`.
+
+- Replace `GuardContext` with `FilesystemContext` for custom guards. Omit
+  `pipe` only for standalone use without interaction. Operations that require
+  approval fail without it.
+- Replace `ToolOptions` and `**permissions.tool_options(pipe)` with `ctx`.
+  Move `allow_rules`, `deny_rules` and `ask_rules` to the `allow`, `deny` and
+  `ask` tuples on `PermissionPolicy`. Configure `base`, `default_verdict`,
+  and `takes_precedence` on that policy. For local access within one directory,
+  use `PermissionPolicy.local(path)`.
+- Configure `Sandbox(root, tool_data_dir="storage")` with a relative folder
+  name. Absolute tool storage paths and paths outside the root are no longer
+  supported by `Sandbox`.
+- In Robozium, configure tool storage through `Sandbox` and replace manual
+  guard contexts in chart publishing and its tests. Update the dependency
+  pin after the RoboZ release.
+- In RoboZify, migrate the email capability and its attachment guards to
+  `FilesystemContext`, then update the supported RoboZ range and import
+  compatibility tests.
+
 ### Guarded file CLI
 
 ![Guarded CLI workflow: resolve, check permissions, execute, and guard each subsequent command](https://raw.githubusercontent.com/Tachion-Oy/roboz/093a5377df6c111fb7e290a1078c336b9e53794d/docs/assets/guarded-cli.svg)
@@ -690,7 +741,8 @@ permissions = PermissionPolicy(
         ),
     ),
 )
-file_skill = filesystem_skill(FilesystemContext(permissions=permissions, pipe=pipe))
+ctx = FilesystemContext(permissions=permissions, pipe=pipe)
+file_skill = filesystem_skill(ctx)
 ```
 
 Pass `file_skill` in the agent's `skills` for on-demand activation, setting
@@ -699,10 +751,8 @@ skill already contains all three tool chains. `Filesystem()` derives the policy 
 pipe from its owning deployment and registers the complete skill automatically.
 `Filesystem(loading=SkillLoading.ON_DEMAND)` offers the complete skill for
 on-demand activation: loading it makes both its instructions and tool chains available.
-For tool-only compositions, pass the same context to `get_run_file_command(ctx)`
-and `get_apply_patch(ctx)`. Move the base, rules and storage into `PermissionPolicy`
-and the event pipe into `FilesystemContext`. Truncation and skill names remain
-keyword options on the builders.
+For tool-only compositions, the command and patch builders still accept keyword
+options for truncation and skill names. See the [context migration](#filesystem-context-migration).
 
 Migration: replace `FileCommands()` and `FileEditing()` with a single
 `Filesystem()`. Replace the `cli_skill` and `file_editing` instruction objects
@@ -754,8 +804,7 @@ relative folder name. Use `Sandbox(root, tool_data_dir="storage")` to change it.
 The four areas must be separate. Copies resolve all four under the new root.
 
 Standalone callers can pass a resolved `tool_data_dir` inside the policy base
-to `PermissionPolicy` or `PermissionPolicy.local()`. Replace `GuardContext` with
-`FilesystemContext(permissions=policy, pipe=pipe)` for custom guards.
+to `PermissionPolicy` or `PermissionPolicy.local()`.
 
 File commands and patches cannot write inside tool storage or delete it through
 a parent directory. Read rules still apply. Without storage, standalone tools
@@ -880,11 +929,12 @@ from pathlib import Path
 
 from roboz.runtime import EventPipe
 from roboz.shed.sandbox import PermissionPolicy
-from roboz.shed.tools import get_read_images_tool
+from roboz.shed.tools import FilesystemContext, get_read_images_tool
 
 pipe = EventPipe()
 permissions = PermissionPolicy.local(Path.cwd())
-image_tools = get_read_images_tool(**permissions.tool_options(pipe))
+ctx = FilesystemContext(permissions=permissions, pipe=pipe)
+image_tools = get_read_images_tool(ctx)
 ```
 
 Pass `image_tools` in the agent's `tools` and `pipe` as its `event_pipe`. Only
@@ -929,15 +979,9 @@ Both image modes attach at most 20 images per request. A model that cannot read
 images receives the text with a notice instead.
 
 `Pdf(loading=SkillLoading.ON_DEMAND)` offers the skill on demand. Direct compositions
-can use `pdf_skill(**permissions.tool_options(pipe))` from
-`roboz.shed.skills`, or `get_pdf_tool(**permissions.tool_options(pipe))` from
-`roboz.shed.tools.pdf` for the guarded tool chain. Both reader builders accept
-the same keyword-only `base`, `default_verdict`, `allow_rules`, `deny_rules`,
-`ask_rules`, `takes_precedence`, and optional `pipe` as the other file tools.
-
-Migration: replace `get_pdf_tool(ctx)` and `pdf_skill(ctx)` with
-`get_pdf_tool(**permissions.tool_options(pipe))` and
-`pdf_skill(**permissions.tool_options(pipe))`. `PdfContext` has been removed.
+can use `pdf_skill(ctx)` from `roboz.shed.skills` or `get_pdf_tool(ctx)` from
+`roboz.shed.tools.pdf`. Both accept the [same filesystem context](#filesystem-context-migration)
+as the file and image tools.
 
 ### Conversation logs
 

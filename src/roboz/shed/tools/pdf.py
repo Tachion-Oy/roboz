@@ -16,15 +16,12 @@ from pypdf.errors import PyPdfError
 from roboz.models import Empty, Image, Message, Str, StrImage
 from roboz.models.truncation import LIGHT_MAX_CHARS
 from roboz.runtime import EventPipe
-from roboz.shed.sandbox import PermissionPolicy
 from roboz.shed.models import (
-    ActionVerdict,
     GuardFileSingle,
     GuardFilesResult,
     GuardStatus,
     Operation,
     ParseError,
-    PermissionRule,
 )
 from roboz.shed.tools.cli_commands.paths import resolve_single_file_path
 from roboz.shed.tools.contexts import FilesystemContext
@@ -313,32 +310,10 @@ def execute_pdf(
     return StrImage(value=text, images=images) if images else Str(value=text)
 
 
-def get_pdf_tool(
-    *,
-    base: Path,
-    default_verdict: ActionVerdict,
-    deny_rules: list[PermissionRule] | None = None,
-    allow_rules: list[PermissionRule] | None = None,
-    ask_rules: list[PermissionRule] | None = None,
-    takes_precedence: ActionVerdict = ActionVerdict.deny,
-    pipe: EventPipe | None = None,
-) -> list[Tool]:
-    """Build the PDF reader and its passive guard/executor chain.
-
-    Supply the same absolute base and permission options as the other file
-    tools, directly or through PermissionPolicy.tool_options(pipe).
-    """
-    permissions = PermissionPolicy(
-        base=base,
-        default_verdict=default_verdict,
-        takes_precedence=takes_precedence,
-        allow=tuple(allow_rules or ()),
-        deny=tuple(deny_rules or ()),
-        ask=tuple(ask_rules or ()),
-    )
-    ctx = FilesystemContext(permissions=permissions, pipe=pipe)
+def get_pdf_tool(ctx: FilesystemContext) -> list[Tool]:
+    """Resolve and guard each PDF read with the supplied policy and run pipe."""
     return build_guarded_tool_chain(
-        entry=process_pdf(permissions.base),
+        entry=process_pdf(ctx.permissions.base),
         guard=operation_guard(ctx),
-        execute=execute_pdf(pipe),
+        execute=execute_pdf(ctx.pipe),
     )

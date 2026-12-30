@@ -10,9 +10,9 @@ from roboz import Agent
 from roboz.deployment import DeployableAgent, SkillLoading
 from roboz.llm import MockLLMEndpoint
 from roboz.runtime import EventPipe
-from roboz.shed.capabilities import Filesystem, Stop
+from roboz.shed.capabilities import Filesystem, Pdf, Stop
 from roboz.shed.sandbox import PermissionPolicy, Sandbox
-from roboz.shed.skills import FilesystemContext, filesystem_skill
+from roboz.shed.skills import FilesystemContext, filesystem_skill, pdf_skill
 from roboz.tools import stop
 
 
@@ -149,3 +149,31 @@ def test_filesystem_capability_keeps_tools_and_guidance(tmp_path, on_demand):
     images = [image for message in messages for image in message.images]
     assert len(images) == 1
     assert base64.b64decode(images[0].url.partition(",")[2]) == image_bytes
+
+
+def test_file_and_pdf_skills_keep_the_supplied_context(tmp_path):
+    ctx = FilesystemContext(PermissionPolicy.local(tmp_path), EventPipe())
+    guards = [
+        tool
+        for skill in (filesystem_skill(ctx), pdf_skill(ctx))
+        for tool in skill.tools
+        if tool.name in {"guard_file_command", "operation_guard"}
+    ]
+    assert len(guards) == 4
+    assert all(guard._context is ctx for guard in guards)
+
+
+def test_rebuilt_file_and_pdf_capabilities_use_independent_pipes(tmp_path):
+    definition = DeployableAgent(
+        name="files", system_prompt="Read files.", capabilities=(Filesystem(), Pdf())
+    )
+    definition.set_attributes(sandbox=Sandbox(tmp_path, scope="work"))
+    definition.set_agent_endpoint(MockLLMEndpoint([]))
+    first, _ = definition.build()
+    second, _ = definition.build()
+    first.pipe.cancel()
+    assert not second.pipe.cancelled
+    for agent in (first, second):
+        for skill in agent.skills:
+            guard = next(tool for tool in skill.tools if tool.name == "operation_guard")
+            assert guard._context.pipe is agent.pipe
