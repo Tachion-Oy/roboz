@@ -8,7 +8,7 @@ from roboz.shed.tools import (
     CompactionContext,
     ConsolidateMemoryContext,
     FileCommandExecutionContext,
-    GuardContext,
+    FilesystemContext,
     PurgeFilesContext,
     SleepContext,
     SnapshotConversationsContext,
@@ -37,7 +37,7 @@ from roboz.models.truncation import TruncationSpec
 assert_type(apply_patch, Factory[ApplyPatch, ResolvedFileCommand | ParseError, Path])
 assert_type(execute_apply_patch_replace, Factory[GuardFilesResult, Str, TruncationSpec])
 assert_type(
-    operation_guard, Factory[ResolvedFileCommand, GuardFilesResult, GuardContext]
+    operation_guard, Factory[ResolvedFileCommand, GuardFilesResult, FilesystemContext]
 )
 assert_type(
     execute_file_command,

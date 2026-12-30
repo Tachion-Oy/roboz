@@ -45,7 +45,7 @@ def compose(
     assert_type(sandbox.readonly, Path)
     assert_type(sandbox.shared, Path)
     assert_type(sandbox.projects, Path)
-    assert_type(sandbox.tool_data_dir, Path)
+    assert_type(Sandbox(sandbox.root, tool_data_dir="storage").tool_data_dir, Path)
     sandbox.configure_scope("project")
     assert_type(sandbox.project, Path)
     assert_type(sandbox.logs, Path)

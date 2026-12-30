@@ -7,9 +7,9 @@ optional continuation loop and denied-step fallback behavior.
 
 from pathlib import Path
 
-from roboz.shed.tools import GuardContext
+from roboz.shed.sandbox import PermissionPolicy
+from roboz.shed.tools import FilesystemContext
 from roboz.shed.models import (
-    ActionVerdict,
     GuardFilesResult,
     GuardStatus,
     ParseError,
@@ -43,15 +43,8 @@ def _make_execute() -> Tool:
     return execute
 
 
-def _guard_ctx() -> GuardContext:
-    return GuardContext(
-        base=Path("."),
-        takes_precedence=ActionVerdict.deny,
-        allow=[],
-        deny=[],
-        ask=[],
-        default_verdict=ActionVerdict.deny,
-    )
+def _guard_ctx() -> FilesystemContext:
+    return FilesystemContext(PermissionPolicy(base=Path.cwd()))
 
 
 def _allowed_result() -> GuardFilesResult:

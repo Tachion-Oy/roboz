@@ -10,6 +10,7 @@ from roboz.shed.identifiers import (
     CONTINUE_FILE_COMMAND_TOOL_NAME,
     RUN_FILE_COMMAND_TOOL_NAME,
 )
+from roboz.shed.sandbox import PermissionPolicy
 from roboz.shed.models import (
     ActionVerdict,
     CommandReady,
@@ -18,7 +19,7 @@ from roboz.shed.models import (
     Operation,
     PermissionRule,
 )
-from roboz.shed.tools.contexts import FileCommandExecutionContext, GuardContext
+from roboz.shed.tools.contexts import FileCommandExecutionContext, FilesystemContext
 from roboz.shed.tools.guard import build_guarded_tool_chain, guard_resolved
 from roboz.shed.tools.runner import ExecutableCommandCatalog
 from roboz.shed.tools.truncation import default_cli_truncation
@@ -29,7 +30,6 @@ from roboz.tooling.decorators import factory
 from .commands.rm import rm_prompt
 from .contracts import CommandExecution, FileCommand
 from .execute import execute_file_command
-from .paths import resolve_tool_base
 from .tokens import validate_tokens
 from .sequence import split_command
 from .specs import COMMANDS
@@ -52,7 +52,7 @@ def resolve_command(
 def guard_file_command(
     input: ResolvedFileCommand[CommandExecution, CommandReady],
     messages: list[Message],
-    ctx: GuardContext,
+    ctx: FilesystemContext,
 ) -> GuardFilesResult[CommandExecution, CommandReady]:
     """Check every required filesystem permission, then obtain all approvals."""
     return guard_resolved(input, ctx)
@@ -132,26 +132,24 @@ def get_run_file_command(
     These guards do not provide an OS sandbox or
     protection against concurrent filesystem changes.
     """
-    resolved_base = resolve_tool_base(base)
-    entry = resolve_command(resolved_base)
+    permissions = PermissionPolicy(
+        base=base,
+        default_verdict=default_verdict,
+        takes_precedence=takes_precedence,
+        allow=tuple(allow_rules or ()),
+        deny=tuple(deny_rules or ()),
+        ask=tuple(ask_rules or ()),
+        tool_data_dir=tool_data_dir,
+    )
+    ctx = FilesystemContext(permissions=permissions, pipe=pipe)
+    entry = resolve_command(permissions.base)
     entry = entry.copy(
         name=RUN_FILE_COMMAND_TOOL_NAME,
         description=f"{entry.description}\nRead the `{cli_skill_name}` skill for syntax, commands, and chaining examples.",
     )
     return build_guarded_tool_chain(
         entry=entry,
-        guard=guard_file_command(
-            GuardContext(
-                base=resolved_base,
-                default_verdict=default_verdict,
-                takes_precedence=takes_precedence,
-                allow=list(allow_rules or []),
-                deny=list(deny_rules or []),
-                ask=list(ask_rules or []),
-                pipe=pipe,
-                tool_data_dir=tool_data_dir,
-            )
-        ),
+        guard=guard_file_command(ctx),
         execute=execute_file_command(
             FileCommandExecutionContext(
                 truncation=execute_cli_truncation,
@@ -161,7 +159,7 @@ def get_run_file_command(
                 tool_data_dir=tool_data_dir,
             )
         ),
-        continuation=continue_file_command(resolved_base).copy(
+        continuation=continue_file_command(permissions.base).copy(
             name=CONTINUE_FILE_COMMAND_TOOL_NAME,
             chain_condition=lambda output: isinstance(output, CommandExecution),
         ),

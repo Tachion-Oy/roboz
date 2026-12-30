@@ -746,13 +746,18 @@ Use `trash` for routine cleanup. Replace the former `gio trash` tokens with
 one command token, as in `[["trash", "CMD"], ["notes/old*.txt", "PTH"]]`.
 Directories include their contents.
 
-The filesystem skill uses `sandbox.tool_data_dir`,
-which defaults to `tool-data` under the sandbox root. Configure a different path
-with `Sandbox(root, tool_data_dir=Path("storage"))` or supply an absolute path.
-Keep it separate from the projects, shared and read-only areas. Standalone
-callers can pass an absolute, resolved `tool_data_dir` to `FilesystemContext`
-or to both `get_run_file_command` and `get_apply_patch`. Without storage,
-standalone tools still work except for `trash`.
+The filesystem skill uses `sandbox.tool_data_dir`, which defaults to `tool-data`
+under the sandbox root. Like `shared`, `readonly` and `projects`, it takes a
+relative folder name. Use `Sandbox(root, tool_data_dir="storage")` to change it.
+The four areas must be separate. Copies resolve all four under the new root.
+
+Standalone callers can pass a resolved `tool_data_dir` inside the policy base
+to `PermissionPolicy` or `PermissionPolicy.local()`. Replace `GuardContext` with
+`FilesystemContext(permissions=policy, pipe=pipe)` for custom guards.
+
+File commands and patches cannot write inside tool storage or delete it through
+a parent directory. Read rules still apply. Without storage, standalone tools
+still work except for `trash`.
 
 Each invocation moves the selected entries into
 `tool_data_dir/trash/<UTC timestamp>-<id>/` with their original paths relative

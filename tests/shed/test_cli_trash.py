@@ -10,7 +10,7 @@ import pytest
 
 from roboz.runtime import EventPipe
 from roboz.shed.models import ActionVerdict, ApplyPatch, GuardStatus
-from roboz.shed.sandbox import Sandbox
+from roboz.shed.sandbox import PermissionPolicy, Sandbox
 from roboz.shed.tools.apply_patch import get_apply_patch
 from roboz.shed.tools.cli_commands import FileCommand, get_run_file_command
 
@@ -61,15 +61,14 @@ def test_invalid_batch_keeps_all_sources(tmp_path, second):
     assert (tmp_path / "first").exists() and (tmp_path / "tree/child").exists()
 
 
-@pytest.mark.parametrize("factory", [get_run_file_command, get_apply_patch])
-def test_file_tools_reject_unresolved_storage_before_guarding(tmp_path, factory):
+def test_policy_requires_resolved_storage_inside_its_base(tmp_path):
     data = tmp_path / "data"
     data.mkdir()
     link = tmp_path / "link"
     link.symlink_to(data, target_is_directory=True)
-    for path in (Path("data"), data / ".." / "data", link):
+    for path in (Path("data"), data / ".." / "data", link, tmp_path, tmp_path.parent / "other"):
         with pytest.raises(ValueError, match="tool_data_dir"):
-            factory(base=tmp_path, default_verdict=ActionVerdict.allow, tool_data_dir=path)
+            PermissionPolicy(base=tmp_path, tool_data_dir=path)
 
 
 @pytest.mark.parametrize("location", ["tool-data", "tool-data/trash"])
@@ -111,19 +110,22 @@ def test_partial_move_reports_recovery_and_stops_without_unlinking(tmp_path, mon
     assert (tmp_path / "second").exists() and (tmp_path / "third").exists()
 
 
-def test_even_permissive_tools_cannot_change_recovery_files(tmp_path):
-    data = tmp_path / "tool-data"
-    saved = data / "trash/batch/note"
+@pytest.mark.parametrize("relative", ["trash/batch/note", "index"])
+def test_even_permissive_tools_cannot_change_tool_storage(tmp_path, relative):
+    data = tmp_path / "state/tool-data"
+    saved = data / relative
     saved.parent.mkdir(parents=True)
     saved.write_text("original")
     for tokens in (
         [("tee", "CMD"), ("changed", "ARG"), (str(saved), "PTH")],
         [("mv", "CMD"), (str(saved), "PTH"), ("other", "PTH")],
-        [("rm", "CMD"), ("-rf", "FLG"), ("tool-data", "PTH")],
+        [("touch", "CMD"), ("state/tool-data/new", "PTH")],
+        [("rm", "CMD"), ("-rf", "FLG"), ("state/tool-data", "PTH")],
+        [("rm", "CMD"), ("-rf", "FLG"), ("state", "PTH")],
         [("rm", "CMD"), (f"/{saved}", "PTH")],
         [("trash", "CMD"), (str(saved), "PTH")],
     ):
-        assert "Protected trash" in _run(tmp_path, *tokens, tool_data_dir=data)
+        assert "Protected tool storage" in _run(tmp_path, *tokens, tool_data_dir=data)
     entry, guard, _ = get_apply_patch(
         base=tmp_path, default_verdict=ActionVerdict.allow, tool_data_dir=data
     )

@@ -7,7 +7,7 @@ from .contexts import (
     CompactionState,
     ConsolidateMemoryContext,
     FileCommandExecutionContext,
-    GuardContext,
+    FilesystemContext,
     PurgeFilesContext,
     SleepContext,
     SnapshotConversationsContext,
@@ -28,7 +28,7 @@ from .snapshot_conversations import (
 )
 
 __all__ = [
-    "GuardContext",
+    "FilesystemContext",
     "FileCommandExecutionContext",
     "ExecutableCommandCatalog",
     "ExecutionPolicy",

@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
-from roboz.shed.models import ActionVerdict, PermissionRule
+from roboz.shed.sandbox import PermissionPolicy
 from roboz.dependencies import ExternalDependency
 from roboz.llm import EndpointLike
 from roboz.models.truncation import TruncationSpec
@@ -20,24 +20,12 @@ if TYPE_CHECKING:
 DEFAULT_MAX_CHARS_TOLERANCE_PERCENT: Final[float] = 15.0
 
 
-@dataclass(frozen=True, kw_only=True)
-class GuardContext:
-    """Permission rules and caller-owned controls for a guarded operation."""
+@dataclass(frozen=True)
+class FilesystemContext:
+    """Bind the permission policy to one run. Approvals require a live pipe."""
 
-    base: Path | None
-    takes_precedence: ActionVerdict
-    deny: list[PermissionRule]
-    allow: list[PermissionRule]
-    ask: list[PermissionRule]
-    default_verdict: ActionVerdict
-    tool_data_dir: Path | None = None
+    permissions: PermissionPolicy
     pipe: EventPipe | None = None
-
-    def __post_init__(self) -> None:
-        """Compare recovery storage and guarded targets using resolved paths."""
-        data = self.tool_data_dir
-        if data is not None and data != data.resolve():
-            raise ValueError("tool_data_dir must be an absolute, resolved path")
 
 
 @dataclass(frozen=True, kw_only=True)

@@ -196,7 +196,6 @@ class Filesystem(Capability):
         ctx = FilesystemContext(
             permissions=sandbox.permissions(),
             pipe=pipe,
-            tool_data_dir=sandbox.tool_data_dir,
         )
         return (filesystem_skill(ctx),)
 

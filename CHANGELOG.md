@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Replace `GuardContext` with `FilesystemContext(permissions=policy, pipe=pipe)`.
+  Configure `Sandbox` with a relative folder name such as `tool_data_dir="storage"`.
+  Tool storage stays inside the root and is protected from guarded writes and deletions.
+
 - Replace `["gio", "CMD"], ["trash", "ARG"]` with `["trash", "CMD"]` followed
   by one or more paths. The filesystem skill now uses recoverable cleanup by
   default and tells agents to stop if it fails.

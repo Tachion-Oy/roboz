@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from roboz.shed.identifiers import APPLY_PATCH_TOOL_NAME, FILESYSTEM_SKILL_NAME
+from roboz.shed.sandbox import PermissionPolicy
 from roboz.shed.models import (
     ActionVerdict,
     ApplyPatch,
@@ -15,14 +16,11 @@ from roboz.shed.models import (
 )
 from roboz.shed.tools.formatting import _framed_cli_output, _with_guard_message
 from roboz.shed.tools.cli_commands.commands.writers import write_operations
-from roboz.shed.tools.cli_commands.paths import (
-    resolve_single_file_path,
-    resolve_tool_base,
-)
+from roboz.shed.tools.cli_commands.paths import resolve_single_file_path
 from roboz.shed.tools.guard import build_guarded_tool_chain, operation_guard
 from roboz.shed.tools.truncation import default_cli_truncation
 from roboz.shed.tools.types import ResolvedFileCommand
-from roboz.shed.tools.contexts import GuardContext
+from roboz.shed.tools.contexts import FilesystemContext
 from roboz.models import Message, Str
 from roboz.models.truncation import Severity, Truncation, TruncationSpec
 from roboz.runtime.pipe import EventPipe
@@ -158,29 +156,23 @@ def get_apply_patch(
         ask_rules: Rules that require interactive approval when matched.
         takes_precedence: Verdict that wins when allow and deny rules both match.
         execute_cli_truncation: Truncation policy for executor output.
-        tool_data_dir: Optional host directory whose trash subtree is protected.
+        tool_data_dir: Optional host directory protected from writes.
         pipe: Optional event pipe used for interactive guard prompts.
         file_editing_skill_name: Skill id (``Skill.name``) referenced in the tool
             description as the source of detailed file-editing usage instructions.
             Defaults to ``FILESYSTEM_SKILL_NAME``. The keyword is retained for
             standalone callers; the filesystem skill binds both tool chains.
     """
-    allow = list(allow_rules if allow_rules else [])
-    deny = list(deny_rules if deny_rules else [])
-    ask = list(ask_rules if ask_rules else [])
-    precedence = takes_precedence if takes_precedence else ActionVerdict.deny
-    base = resolve_tool_base(base)
-
-    guard_ctx = GuardContext(
+    permissions = PermissionPolicy(
         base=base,
-        takes_precedence=precedence,
-        allow=allow,
-        deny=deny,
-        ask=ask,
         default_verdict=default_verdict,
-        pipe=pipe,
+        takes_precedence=takes_precedence or ActionVerdict.deny,
+        allow=tuple(allow_rules or ()),
+        deny=tuple(deny_rules or ()),
+        ask=tuple(ask_rules or ()),
         tool_data_dir=tool_data_dir,
     )
+    ctx = FilesystemContext(permissions=permissions, pipe=pipe)
 
     description = (
         "Perform a file edit to one file using literal find/replace under path guards. "
@@ -196,9 +188,9 @@ def get_apply_patch(
         "if the file is missing, it is created."
     )
 
-    entry = apply_patch(base).copy(name=APPLY_PATCH_NAME, description=description)
+    entry = apply_patch(permissions.base).copy(name=APPLY_PATCH_NAME, description=description)
     return build_guarded_tool_chain(
         entry=entry,
-        guard=operation_guard(guard_ctx),
+        guard=operation_guard(ctx),
         execute=execute_apply_patch_replace(execute_cli_truncation),
     )
