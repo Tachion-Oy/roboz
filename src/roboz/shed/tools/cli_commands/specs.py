@@ -6,7 +6,6 @@ from .commands.cp import CP
 from .commands.cut import CUT
 from .commands.diff import DIFF
 from .commands.find import FIND
-from .commands.gio import GIO
 from .commands.grep import GREP
 from .commands.head import HEAD
 from .commands.ls import LS
@@ -28,6 +27,6 @@ COMMANDS = {
     spec.name: spec
     for spec in (
         CP, MV, PWD, CAT, HEAD, TAIL, WC, SORT, UNIQ, CUT, BASE64, SED, TEE, TOUCH, MKDIR,
-        GREP, RG, LS, FIND, DIFF, GIO, TRASH, RM,
+        GREP, RG, LS, FIND, DIFF, TRASH, RM,
     )
 }

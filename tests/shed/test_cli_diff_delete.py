@@ -4,10 +4,8 @@ import json
 import os
 import socket
 import subprocess
-import sys
 from contextlib import contextmanager
 from pathlib import Path
-from urllib.parse import unquote
 
 import pytest
 
@@ -53,7 +51,7 @@ def _resolve(base: Path, tokens: list):
 
 
 def _delete_tokens(command: str) -> list:
-    return [("gio", "CMD"), ("trash", "ARG")] if command == "gio" else [
+    return [("trash", "CMD")] if command == "trash" else [
         ("rm", "CMD"), ("-rf", "FLG")
     ]
 
@@ -143,13 +141,9 @@ def test_diff_status_controls_chaining(tmp_path: Path, identical) -> None:
     [("diff", "CMD"), ("--unified=2", "FLG")],
     [("diff", "CMD"), ("-u", "FLG"), ("--unified", "FLG")],
     [("diff", "CMD"), ("-", "ARG")],
-    [("gio", "CMD")],
-    [("gio", "CMD"), ("info", "ARG")],
-    [("gio", "CMD"), ("trash", "PTH")],
-    [("gio", "CMD"), ("file", "PTH"), ("trash", "ARG")],
-    [("gio", "CMD"), ("trash", "ARG"), ("trash", "ARG")],
-    [("gio", "CMD"), ("trash", "ARG"), ("--force", "FLG")],
-    [("gio", "CMD"), ("trash", "ARG"), ("--", "FLG")],
+    [("trash", "CMD")],
+    [("trash", "CMD"), ("file", "ARG")],
+    [("trash", "CMD"), ("-f", "FLG"), ("file", "PTH")],
     [("rm", "CMD"), ("-rf", "FLG"), ("--recursive", "FLG")],
     [("rm", "CMD"), ("-r", "FLG"), ("-R", "FLG")],
     [("rm", "CMD"), ("--force=yes", "FLG")],
@@ -351,28 +345,24 @@ def test_rm_force_requires_explicit_consent(tmp_path, monkeypatch, reply):
     assert target.exists()
 
 
-@pytest.mark.parametrize("command", ["rm", "gio"])
+@pytest.mark.parametrize("command", ["rm", "trash"])
 @pytest.mark.parametrize("decision", ["deny", "decline", "approve"])
 def test_deletion_permissions_and_approvals_complete_before_one_launch(
     tmp_path: Path, monkeypatch, command, decision,
 ) -> None:
     (tmp_path / "tree/.hidden").mkdir(parents=True)
     (tmp_path / "tree/.hidden/file").touch()
-    prompts, launches = [], []
+    prompts = []
+    data = tmp_path / "tool-data"
 
     def approve(message, **kwargs):
-        assert launches == []
+        assert (tmp_path / "tree/.hidden/file").exists() and not data.exists()
         prompts.append(message)
         return Str(value="no" if decision == "decline" else "yes")
 
-    def record(argv, **kwargs):
-        launches.append(argv)
-        return subprocess.CompletedProcess(argv, 0, b"", b"")
-
     monkeypatch.setattr(runtime, "interact_with_user", approve)
-    monkeypatch.setattr(subprocess, "run", record)
     result = _invoke(
-        tmp_path, [*_delete_tokens(command), ("tree", "PTH"), ("tree", "PTH")],
+        tmp_path, [*_delete_tokens(command), ("tree", "PTH")], tool_data_dir=data,
         default_verdict=ActionVerdict.deny,
         allow_rules=[PermissionRule(pattern="tree/**", operations={Operation.DELETE})],
         deny_rules=[PermissionRule(pattern="tree/.hidden/file", operations={Operation.DELETE})]
@@ -385,13 +375,11 @@ def test_deletion_permissions_and_approvals_complete_before_one_launch(
     if command == "rm" and prompts:
         assert "Permanently delete 3 entries" in prompts[0]
         assert "tree/.hidden/file" in prompts[0]
-    assert len(launches) == (1 if decision == "approve" else 0)
-    if launches:
-        assert launches[0][-2:] == [str(tmp_path / "tree")] * 2
-    assert (tmp_path / "tree/.hidden/file").exists()
+    assert (tmp_path / "tree/.hidden/file").exists() is (decision != "approve")
+    assert data.exists() is (command == "trash" and decision == "approve")
 
 
-@pytest.mark.parametrize("command", ["rm", "gio"])
+@pytest.mark.parametrize("command", ["rm", "trash"])
 @pytest.mark.parametrize("operands", [["first", "tree"], ["first", "missing/../tree", "tree"]])
 def test_denied_descendant_prevents_actual_deletion(
     tmp_path: Path, monkeypatch, command, operands,
@@ -403,10 +391,10 @@ def test_denied_descendant_prevents_actual_deletion(
     def unexpected(*args, **kwargs):
         pytest.fail("Denied deletion launched a process")
 
-    if command == "gio":
-        monkeypatch.setattr(subprocess, "run", unexpected)
+    monkeypatch.setattr(subprocess, "run", unexpected)
     result = _invoke(
         tmp_path, [*_delete_tokens(command), *((p, "PTH") for p in operands)],
+        tool_data_dir=tmp_path / "tool-data",
         deny_rules=[PermissionRule(pattern="tree/.hidden/keep", operations={Operation.DELETE})],
     )
     assert result.startswith("Overall: failure")
@@ -425,7 +413,7 @@ def test_force_does_not_bypass_missing_target_policy_or_unmatched_glob(tmp_path:
         assert (tmp_path / "safe").exists()
 
 
-@pytest.mark.parametrize("command", ["rm", "gio"])
+@pytest.mark.parametrize("command", ["rm", "trash"])
 @pytest.mark.parametrize("glob", [False, True])
 def test_deletion_deadline_covers_all_operands_and_glob_expansion(
     tmp_path: Path, monkeypatch, command, glob,
@@ -464,90 +452,30 @@ def test_deletion_deadline_covers_all_operands_and_glob_expansion(
     assert (tmp_path / "first/a").exists() and (tmp_path / "second/b").exists()
 
 
-@pytest.mark.parametrize("operands, status", [([], 1), (["entries/*"], 0), (["entries/.", "absent"], 2)])
-def test_gio_arguments_delete_requirements_and_native_results_are_isolated(
-    tmp_path: Path, monkeypatch, operands, status,
-) -> None:
-    (tmp_path / "entries").mkdir()
-    (tmp_path / "entries/link").symlink_to(tmp_path / "missing")
-    (tmp_path / "entries/file").touch()
-    tokens = [("gio", "CMD"), ("trash", "ARG"), *((p, "PTH") for p in operands)]
-    resolved = _resolve(tmp_path, tokens)
-    expected_paths = (
-        [tmp_path] if not operands else [tmp_path / "entries/file", tmp_path / "entries/link"]
-        if operands == ["entries/*"] else [tmp_path / "entries", tmp_path / "entries/file",
-                                           tmp_path / "entries/link", tmp_path / "absent"]
-    )
-    assert [(i.operation, i.location) for i in resolved.items] == [
-        (Operation.DELETE, p) for p in expected_paths
-    ]
-    launched = []
-
-    def record(argv, **kwargs):
-        launched.append(argv)
-        return subprocess.CompletedProcess(argv, status, b"native stdout\n", b"native stderr\n")
-
-    monkeypatch.setattr(subprocess, "run", record)
-    result = _invoke(tmp_path, tokens)
-    assert len(launched) == 1
-    expected_args = ["entries/file", "entries/link"] if operands == ["entries/*"] else operands
-    assert launched[0][1:] == ["trash", *(str(tmp_path) + "/" + p for p in expected_args)]
-    assert f"(exit {status})" in result.splitlines()[0]
-    assert "native stdout" in result and "native stderr" in result
-    assert (tmp_path / "entries/file").exists()
-
-
-@pytest.mark.skipif(sys.platform != "linux", reason="Requires the Linux XDG trash backend")
-def test_native_gio_moves_files_and_directories_to_isolated_trash(
-    tmp_path: Path, monkeypatch,
-) -> None:
-    if tmp_path.stat().st_dev != Path.home().stat().st_dev:
-        pytest.skip("Isolated XDG trash requires the same filesystem as the home directory")
-    data_home = tmp_path / "data"
-    data_home.mkdir()
-    monkeypatch.setenv("XDG_DATA_HOME", str(data_home))
-    monkeypatch.setenv("GIO_USE_VFS", "local")
-    monkeypatch.setenv("GIO_USE_PORTALS", "0")
-    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", f"unix:path={tmp_path}/no-session-bus")
-
+def test_trash_preserves_repeated_trees_and_terminal_links(tmp_path):
+    data = tmp_path / "tool-data"
     entries = tmp_path / "entries"
-    (entries / "directory/.hidden").mkdir(parents=True)
-    (entries / "directory/.hidden/nested.txt").write_text("nested contents")
-    (entries / "file name.txt").write_text("file contents")
-    target = tmp_path / "keep.txt"
-    target.write_text("link target")
-    (entries / "link").symlink_to(target)
+    target = tmp_path / "keep"
+    target.write_text("unchanged")
+    for content in ("first", "second"):
+        (entries / "directory/.hidden").mkdir(parents=True)
+        (entries / "directory/.hidden/ää.txt").write_text(content)
+        (entries / "file name").write_text(content)
+        (entries / "link").symlink_to(target)
+        (entries / "dangling").symlink_to(tmp_path / "missing")
+        result = _invoke(tmp_path, [
+            ("trash", "CMD"), ("entries/*", "PTH"), ("&&", "CTL"),
+            ("touch", "CMD"), ("done", "PTH"),
+        ], tool_data_dir=data)
+        assert "Moved 4 entries" in result and (tmp_path / "done").exists()
+        assert list(entries.iterdir()) == []
 
-    result = _invoke(
-        tmp_path, [("gio", "CMD"), ("trash", "ARG"), ("entries/*", "PTH")],
-        default_verdict=ActionVerdict.deny,
-        allow_rules=[PermissionRule(pattern="entries/**", operations={Operation.DELETE})],
-    )
-
-    assert result.startswith("Overall: success (exit 0)"), result
-    assert list(entries.iterdir()) == []
-    trashed = data_home / "Trash/files"
-    assert {p.name for p in trashed.iterdir()} == {"directory", "file name.txt", "link"}
-    assert (trashed / "file name.txt").read_text() == "file contents"
-    assert (trashed / "directory/.hidden/nested.txt").read_text() == "nested contents"
-    assert (trashed / "link").is_symlink()
-    assert (trashed / "link").readlink() == target
-    assert target.read_text() == "link target"
-    for name in ("directory", "file name.txt", "link"):
-        info = (data_home / "Trash/info" / f"{name}.trashinfo").read_text()
-        original = next(
-            line.removeprefix("Path=")
-            for line in info.splitlines() if line.startswith("Path=")
-        )
-        assert unquote(original) == str(entries / name)
-
-
-def test_gio_no_paths_requires_delete_on_base(tmp_path: Path, monkeypatch) -> None:
-    def unexpected(*args, **kwargs):
-        pytest.fail("Denied base launched gio")
-
-    monkeypatch.setattr(subprocess, "run", unexpected)
-    result = _invoke(
-        tmp_path, [("gio", "CMD"), ("trash", "ARG")], default_verdict=ActionVerdict.deny,
-    )
-    assert result.startswith("Overall: failure")
+    batches = list((data / "trash").iterdir())
+    assert len(batches) == 2
+    assert {(p / "entries/file name").read_text() for p in batches} == {"first", "second"}
+    for batch in batches:
+        saved = batch / "entries"
+        assert (saved / "directory/.hidden/ää.txt").read_text() == (saved / "file name").read_text()
+        assert (saved / "link").readlink() == target
+        assert (saved / "dangling").readlink() == tmp_path / "missing"
+    assert target.read_text() == "unchanged"

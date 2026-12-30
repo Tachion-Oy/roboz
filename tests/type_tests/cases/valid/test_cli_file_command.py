@@ -93,7 +93,7 @@ assert_type(discovery.value, list[Token])
 comparison_and_deletion = FileCommand(
     value=[
         ("diff", "CMD"), ("-u", "FLG"), ("old", "PTH"), ("new", "PTH"),
-        ("&&", "CTL"), ("gio", "CMD"), ("trash", "ARG"), ("old", "PTH"),
+        ("&&", "CTL"), ("trash", "CMD"), ("old", "PTH"),
         (";", "CTL"), ("rm", "CMD"), ("-r", "FLG"), ("unused", "PTH"),
     ]
 )

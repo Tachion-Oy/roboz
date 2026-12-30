@@ -666,7 +666,7 @@ For a path relative to the sandbox, use `sandbox.project.relative_to(sandbox.roo
 The file-command tool supports `cp`, `mv`, `pwd`, `cat`, `head`, `tail`, `wc`,
 `sort`, `uniq`, `cut`,
 `base64`, `sed`, `tee`, `touch`, `mkdir`, `grep`, `rg`, `ls`, `find`, `diff`,
-`gio trash`, and `rm`. The `Filesystem` capability bundles these commands, the `apply_patch`
+`trash`, and `rm`. The `Filesystem` capability bundles these commands, the `apply_patch`
 literal-replacement tool, the `read_images` reader, and their instructions into
 one `filesystem` skill.
 You can also construct the complete skill directly:
@@ -735,14 +735,18 @@ directory and its descendants.
 | `grep`, `rg` | `-n/-i/-F/-m`; `grep -r/-R`; `rg --hidden/--no-ignore/-g/-M/--max-columns-preview` | READ on selected files or entire search trees, including glob exclusions |
 | `cp`, `mv` | `-t/-T/-v/-f`; `cp -r/-R` | READ on copied sources, CREATE on destinations, DELETE on moved sources or overwritten entries |
 | `tee`, `touch`, `mkdir` | `tee -a`; `touch -c/-d/-r`; `mkdir -p/-v` | CREATE on targets; existing file updates also need READ and DELETE |
-| `gio trash`, `rm` | `gio trash`; `rm -r/-f` | DELETE on targets and recursive descendants |
+| `trash`, `rm` | `trash` takes paths only, `rm` accepts `-r/-f` | DELETE on targets and recursive descendants |
 
 The filesystem skill's [command instructions](src/roboz/shed/skills/filesystem/cli.py)
 contain the full option allowlist and describe command-specific operand ordering
 and restrictions. Its [patch instructions](src/roboz/shed/skills/filesystem/patch.py)
 cover literal replacements and choosing between patches and full-file rewrites.
 
-Use `trash` for routine cleanup. The filesystem skill uses `sandbox.tool_data_dir`,
+Use `trash` for routine cleanup. Replace the former `gio trash` tokens with
+one command token, as in `[["trash", "CMD"], ["notes/old*.txt", "PTH"]]`.
+Directories include their contents.
+
+The filesystem skill uses `sandbox.tool_data_dir`,
 which defaults to `tool-data` under the sandbox root. Configure a different path
 with `Sandbox(root, tool_data_dir=Path("storage"))` or supply an absolute path.
 Keep it separate from the projects, shared and read-only areas. Standalone
