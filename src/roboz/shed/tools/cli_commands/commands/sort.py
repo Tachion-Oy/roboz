@@ -25,5 +25,6 @@ SORT = CommandSpec(
         TokenRule(tag="FLG", pattern=re.compile(r"-u"), option="-u"),
     ),
     forbidden_pairs=(("-n", "-h"),),
+    always_ask=False,
     prepare_command=prepare_sort,
 )

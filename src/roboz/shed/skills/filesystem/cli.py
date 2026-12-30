@@ -406,7 +406,9 @@ vanished descendant. Native partial effects and exit statuses are preserved.
 ### Deletion
 
 `gio` supports only `['trash', 'ARG']` then target PTHs, without options.
-`rm` supports separate `-r`/`-R`/`--recursive`, `-f`/`--force`, and `--`
+Use `rm` only when the user explicitly requests permanent deletion. Each reached
+`rm` requires fresh user approval for all targets together, even with `-f`.
+`rm` supports `-r`/`-R`/`--recursive`, `-f`/`--force`, and `--`
 before PTHs. DELETE is required on named entries; gio trash and recursive rm
 also check all descendants, including hidden entries, before execution.
 Terminal symlinks (even dangling links and glob matches) are deleted at their own

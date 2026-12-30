@@ -8,6 +8,16 @@ from ..tokens import END_OPTIONS, PATH_TOKEN
 from .deletions import prepare_deletion
 
 
+def rm_prompt(targets: list[Path]) -> str:
+    """List every expanded entry covered by one permanent deletion decision."""
+    listing = "\n".join(f"    {path.as_posix()!r}" for path in targets)
+    count = "1 entry" if len(targets) == 1 else f"{len(targets)} entries"
+    return (
+        f"Permanently delete {count} with rm?\n\n{listing}\n\n"
+        "This operation cannot be undone. Continue? (y/n)"
+    )
+
+
 def prepare_rm(parsed: ParsedCommand, base: Path) -> PreparedCommand:
     """Prepare deletion while leaving missing-target and no-operand errors to rm."""
     first = parsed.operands[0] if parsed.operands else len(parsed.tokens)

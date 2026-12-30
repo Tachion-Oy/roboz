@@ -28,5 +28,6 @@ GIO = CommandSpec(
         TokenRule(tag="ARG", pattern=re.compile(r"trash"), option="trash"),
     ),
     forbidden_pairs=(),
+    always_ask=False,
     prepare_command=prepare_gio,
 )

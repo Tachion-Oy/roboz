@@ -80,5 +80,6 @@ TOUCH = CommandSpec(
         ),
     ),
     forbidden_pairs=(("-t", "-d"), ("-t", "-r")),
+    always_ask=False,
     prepare_command=prepare_touch,
 )

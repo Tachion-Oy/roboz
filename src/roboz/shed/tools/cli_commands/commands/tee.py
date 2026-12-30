@@ -51,5 +51,6 @@ TEE = CommandSpec(
         TokenRule(tag="FLG", pattern=re.compile(r"-a|--append"), option="-a"),
     ),
     forbidden_pairs=(),
+    always_ask=False,
     prepare_command=prepare_tee,
 )

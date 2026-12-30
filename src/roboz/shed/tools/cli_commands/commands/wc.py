@@ -16,5 +16,6 @@ WC = CommandSpec(
         TokenRule(tag="FLG", pattern=re.compile(r"-L|--max-line-length"), option="-L"),
     ),
     forbidden_pairs=(),
+    always_ask=False,
     prepare_command=prepare_read,
 )

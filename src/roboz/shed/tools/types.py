@@ -30,6 +30,7 @@ class ResolvedFileCommand(Empty, Generic[TInput, TPayload]):
     truncation: Annotated[TruncationSpec, RuntimeOnly()] = Field(default=NO_MESSAGE)
     original_input: Annotated[SerializeAsAny[TInput], RuntimeOnly()]
     items: list[GuardFileSingle[TPayload]] = Field(default_factory=list)
+    command_approval: Annotated[GuardFileSingle[TPayload] | None, RuntimeOnly()] = None
     model_config = ConfigDict(extra="forbid")
 
     @property

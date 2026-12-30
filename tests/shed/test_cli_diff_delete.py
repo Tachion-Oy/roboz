@@ -13,10 +13,11 @@ import pytest
 
 from roboz.models import render_content
 from roboz import Agent, runtime
+from roboz.exceptions import UserInputUnavailableError
 from roboz.llm import MockLLMEndpoint
 from roboz.models import Role, Str
 from roboz.runtime import EventPipe
-from roboz.shed.models import ActionVerdict, Operation, PermissionRule
+from roboz.shed.models import ActionVerdict, GuardDenyReason, Operation, PermissionRule
 from roboz.shed.tools.cli_commands import FileCommand, get_run_file_command
 from roboz.shed.tools.cli_commands import paths
 from roboz.shed.tools.cli_commands.command import resolve_command
@@ -165,9 +166,15 @@ def test_invalid_syntax_never_launches(tmp_path: Path, monkeypatch, tokens) -> N
     assert _invoke(tmp_path, tokens).startswith("Overall: failure (exit 1)")
 
 
+@pytest.fixture
+def allow_rm(monkeypatch):
+    monkeypatch.setattr(runtime, "interact_with_user", lambda *a, **kw: Str(value="yes"))
+    return EventPipe()
+
+
 @pytest.mark.parametrize("recursive_flag", ["-r", "-R", "--recursive"])
 def test_rm_recursively_removes_all_entry_types_without_following_links(
-    tmp_path: Path, recursive_flag,
+    tmp_path: Path, recursive_flag, allow_rm,
 ) -> None:
     tree = tmp_path / "tree"
     (tree / ".hidden/nested").mkdir(parents=True)
@@ -183,7 +190,7 @@ def test_rm_recursively_removes_all_entry_types_without_following_links(
     with socket.socket(socket.AF_UNIX) as listener:
         listener.bind(str(tree / "socket"))
         result = _invoke(
-            tmp_path, [("rm", "CMD"), (recursive_flag, "FLG"), ("tree", "PTH")],
+            tmp_path, [("rm", "CMD"), (recursive_flag, "FLG"), ("tree", "PTH")], pipe=allow_rm,
             default_verdict=ActionVerdict.deny,
             allow_rules=[PermissionRule(pattern="tree/**", operations={Operation.DELETE})],
         )
@@ -195,7 +202,7 @@ def test_rm_recursively_removes_all_entry_types_without_following_links(
 
 @pytest.mark.parametrize("pattern", ["links/*", "links/**/*", "links/dangling"])
 def test_rm_globs_select_terminal_links_including_dangling_links(
-    tmp_path: Path, pattern,
+    tmp_path: Path, pattern, allow_rm,
 ) -> None:
     (tmp_path / "links").mkdir()
     (tmp_path / "outside").mkdir()
@@ -204,7 +211,7 @@ def test_rm_globs_select_terminal_links_including_dangling_links(
     (tmp_path / "links/directory").symlink_to(tmp_path / "outside", target_is_directory=True)
     (tmp_path / "links/file").symlink_to(tmp_path / "outside/keep")
     result = _invoke(
-        tmp_path, [("rm", "CMD"), (pattern, "PTH")],
+        tmp_path, [("rm", "CMD"), (pattern, "PTH")], pipe=allow_rm,
         default_verdict=ActionVerdict.deny,
         allow_rules=[PermissionRule(pattern="links/*", operations={Operation.DELETE})],
     )
@@ -231,14 +238,14 @@ def test_symlink_parent_paths_prevent_every_deletion(tmp_path: Path, operand) ->
     ("tree/", 0, True), ("tree/.", 1, False), ("tree/nested/..", 1, False),
     ("file/", 1, False), ("absent/../file", 1, False),
 ])
-def test_rm_preserves_meaningful_path_suffixes(tmp_path: Path, operand, exit_code, removed) -> None:
+def test_rm_preserves_meaningful_path_suffixes(tmp_path: Path, operand, exit_code, removed, allow_rm) -> None:
     (tmp_path / "tree/nested").mkdir(parents=True)
     (tmp_path / "tree/nested/keep").touch()
     (tmp_path / "file").touch()
     tokens = [("rm", "CMD"), ("-r", "FLG"), (operand, "PTH")]
     resolved = _resolve(tmp_path, tokens)
     assert resolved.original_input.ready.argv[-1] == str(tmp_path) + "/" + operand
-    result = _invoke(tmp_path, tokens)
+    result = _invoke(tmp_path, tokens, pipe=allow_rm)
     assert f"(exit {exit_code})" in result.splitlines()[0]
     assert (tmp_path / "tree").exists() is not removed
     assert (tmp_path / "file").exists()
@@ -251,19 +258,97 @@ def test_rm_preserves_meaningful_path_suffixes(tmp_path: Path, operand, exit_cod
     (["--"], ["--force"], 0), (["--"], ["-"], 0),
 ])
 def test_rm_native_missing_no_operand_and_nonrecursive_behavior(
-    tmp_path: Path, flags, operands, exit_code,
+    tmp_path: Path, flags, operands, exit_code, allow_rm,
 ) -> None:
     for name in ("file", "--force", "-"):
         (tmp_path / name).touch()
     (tmp_path / "directory").mkdir()
     result = _invoke(tmp_path, [
         ("rm", "CMD"), *((f, "FLG") for f in flags), *((p, "PTH") for p in operands)
-    ])
+    ], pipe=allow_rm)
+    assert result.count("Permission prompt: Permanently delete") == 1
     assert f"(exit {exit_code})" in result.splitlines()[0]
     assert (tmp_path / "file").exists() is ("file" not in operands)
     assert (tmp_path / "directory").is_dir()
     for name in ("--force", "-"):
         assert (tmp_path / name).exists() is (name not in operands)
+
+
+def test_only_reached_rm_commands_require_fresh_approval(tmp_path, monkeypatch):
+    for name in ("a.old", "b.old", "extra", "keep"):
+        (tmp_path / name).touch()
+    prompts = []
+    replies = iter(["YeS", "no"])
+
+    def answer(message, **kwargs):
+        prompts.append(message)
+        return Str(value=next(replies))
+
+    monkeypatch.setattr(runtime, "interact_with_user", answer)
+    result = _invoke(tmp_path, [
+        ("rm", "CMD"), ("*.old", "PTH"), ("extra", "PTH"),
+        ("||", "CTL"), ("rm", "CMD"), ("keep", "PTH"),
+        (";", "CTL"), ("cat", "CMD"), ("keep", "PTH"),
+        (";", "CTL"), ("rm", "CMD"), ("-rf", "FLG"), ("keep", "PTH"),
+    ], pipe=EventPipe())
+    assert len(prompts) == 2
+    assert all(name in prompts[0] for name in ("a.old", "b.old", "extra"))
+    assert "keep" in prompts[1] and "cannot be undone" in prompts[1]
+    assert 'User reply: "YeS"' in result and 'User reply: "no"' in result
+    assert list(tmp_path.iterdir()) == [tmp_path / "keep"]
+
+
+@pytest.mark.parametrize("targets", [[], ["one", "two"]])
+def test_declined_rm_reports_one_command_denial(tmp_path, monkeypatch, targets):
+    prompts = []
+
+    def decline(message, **kwargs):
+        prompts.append(message)
+        return Str(value="no")
+
+    monkeypatch.setattr(runtime, "interact_with_user", decline)
+    entry, guard, _, _ = get_run_file_command(
+        base=tmp_path, default_verdict=ActionVerdict.allow, pipe=EventPipe()
+    )
+    command = FileCommand(value=[("rm", "CMD"), ("-f", "FLG"), *((p, "PTH") for p in targets)])
+    resolved = entry(command, [])
+    assert resolved.command_approval.operation == Operation.EXECUTE
+    assert [item.operation for item in resolved.items] == [Operation.DELETE] * len(targets)
+    result = guard(resolved, [])
+    assert len(prompts) == 1
+    assert result.deny_reason == GuardDenyReason.USER_DECLINED
+    denial, = result.items
+    assert denial.location == tmp_path
+    assert denial.value.command_name == "rm"
+
+
+@pytest.mark.parametrize(
+    "reply", ["ok", "yes please", "", None, "cancel", "cancelled", "no pipe", "unavailable"]
+)
+def test_rm_force_requires_explicit_consent(tmp_path, monkeypatch, reply):
+    pipe = EventPipe()
+    if reply == "cancelled":
+        pipe.cancel()
+    target = tmp_path / "keep"
+    target.touch()
+
+    def answer(message, **kwargs):
+        if reply == "cancel":
+            pipe.cancel()
+            return Str(value="y")
+        if reply == "unavailable":
+            raise UserInputUnavailableError("offline")
+        if reply in ("cancelled", "no pipe"):
+            pytest.fail("Unexpected interaction")
+        return Str(value=reply) if reply is not None else None
+
+    monkeypatch.setattr(runtime, "interact_with_user", answer)
+    result = _invoke(
+        tmp_path, [("rm", "CMD"), ("-f", "FLG"), ("keep", "PTH")],
+        pipe=None if reply == "no pipe" else pipe,
+    )
+    assert result.startswith("Overall: failure")
+    assert target.exists()
 
 
 @pytest.mark.parametrize("command", ["rm", "gio"])
@@ -296,7 +381,10 @@ def test_deletion_permissions_and_approvals_complete_before_one_launch(
         pipe=EventPipe(),
     )
     assert result.startswith("Overall: success") is (decision == "approve")
-    assert len(prompts) == {"deny": 0, "decline": 1, "approve": 3}[decision]
+    assert len(prompts) == {"deny": 0, "decline": 1, "approve": 1 if command == "rm" else 3}[decision]
+    if command == "rm" and prompts:
+        assert "Permanently delete 3 entries" in prompts[0]
+        assert "tree/.hidden/file" in prompts[0]
     assert len(launches) == (1 if decision == "approve" else 0)
     if launches:
         assert launches[0][-2:] == [str(tmp_path / "tree")] * 2

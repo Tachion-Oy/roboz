@@ -199,4 +199,5 @@ QUOTES: Final[list[str]] = [
     "I have to go now. My planet needs me.",
     "I see you've played knifey-spoony before!",
     "My son is also named Bort.",
+    "It was like that when I got here.",
 ]

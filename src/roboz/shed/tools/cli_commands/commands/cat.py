@@ -16,5 +16,6 @@ CAT = CommandSpec(
         TokenRule(tag="FLG", pattern=re.compile(r"-T|--show-tabs"), option="-T"),
     ),
     forbidden_pairs=(),
+    always_ask=False,
     prepare_command=prepare_read,
 )

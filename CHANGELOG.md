@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Each guarded `rm` now requires fresh user approval for the expanded targets,
+  including recursive contents. Without interaction, permanent deletion fails.
+
 ## 0.37.2 - 2026-12-30
 
 - Successful streaming chat events record `first_content_ms` and

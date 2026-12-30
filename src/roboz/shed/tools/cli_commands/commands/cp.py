@@ -29,5 +29,6 @@ CP = CommandSpec(
         TokenRule(tag="FLG", pattern=re.compile(r"-r|-R|--recursive"), option="-R"),
     ),
     forbidden_pairs=(("-t", "-T"),),
+    always_ask=False,
     prepare_command=prepare_cp,
 )

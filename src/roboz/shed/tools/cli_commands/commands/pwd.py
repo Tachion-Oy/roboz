@@ -33,5 +33,6 @@ PWD = CommandSpec(
         TokenRule(tag="FLG", pattern=re.compile(r"-P|--physical"), option="-P"),
     ),
     forbidden_pairs=(),
+    always_ask=False,
     prepare_command=prepare_pwd,
 )
