@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Replace `["gio", "CMD"], ["trash", "ARG"]` with `["trash", "CMD"]` followed
+  by one or more paths. The filesystem skill now uses recoverable cleanup by
+  default and tells agents to stop if it fails.
+
 - Added `trash` for recoverable cleanup under `Sandbox.tool_data_dir`, which
   defaults to `tool-data` under the sandbox root. File commands and patches
   cannot write to the recovery directory.

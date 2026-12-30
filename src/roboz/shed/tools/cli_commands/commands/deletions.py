@@ -1,4 +1,4 @@
-"""No-follow entry inspection and DELETE requirements shared by rm and gio trash."""
+"""No-follow entry inspection and DELETE requirements shared by rm and trash."""
 
 import shlex
 import stat

@@ -32,7 +32,7 @@ jobs:
       - name: Install native file-command test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ripgrep libglib2.0-bin zsh
+          sudo apt-get install -y ripgrep zsh
       - run: uv sync --locked --dev
       - run: >-
           uv run pytest --cov-report=xml:reports/coverage.xml

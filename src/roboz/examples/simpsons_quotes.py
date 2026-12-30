@@ -201,4 +201,5 @@ QUOTES: Final[list[str]] = [
     "My son is also named Bort.",
     "It was like that when I got here.",
     "I’m going to clown college!",
+    "Can’t someone else do it?",
 ]

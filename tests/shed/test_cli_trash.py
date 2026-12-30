@@ -1,7 +1,9 @@
 """Recovery and storage boundaries for the guarded trash command."""
 
 import errno
+import os
 import re
+import stat
 from pathlib import Path
 
 import pytest
@@ -128,3 +130,23 @@ def test_even_permissive_tools_cannot_change_recovery_files(tmp_path):
     patch = ApplyPatch(path=str(saved), old_string="", new_string="changed", replace_all=False)
     assert guard(entry(patch, []), []).status == GuardStatus.DENIED
     assert saved.read_text() == "original"
+
+
+def test_cross_device_batch_fails_before_first_move(tmp_path, monkeypatch):
+    first, second = tmp_path / "first", tmp_path / "second"
+    first.touch()
+    second.touch()
+    lstat = os.lstat
+
+    def different_device(path, *args, **kwargs):
+        result = lstat(path, *args, **kwargs)
+        if Path(path) == second:
+            fields = list(result)
+            fields[stat.ST_DEV] += 1
+            return os.stat_result(fields)
+        return result
+
+    monkeypatch.setattr(os, "lstat", different_device)
+    result = _trash(tmp_path, "first", "second")
+    assert "Cross-filesystem" in result
+    assert first.exists() and second.exists()

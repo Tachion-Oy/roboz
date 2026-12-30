@@ -38,7 +38,7 @@ Prefer `find`/`ls` for discovery, `rg` for text search (`grep` is also available
 `diff` for comparison, `base64` to encode or decode a file,
 `sed` for line ranges and regex edits,
 `mkdir`/`touch`/`tee` for creation, `cp`/`mv` for transfers,
-and `gio trash`/`rm` for deletion. Use `<<APPLY_PATCH_TOOL>>` for literal patches;
+and `trash` for deletion. Use `<<APPLY_PATCH_TOOL>>` for literal patches;
 its input and editing workflow are described below.
 The command set is fixed; Git and arbitrary programs are unavailable.
 
@@ -405,19 +405,21 @@ vanished descendant. Native partial effects and exit statuses are preserved.
 
 ### Deletion
 
-`gio` supports only `['trash', 'ARG']` then target PTHs, without options.
+Use `trash` for ordinary deletion, cleanup and superseded files. Pass one or
+more PTHs without flags, as in `[["trash", "CMD"], ["notes/old*.txt", "PTH"]]`.
+Directories move with all their contents. The result gives the recovery folder.
+If `trash` fails, report the error and leave remaining files untouched. Never
+fall back to `rm` or another deletion method.
+
 Use `rm` only when the user explicitly requests permanent deletion. Each reached
 `rm` requires fresh user approval for all targets together, even with `-f`.
-`rm` supports `-r`/`-R`/`--recursive`, `-f`/`--force`, and `--`
-before PTHs. DELETE is required on named entries; gio trash and recursive rm
-also check all descendants, including hidden entries, before execution.
-Terminal symlinks (even dangling links and glob matches) are deleted at their own
-path, never followed. Hard links and special entries can also be removed.
-Symlink parents are rejected, including a trailing slash or dot component after
-a link: remove links by bare pathname. Native suffixes, operand order, repeats,
-missing-target and no-operand behavior are preserved. Missing named targets still
-require DELETE; -f never bypasses policy. Unmatched patterns fail even with -f.
-gio trash with no targets checks DELETE on the base before its native error.
+It supports `-r`/`-R`/`--recursive`, `-f`/`--force`, and `--` before PTHs.
+Missing named targets still require DELETE. Unmatched patterns fail even with `-f`.
+
+Both commands require DELETE on named entries. `trash` and recursive `rm` also
+check all descendants, including hidden entries. A terminal symlink, including
+a dangling link, is moved or removed at its own path without following it.
+Symlink parents are rejected. Name a link without a trailing slash or dot.
 
 ## Paths, patterns, and permissions
 
