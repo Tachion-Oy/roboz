@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.37.3 - 2026-12-30
+
 - Pass `FilesystemContext` to `get_read_images_tool`, `get_pdf_tool` and
   `pdf_skill`. Replace `ToolOptions` and `PermissionPolicy.tool_options()`
   using the [migration guide](README.md#filesystem-context-migration).
